@@ -1468,6 +1468,36 @@ const cases: CompatCase[] = [
       },
     ]
   }),
+  // ISSUE-421 (fixed): a self-reference with sibling keywords or inside an allOf was merged, the cycle closed two levels
+  // late and the change was reported three times per location
+  ...(
+    [
+      ["3.1.0", "$ref + description", { ...ref("Node"), description: "the child node" }],
+      ["3.0.3", "allOf [$ref]", { allOf: [ref("Node")] }],
+    ] as const
+  ).map(([openapi, form, child], n): CompatCase => ({
+    kind: "doc",
+    id: `OAS-REF-${String(50 + n).padStart(3, "0")}`,
+    title: `${openapi}: a property type changed in a recursive component whose self-reference is written as ${form}`,
+    before: `GET /a response $ref Node { child: ${form} Node, title string }`,
+    after: "Node.title integer",
+    rationale:
+      "clients reading `title` as a string fail; the change is reported once at the response usage and once in component Node, as for a plain self-reference",
+    annotation: "names `title` at the usage site and in component Node",
+    sources: [{ tool: "asd", ref: "docs/guide/components.md (reported at the declaration and at each usage)" }],
+    docs: [
+      oas({ "/a": resOp("Node") }, { Node: { type: "object", properties: { child, title: str } } }, openapi),
+      oas(
+        { "/a": resOp("Node") },
+        { Node: { type: "object", properties: { child, title: { type: "integer" } } } },
+        openapi,
+      ),
+    ],
+    expect: [
+      { at: `${RES}/properties/title/type`, type: breaking, count: 1, mentions: ["`title`", "200"] },
+      { at: "components/schemas/Node/properties/title/type", type: breaking, count: 1, mentions: ["title"] },
+    ],
+  })),
 ]
 
 runCases("openapi", "refs-components", cases, import.meta.filename)

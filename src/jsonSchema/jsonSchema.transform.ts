@@ -13,6 +13,7 @@ import type { JsonSchemaDraft } from "./jsonSchema.types"
 import { jsonSchemaAllowedSibling } from "./jsonSchema.consts"
 import { isArray, isPlainObject, isString } from "../utils"
 import { isRefNode, ownValue } from "../own"
+import { isCyclicRef } from "./jsonSchema.resolver"
 
 export const valuesTransformation = <T = unknown>(
   values: Record<"before" | "after", T>,
@@ -33,7 +34,7 @@ const isPlainRef = (value: Record<string, unknown>) => {
 
 export const transformJsonSchemaCombiners =
   (allowedSibling = jsonSchemaAllowedSibling): CompareTransformResolver =>
-  (before, after) => {
+  (before, after, ctx?: CompareContext) => {
     if (!isPlainObject(before) || !isPlainObject(after)) {
       return [before, after]
     }
@@ -41,7 +42,7 @@ export const transformJsonSchemaCombiners =
     // a combinator of single-type branches facing a schema without one is the schema with the type list (ISSUE-98)
     const values = { before: collapseCombiner(before, after), after: collapseCombiner(after, before) }
 
-    valuesTransformation(values, (value) => {
+    const combine = (value: Record<string, unknown>, side: "before" | "after") => {
       if ("oneOf" in value) {
         return mergeCombinarySibling(value, "oneOf", allowedSibling)
       }
@@ -49,13 +50,17 @@ export const transformJsonSchemaCombiners =
         return mergeCombinarySibling(value, "anyOf", allowedSibling)
       }
       if ("allOf" in value) {
-        return mergeAllOfSibling(value, allowedSibling)
+        // a self-reference in the allOf is compared as written, its siblings where they are (ISSUE-421)
+        return ctx && hasCyclicAllOfItem(ctx, side, value) ? value : mergeAllOfSibling(value, allowedSibling)
       }
       if ("$ref" in value) {
-        return mergeRefSibling(value, allowedSibling)
+        // a self-reference with sibling keywords is not turned into an allOf the merge would inline (ISSUE-421)
+        return ctx && isCyclicRef(ctx, side, value.$ref) ? value : mergeRefSibling(value, allowedSibling)
       }
       return value
-    })
+    }
+    values.before = combine(values.before, "before")
+    values.after = combine(values.after, "after")
 
     // a plain reference facing a combinator is not wrapped into one (ISSUE-320): the `$ref` resolver compares its
     // target, which is normalized against the combinator at that point
@@ -76,6 +81,12 @@ export const transformJsonSchemaCombiners =
   }
 
 const branchCount = (list: unknown) => (isArray(list) ? list.length : 1)
+
+// an allOf item that is a reference closing a cycle at this node (`allOf: [{ $ref: <ancestor> }, ...]`)
+const hasCyclicAllOfItem = (ctx: CompareContext, side: "before" | "after", value: unknown): boolean => {
+  const allOf = isPlainObject(value) ? value.allOf : undefined
+  return isArray(allOf) && allOf.some((item) => isRefNode(item) && isCyclicRef(ctx, side, item.$ref))
+}
 
 // collapsed only against a schema that admits several types itself (a type list, an OpenAPI 3.0 nullable type, or a
 // schema that accepts every value, ISSUE-419), or where the branches together admit every type: against a single type
@@ -375,8 +386,9 @@ export const jsonSchemaMergeAllOf =
       const merger = createMerger({ rules, mergeCombinarySibling: true, mergeRefSibling: true })
       return [merger.merge(before), merger.merge(after)]
     }
-    const bMerge = hasAllOf(before)
-    const aMerge = hasAllOf(after)
+    // an allOf holding a self-reference is not merged: the merge would inline the referenced ancestor (ISSUE-421)
+    const bMerge = hasAllOf(before) && !hasCyclicAllOfItem(ctx, "before", before)
+    const aMerge = hasAllOf(after) && !hasCyclicAllOfItem(ctx, "after", after)
     if (!bMerge && !aMerge) {
       return [before, after]
     }

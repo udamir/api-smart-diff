@@ -357,6 +357,27 @@ const isPathPrefix = (prefix: (string | number)[], path: (string | number)[]) =>
   prefix.length <= path.length && prefix.every((step, i) => String(step) === String(path[i]))
 
 /**
+ * The `$ref` closes a cycle at this node: its target is being resolved higher up the current path, or is an ancestor
+ * of the node (the checks of `refsCompareResolver`). Such a reference is compared as written, so the normalization
+ * does not merge it with its sibling keywords or its allOf (ISSUE-421: the merge inlined the target and closed the
+ * cycle two levels below the node, reporting every change inside it three times).
+ */
+export const isCyclicRef = (ctx: CompareContext, side: "before" | "after", $ref: unknown): boolean => {
+  if (!isString($ref)) {
+    return false
+  }
+  const node = ctx[side]
+  const target = ctx.session.resolveRef(side, node.root, $ref)
+  if (!target) {
+    return false
+  }
+  return (
+    ctx.session.refStack[side].has(target.ref) ||
+    (target.document === node.root && isPathPrefix(target.path, node.origin ?? node.path))
+  )
+}
+
+/**
  * Direction of a node in the `components` scope: the usage scopes of the enclosing component (ISSUE-102). Two
  * components used in different directions classify the same `$ref` target differently, so a cached result is reused
  * only by a component with the same usage scopes. Other scopes carry their direction in the scope itself.

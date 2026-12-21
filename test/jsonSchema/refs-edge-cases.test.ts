@@ -342,3 +342,87 @@ describe("Block B4 — a changed reference as a oneOf / anyOf branch (ISSUE-420)
     expect(apiCompare(doc("3.1.0", "string", schema, true), doc("3.1.0", "string", reordered, true)).diffs).toEqual([])
   })
 })
+
+// ISSUE-421: a self-reference with sibling keywords (`{ $ref: Node, description }`) or inside an allOf was merged
+// (`allof-merge` inlines the target, its inner self-reference pointing at the merged node), so the cycle closed two
+// levels late and every change inside the recursive component was reported three times (title, child.title,
+// child.child.title) at the declaration and again at each usage
+describe("Block B4 — a self-reference with sibling keywords or in an allOf (ISSUE-421)", () => {
+  const NODE = "#/components/schemas/Node"
+  const node = (titleType: string, child: unknown) => ({
+    type: "object",
+    properties: { child, list: { type: "array", items: child }, title: { type: titleType } },
+  })
+  const doc = (version: string, titleType: string, child: unknown, response: boolean) => {
+    const content = { "application/json": { schema: { $ref: NODE } } }
+    return {
+      openapi: version,
+      info: { title: "t", version: "1" },
+      paths: {
+        "/node": response
+          ? { get: { responses: { 200: { description: "ok", content } } } }
+          : { post: { requestBody: { content }, responses: { 200: { description: "ok" } } } },
+      },
+      components: { schemas: { Node: node(titleType, child) } },
+    }
+  }
+  const variants: Record<string, unknown> = {
+    "$ref + description": { $ref: NODE, description: "same" },
+    "allOf [$ref]": { allOf: [{ $ref: NODE }] },
+    "allOf [$ref, { description }]": { allOf: [{ $ref: NODE }, { description: "same" }] },
+  }
+  const shape = (diffs: { path: (string | number)[]; scope: string; type: string }[]) =>
+    diffs.map((d) => [d.path.join("/").replace(/^paths\/.*?\/schema\//, "<usage>/"), d.scope, d.type]).sort()
+
+  for (const version of ["3.0.3", "3.1.0"]) {
+    for (const [name, child] of Object.entries(variants)) {
+      for (const [from, to] of [
+        ["string", "integer"],
+        ["integer", "string"],
+      ]) {
+        for (const response of [true, false]) {
+          // ISSUE-421 (fixed)
+          it(`B4.22 ${version} ${name}: title ${from} -> ${to} (${response ? "response" : "request"}) is reported once per location`, () => {
+            const plain = { $ref: NODE }
+            const expected = shape(
+              apiCompare(doc(version, from, plain, response), doc(version, to, plain, response)).diffs,
+            )
+            expect(expected).toHaveLength(2)
+            const { diffs } = apiCompare(doc(version, from, child, response), doc(version, to, child, response))
+            expect(shape(diffs)).toEqual(expected)
+          })
+        }
+      }
+    }
+  }
+
+  // ISSUE-421 (fixed): a change of the sibling keyword itself is reported at the self-reference, not one level down
+  it("B4.23 a changed sibling of a self-reference is reported where it is written", () => {
+    const { diffs } = apiCompare(
+      doc("3.1.0", "string", { $ref: NODE, description: "a" }, true),
+      doc("3.1.0", "string", { $ref: NODE, description: "b" }, true),
+    )
+    expect(diffs.length).toBeGreaterThan(0)
+    for (const d of diffs) {
+      expect(d.path.join("/")).toMatch(/\/properties\/(child|list\/items)\/description$/)
+      expect(d.path.join("/")).not.toMatch(/child\/properties\/child/)
+    }
+  })
+
+  // ISSUE-421 (fixed): the same in a standalone JSON Schema
+  it("B4.24 JSON Schema: a self-reference with a sibling reports a change once", () => {
+    const schema = (type: string, sibling: Record<string, unknown>) => ({
+      type: "object",
+      properties: { child: { $ref: "#/$defs/Node" } },
+      $defs: {
+        Node: { type: "object", properties: { next: { $ref: "#/$defs/Node", ...sibling }, title: { type } } },
+      },
+    })
+    const paths = (sibling: Record<string, unknown>) =>
+      compareJsonSchema(schema("string", sibling), schema("integer", sibling), { metaKey })
+        .diffs.map((d) => d.path.join("/"))
+        .sort()
+    expect(paths({ description: "same" })).toEqual(paths({}))
+    expect(paths({})).toHaveLength(2)
+  })
+})
