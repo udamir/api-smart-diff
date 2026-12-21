@@ -223,6 +223,49 @@ describe("Block F — performance characteristics", () => {
     expect(large / small).toBeLessThan(6 * 1.5)
   }, 60_000)
 
+  // a oneOf / anyOf of n `$ref` branches whose targets all changed: every pair of branches was compared in full
+  // (80 branches: 750 ms, quadratic); equal branches are paired with each other and only those pairs are compared
+  it("F15 an anyOf of 400 changed $ref branches compares linearly in the number of branches", () => {
+    const ref = (k: number) => ({ $ref: `#/components/schemas/S${k}` })
+    const doc = (n: number, side: number) => ({
+      openapi: "3.0.3",
+      info: { title: "t", version: "1" },
+      paths: {
+        "/a": {
+          get: {
+            responses: {
+              200: {
+                description: "ok",
+                content: { "application/json": { schema: { anyOf: Array.from({ length: n }, (_, k) => ref(k)) } } },
+              },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: Object.fromEntries(
+          Array.from({ length: n }, (_, k) => [
+            `S${k}`,
+            { type: "object", properties: { [`p${k + side}`]: { type: "string" } } },
+          ]),
+        ),
+      },
+    })
+    const run = (n: number) => {
+      const before = doc(n, 0)
+      const after = doc(n, 1)
+      let result!: CompareResult
+      const elapsed = time(() => (result = compareOpenApi(before, after)), 3)
+      expect(result.diffs).toHaveLength(4 * n)
+      return elapsed
+    }
+    const small = run(100)
+    const large = run(400)
+    expect(large).toBeLessThan(500)
+    // 4 × the branches: at most 1.5 × a linear growth
+    expect(large / small).toBeLessThan(4 * 1.5)
+  })
+
   // ISSUE-200 (fixed, P5): the walk recursed (≈ 3 frames per level), so a deeply nested document exceeded the call stack
   // (node, default stack: ≈ 440 levels at gate B1, ≈ 750 after P3b; bun ≈ 3 000); it now keeps the open containers on
   // an explicit stack (≥ 5 000 levels under node). Time and memory still grow with depth² (one path array per node,

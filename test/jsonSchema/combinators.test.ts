@@ -248,7 +248,9 @@ describe("Block B3 — an empty schema facing a combinator (ISSUE-419)", () => {
     })
   }
 
-  // ISSUE-419 (fixed): a hand-written recursive "any" (an anyOf naming every type) accepts what `{}` accepts
+  // ISSUE-419 (fixed): a hand-written recursive "any" (an anyOf naming every type) accepts what `{}` accepts. Owner
+  // decision 2026-12-21: in OpenAPI 3.0 (no `null` type; `nullable` absent) an anyOf listing all five non-null types
+  // (boolean, string, number, object, array; the B3.21 schema also lists integer, a number) counts as accepting any value
   it.each([
     ["3.0.3", false],
     ["3.1.0", true],

@@ -477,3 +477,96 @@ describe("Block B4 — a cached reference result in a oneOf / anyOf branch pairi
     expect(atY(["/x", "/y"])).toEqual(expected)
   })
 })
+
+// ISSUE-420 follow-up (owner decision 2026-12-21: the pairing that the ISSUE-420 fix introduced is replaced): once
+// `{ $ref: S }` was compared with `{ $ref: S }` whenever S changed, the branches were paired by their number of diffs,
+// so with many such branches a branch was paired with another reference that happened to differ less (a "removed X"
+// and "added Y" in the same branch) and every pair of branches was compared (quadratic). Equal branches are paired with
+// each other again, and only those whose targets changed are compared
+describe("Block B4 — many changed reference branches in one oneOf / anyOf", () => {
+  const ref = (k: number) => ({ $ref: `#/components/schemas/S${k}` })
+  // S_k holds p_k before and p_{k+1} after: S_k before equals S_{k-1} after, a pairing with fewer diffs than S_k's own
+  const doc = (combinator: string, n: number, side: 0 | 1) => ({
+    openapi: "3.0.3",
+    info: { title: "t", version: "1" },
+    paths: {
+      "/a": {
+        get: {
+          responses: {
+            200: {
+              description: "ok",
+              content: {
+                "application/json": { schema: { [combinator]: Array.from({ length: n }, (_, k) => ref(k)) } },
+              },
+            },
+          },
+        },
+      },
+    },
+    components: {
+      schemas: Object.fromEntries(
+        Array.from({ length: n }, (_, k) => [`S${k}`, { type: "object", properties: { [`p${k + side}`]: s } }]),
+      ),
+    },
+  })
+
+  for (const combinator of ["oneOf", "anyOf"]) {
+    it(`B4.26 ${combinator}: each $ref branch is paired with the same $ref`, () => {
+      const n = 12
+      const { diffs } = apiCompare(doc(combinator, n, 0), doc(combinator, n, 1))
+      const atUsage = diffs.filter((d) => d.path[0] === "paths").map((d) => `${d.action} ${d.path.slice(9).join("/")}`)
+      const expected = Array.from({ length: n }, (_, k) => [
+        `remove ${k}/properties/p${k}`,
+        `add ${k}/properties/p${k + 1}`,
+      ]).flat()
+      expect(atUsage.sort()).toEqual(expected.sort())
+      // and once per declaration
+      expect(diffs.filter((d) => d.path[0] === "components")).toHaveLength(2 * n)
+    })
+  }
+})
+
+// owner decision 2026-12-21 (existing behaviour kept): a branch written as `{ $ref: B, nullable: true }` is a schema
+// of its own (B with a sibling keyword), so a change of B is reported inside the component that holds that branch and
+// at that component's usages, as for the same reference outside a combinator
+describe("Block B4 — a change of B in a `{ $ref: B, nullable: true }` branch", () => {
+  const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+  const doc = (combinator: string, type: string) => ({
+    openapi: "3.0.3",
+    info: { title: "t", version: "1" },
+    paths: {
+      "/a": {
+        get: { responses: { 200: { description: "ok", content: { "application/json": { schema: ref("A") } } } } },
+      },
+    },
+    components: {
+      schemas: {
+        A: {
+          type: "object",
+          properties: {
+            acc: combinator
+              ? { [combinator]: [{ ...ref("B"), nullable: true }, ref("C")] }
+              : { ...ref("B"), nullable: true },
+          },
+        },
+        B: { type: "object", properties: { name: { type } } },
+        C: { type: "object", properties: { id: { type: "integer" } } },
+      },
+    },
+  })
+
+  for (const combinator of ["oneOf", "anyOf", ""]) {
+    it(`B4.27 ${combinator || "no combinator"}: reported in B, in A and at A's usage`, () => {
+      const branch = combinator ? `${combinator}/0/` : ""
+      const { diffs } = apiCompare(doc(combinator, "string"), doc(combinator, "integer"))
+      expect(diffs.map((d) => [d.path.join("/"), d.type])).toEqual([
+        [
+          `paths//a/get/responses/200/content/application/json/schema/properties/acc/${branch}properties/name/type`,
+          breaking,
+        ],
+        [`components/schemas/A/properties/acc/${branch}properties/name/type`, breaking],
+        ["components/schemas/B/properties/name/type", breaking],
+      ])
+    })
+  }
+})

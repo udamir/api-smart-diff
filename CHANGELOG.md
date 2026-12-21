@@ -7,6 +7,8 @@
 - An empty schema `{}` that becomes an `anyOf` / `oneOf` (or the reverse) is classified in the right direction: `{}` → `anyOf [string, number]` is breaking in a request and non-breaking in a response, and a recursive `anyOf` naming every type is reported as an equivalent schema.
 - A change inside a component used as a `oneOf` / `anyOf` branch (`oneOf: [{ $ref: Cat }, { $ref: Dog }]`) is reported at each usage, not only at the component.
 - A change inside a recursive schema whose self-reference has sibling keywords or sits in an `allOf` is reported once per location instead of three times.
+- In a `oneOf` / `anyOf` with many changed branches, each `$ref` branch is paired with the same `$ref`, and the pairing no longer depends on the order of the operations in the document.
+- Large `oneOf` / `anyOf` schemas with many changed branches compare several times faster.
 
 ## 2.0.2
 
