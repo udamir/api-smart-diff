@@ -372,7 +372,9 @@ describe("Block B4 — a self-reference with sibling keywords or in an allOf (IS
     "allOf [$ref, { description }]": { allOf: [{ $ref: NODE }, { description: "same" }] },
   }
   const shape = (diffs: { path: (string | number)[]; scope: string; type: string }[]) =>
-    diffs.map((d) => [d.path.join("/").replace(/^paths\/.*?\/schema\//, "<usage>/"), d.scope, d.type]).sort()
+    diffs
+      .map((d) => [d.path.join("/").replace(/^paths\/.*?\/schema\//, "<usage>/"), d.scope, d.type].join(" "))
+      .sort((x, y) => x.localeCompare(y))
 
   for (const version of ["3.0.3", "3.1.0"]) {
     for (const [name, child] of Object.entries(variants)) {

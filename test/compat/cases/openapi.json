@@ -9961,6 +9961,138 @@
     ]
   },
   {
+    "id": "OAS-REF-046",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1.0: a property type changed in a component used as a oneOf branch of a response",
+    "before": "GET /a response oneOf [$ref Cat, $ref Dog]; Cat.purr boolean",
+    "after": "Cat.purr string",
+    "rationale": "clients reading `purr` as a boolean fail: reported at the response usage and in component Cat",
+    "annotation": "names `purr` at the usage site and in component Cat",
+    "sources": [{ "tool": "asd", "ref": "docs/guide/components.md (reported at the declaration and at each usage)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/get/responses/200/content/application~1json/schema/oneOf/0/properties/purr/type",
+        "type": { "doc": "B" }
+      },
+      { "at": "components/schemas/Cat/properties/purr/type", "type": { "doc": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-REF-047",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1.0: a property type changed back in a component used as a oneOf branch of a request",
+    "before": "POST /a request body oneOf [$ref Cat, $ref Dog]; Cat.purr string",
+    "after": "Cat.purr boolean",
+    "rationale": "callers sending `purr` as a string are rejected: reported at the request usage and in component Cat",
+    "annotation": "names `purr` at the usage site and in component Cat",
+    "sources": [{ "tool": "asd", "ref": "docs/guide/components.md (reported at the declaration and at each usage)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/oneOf/0/properties/purr/type",
+        "type": { "doc": "B" }
+      },
+      { "at": "components/schemas/Cat/properties/purr/type", "type": { "doc": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-REF-048",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0.3: a property type changed in a component used as a oneOf branch of a response",
+    "before": "GET /a response oneOf [$ref Cat, $ref Dog]; Cat.purr boolean",
+    "after": "Cat.purr string",
+    "rationale": "clients reading `purr` as a boolean fail: reported at the response usage and in component Cat",
+    "annotation": "names `purr` at the usage site and in component Cat",
+    "sources": [{ "tool": "asd", "ref": "docs/guide/components.md (reported at the declaration and at each usage)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/get/responses/200/content/application~1json/schema/oneOf/0/properties/purr/type",
+        "type": { "doc": "B" }
+      },
+      { "at": "components/schemas/Cat/properties/purr/type", "type": { "doc": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-REF-049",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0.3: a property type changed back in a component used as a oneOf branch of a request",
+    "before": "POST /a request body oneOf [$ref Cat, $ref Dog]; Cat.purr string",
+    "after": "Cat.purr boolean",
+    "rationale": "callers sending `purr` as a string are rejected: reported at the request usage and in component Cat",
+    "annotation": "names `purr` at the usage site and in component Cat",
+    "sources": [{ "tool": "asd", "ref": "docs/guide/components.md (reported at the declaration and at each usage)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/oneOf/0/properties/purr/type",
+        "type": { "doc": "B" }
+      },
+      { "at": "components/schemas/Cat/properties/purr/type", "type": { "doc": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-REF-050",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1.0: a property type changed in a recursive component whose self-reference is written as $ref + description",
+    "before": "GET /a response $ref Node { child: $ref + description Node, title string }",
+    "after": "Node.title integer",
+    "rationale": "clients reading `title` as a string fail; the change is reported once at the response usage and once in component Node, as for a plain self-reference",
+    "annotation": "names `title` at the usage site and in component Node",
+    "sources": [{ "tool": "asd", "ref": "docs/guide/components.md (reported at the declaration and at each usage)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/get/responses/200/content/application~1json/schema/properties/title/type",
+        "type": { "doc": "B" }
+      },
+      { "at": "components/schemas/Node/properties/title/type", "type": { "doc": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-REF-051",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0.3: a property type changed in a recursive component whose self-reference is written as allOf [$ref]",
+    "before": "GET /a response $ref Node { child: allOf [$ref] Node, title string }",
+    "after": "Node.title integer",
+    "rationale": "clients reading `title` as a string fail; the change is reported once at the response usage and once in component Node, as for a plain self-reference",
+    "annotation": "names `title` at the usage site and in component Node",
+    "sources": [{ "tool": "asd", "ref": "docs/guide/components.md (reported at the declaration and at each usage)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/get/responses/200/content/application~1json/schema/properties/title/type",
+        "type": { "doc": "B" }
+      },
+      { "at": "components/schemas/Node/properties/title/type", "type": { "doc": "B" } }
+    ]
+  },
+  {
     "id": "OAS-RB-001",
     "family": "openapi",
     "area": "request-body",
