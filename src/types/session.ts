@@ -27,6 +27,8 @@ export interface CachedCompareResult extends CompareResult {
   // session on a cache hit
   suppressedDiffs: Diff[]
   suppressedContexts: CompareContext[]
+  // a hit behaves as a fresh comparison would (see `refsCompareResolver`): reusable by the second pass of a call
+  reusable: boolean
 }
 
 export interface NestedCompareResult extends CompareResult {
@@ -96,4 +98,6 @@ export interface CompareSession {
   normalized: boolean
   annotateHook: AnnotateHook | undefined
   unclassifiedComponents: boolean
+  // number of errors reported in this session (through `onError` or into `errors`)
+  reportCount: number
 }

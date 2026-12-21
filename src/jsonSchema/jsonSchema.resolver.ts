@@ -743,6 +743,10 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
 
   let result: CachedCompareResult
   const mark = session.suppressedDiffs.length
+  const nominalMark = session.nominalDiffs
+  // a hit counts no nominal diffs nested in the result (only the result's own when it is nominal): a result is the same
+  // as a fresh comparison at any usage when it is not nominal, compared outside a nominal reference and holds none
+  const nominalFree = !nominal && session.nominalNesting === 0
   try {
     const nested = compareNested(ctx, _before, _after, {
       rules,
@@ -762,6 +766,7 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
       direction: undefined,
       suppressedDiffs: session.suppressedDiffs.length > mark ? session.suppressedDiffs.slice(mark) : NONE,
       suppressedContexts: session.suppressedContexts.length > mark ? session.suppressedContexts.slice(mark) : NONE,
+      reusable: nominalFree && session.nominalDiffs === nominalMark,
     }
   } finally {
     if (nominal) {

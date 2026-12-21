@@ -68,6 +68,7 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
   const errors: CompareError[] = []
 
   const report = (error: CompareError) => {
+    session.reportCount++
     if (options.onError) {
       options.onError(error)
     } else {
@@ -144,7 +145,7 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
     return { value, document, path, ref: normalized }
   }
 
-  return {
+  const session: CompareSession = {
     options,
     errors,
     report,
@@ -168,5 +169,7 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
     normalized: !(isObject(options.rules) && originalMergedRules.has(options.rules)),
     annotateHook: options.annotateHook,
     unclassifiedComponents: options.components === "unclassified",
+    reportCount: 0,
   }
+  return session
 }

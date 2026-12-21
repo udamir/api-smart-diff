@@ -16,7 +16,7 @@ import type {
   TrialBudget,
 } from "../types"
 import { deepCopy, getChildValue, getKeyValue, isArray, isObject, isPlainObject } from "../utils"
-import { diffFactory, convertDiffToMeta, isDeclarationOnly, unreportedDeclarationChanges } from "./diff"
+import { diffFactory, convertDiffToMeta, declarationKey, isDeclarationOnly, unreportedDeclarationChanges } from "./diff"
 import { objectMappingResolver, arrayMappingResolver, equalKeysShortcut } from "./mapping"
 import { CompareScopes } from "./constants"
 import { createSession } from "./session"
@@ -1032,6 +1032,40 @@ export const withDefaults = <T extends CompareOptions>(
   return result
 }
 
+/**
+ * Readies a session for the second pass of a call (POLICY-60): the state of the walk is reset and `keepAtUsage` set,
+ * while what does not depend on it is kept: the per-document caches (usage index, references, allOf mergers, unchanged
+ * subtrees, resolved references) and the cached `$ref` results that left no change in `unreported` to the
+ * declaration (the second pass would compute them again, identically). Only for a first pass that reported no error
+ * (a reused result would not report its errors again).
+ */
+const prepareSecondPass = (session: CompareSession, unreported: Set<string>): void => {
+  for (const [key, entry] of session.refResults) {
+    const { suppressedDiffs, suppressedContexts } = entry
+    // a result without diffs is reused without replaying its suppressed diffs: kept only when it has none
+    let reusable = entry.reusable && (!!entry.diffs.length || !!entry.rootMergeMeta || !suppressedDiffs.length)
+    for (let k = 0; reusable && k < suppressedDiffs.length; k++) {
+      reusable = !unreported.has(declarationKey(suppressedDiffs[k].action, suppressedContexts[k]))
+    }
+    if (!reusable) {
+      session.refResults.delete(key)
+    }
+  }
+  session.refStack.before.clear()
+  session.refStack.after.clear()
+  session.refPairs.clear()
+  session.pathStack.length = 0
+  session.aliases = new WeakSet()
+  session.diffCount = 0
+  session.declarationOnly = 0
+  session.suppressedDiffs = []
+  session.suppressedContexts = []
+  session.nominalDiffs = 0
+  session.nominalNesting = 0
+  session.trial = undefined
+  session.keepAtUsage = unreported
+}
+
 export const compare: CompareEngine = (before, after, options = {}, context = {}): CompareResult => {
   let session = createSession(options)
   let result = runCompare(createRootContext(before, after, options, session, context))
@@ -1039,8 +1073,13 @@ export const compare: CompareEngine = (before, after, options = {}, context = {}
   // (POLICY-60): the second pass knows which changes those are; with consistent pairing it is rarely needed
   const unreported = unreportedDeclarationChanges(session, result.diffs, result.contexts)
   if (unreported) {
-    session = createSession(options)
-    session.keepAtUsage = unreported
+    if (session.reportCount === 0) {
+      prepareSecondPass(session, unreported)
+    } else {
+      // (the errors are reported again by the second pass, as by the first)
+      session = createSession(options)
+      session.keepAtUsage = unreported
+    }
     result = runCompare(createRootContext(before, after, options, session, context))
   }
   const { diffs, merged, rootMergeMeta } = result
