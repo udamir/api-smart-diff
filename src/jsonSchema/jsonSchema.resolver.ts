@@ -705,9 +705,17 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
   // a reference nested in the content of a usage that names the same declaration on both sides: nominal at the
   // declaration (counted apart for the combinator pairing, see `combinaryCompareResolver`)
   const nominal = sameDeclaration && session.declarationOnly > 0 && session.nominalNesting === 0
+  // a hit counts the nominal diffs a fresh comparison would (ISSUE-422): the result's own when it is nominal here, else
+  // those nested in it unless inside a nominal reference (where nothing nested is nominal); a result whose nested count
+  // is not known is compared again
+  if (cached && !nominal && session.nominalNesting === 0 && cached.nestedNominal === undefined) {
+    cached = undefined
+  }
   if (cached) {
     if (nominal) {
       session.nominalDiffs += cached.diffs.length + cached.suppressedDiffs.length
+    } else if (session.nominalNesting === 0) {
+      session.nominalDiffs += cached.nestedNominal as number
     }
     for (let k = 0; k < cached.suppressedDiffs.length; k++) {
       session.suppressedDiffs.push(cached.suppressedDiffs[k])
@@ -766,8 +774,7 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
   let result: CachedCompareResult
   const mark = session.suppressedDiffs.length
   const nominalMark = session.nominalDiffs
-  // a hit counts no nominal diffs nested in the result (only the result's own when it is nominal): a result is the same
-  // as a fresh comparison at any usage when it is not nominal, compared outside a nominal reference and holds none
+  // nested references are nominal (counted in `nominalDiffs`) only when this one is not and is outside a nominal one
   const nominalFree = !nominal && session.nominalNesting === 0
   try {
     const nested = compareNested(ctx, _before, _after, {
@@ -788,7 +795,7 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
       direction: undefined,
       suppressedDiffs: session.suppressedDiffs.length > mark ? session.suppressedDiffs.slice(mark) : NONE,
       suppressedContexts: session.suppressedContexts.length > mark ? session.suppressedContexts.slice(mark) : NONE,
-      reusable: nominalFree && session.nominalDiffs === nominalMark,
+      nestedNominal: nominalFree ? session.nominalDiffs - nominalMark : undefined,
     }
   } finally {
     if (nominal) {

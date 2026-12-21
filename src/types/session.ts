@@ -27,8 +27,11 @@ export interface CachedCompareResult extends CompareResult {
   // session on a cache hit
   suppressedDiffs: Diff[]
   suppressedContexts: CompareContext[]
-  // a hit behaves as a fresh comparison would (see `refsCompareResolver`): reusable by the second pass of a call
-  reusable: boolean
+  // the nominal diffs nested in the result (`CompareSession.nominalDiffs` added while it was computed), replayed on a hit
+  // outside a nominal reference as a fresh comparison would count them (ISSUE-422); `undefined` when the result was
+  // computed where nested references are not nominal (inside a nominal reference, or nominal itself): such an entry
+  // is compared again at a hit that would count them
+  nestedNominal: number | undefined
 }
 
 export interface NestedCompareResult extends CompareResult {

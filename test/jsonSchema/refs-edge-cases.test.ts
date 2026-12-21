@@ -428,3 +428,52 @@ describe("Block B4 — a self-reference with sibling keywords or in an allOf (IS
     expect(paths({})).toHaveLength(2)
   })
 })
+
+// ISSUE-422: a cached `$ref` result reused at another usage dropped the count of the nominal diffs nested in it (a
+// reference inside it naming the same declaration on both sides), so a oneOf / anyOf branch pair got a different weight
+// from a cache hit than from a fresh comparison, and the pairing at a usage depended on the order of the usages
+describe("Block B4 — a cached reference result in a oneOf / anyOf branch pairing (ISSUE-422)", () => {
+  const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+  const props = (type: string) => Object.fromEntries(["d1", "d2", "d3", "d4", "d5"].map((k) => [k, { type }]))
+  const res = (name: string) => ({
+    get: { responses: { 200: { description: "ok", content: { "application/json": { schema: ref(name) } } } } },
+  })
+  // /x reads A1 -> A2 through U1 (caching that reference pair), /y reads it as a oneOf branch of U
+  const doc = (side: 0 | 1, order: string[]) => ({
+    openapi: "3.0.3",
+    info: { title: "t", version: "1" },
+    paths: Object.fromEntries(order.map((p) => [p, res(p === "/x" ? "U1" : "U")])),
+    components: {
+      schemas: {
+        D: { type: "object", properties: props(side ? "integer" : "string") },
+        A1: { type: "object", properties: { a: s, d: ref("D") } },
+        A2: { type: "object", properties: { a: s, d: ref("D"), extra: s } },
+        U1: { type: "object", properties: { p: ref(side ? "A2" : "A1") } },
+        U: {
+          oneOf: side
+            ? [ref("A2"), { type: "object", properties: { a: s, q: s } }]
+            : [ref("A1"), { type: "object", properties: { z: s } }],
+        },
+      },
+    },
+  })
+  const atY = (order: string[]) =>
+    apiCompare(doc(0, order), doc(1, order))
+      .diffs.filter((d) => d.path[1] === "/y")
+      .map((d) => `${d.action} ${d.path.slice(8).join("/")}`)
+      .sort()
+
+  // ISSUE-422
+  it("B4.25 a branch pair weighs the same whether its reference result is cached or compared", () => {
+    // the branches pair as at the declaration: $ref A1 with $ref A2 (D's change is nominal there), X with Y
+    const expected = [
+      "add oneOf/0/properties/extra",
+      "add oneOf/1/properties/a",
+      "add oneOf/1/properties/q",
+      "remove oneOf/1/properties/z",
+      ...["d1", "d2", "d3", "d4", "d5"].map((k) => `replace oneOf/0/properties/d/properties/${k}/type`),
+    ].sort()
+    expect(atY(["/y", "/x"])).toEqual(expected)
+    expect(atY(["/x", "/y"])).toEqual(expected)
+  })
+})

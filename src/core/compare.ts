@@ -1043,7 +1043,7 @@ const prepareSecondPass = (session: CompareSession, unreported: Set<string>): vo
   for (const [key, entry] of session.refResults) {
     const { suppressedDiffs, suppressedContexts } = entry
     // a result without diffs is reused without replaying its suppressed diffs: kept only when it has none
-    let reusable = entry.reusable && (!!entry.diffs.length || !!entry.rootMergeMeta || !suppressedDiffs.length)
+    let reusable = !!entry.diffs.length || !!entry.rootMergeMeta || !suppressedDiffs.length
     for (let k = 0; reusable && k < suppressedDiffs.length; k++) {
       reusable = !unreported.has(declarationKey(suppressedDiffs[k].action, suppressedContexts[k]))
     }
