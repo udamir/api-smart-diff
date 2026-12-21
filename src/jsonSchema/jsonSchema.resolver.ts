@@ -327,21 +327,43 @@ export const combinaryCompareResolver: CompareResolver = (ctx) => {
   const afterSignatures = after.value.map(branchSignature)
   const afterTypes = after.value.map(branchTypes)
 
-  // exact (structurally equal, with unchanged `$ref` targets) branches first: no comparison needed; a reference whose
-  // target changed is compared, so the change is reported at this usage too (ISSUE-420)
+  // structurally equal branches are paired first: without a comparison when their `$ref` targets are unchanged too;
+  // a reference whose target changed stays paired with the same reference and is compared with it, so the change is
+  // reported at this usage too (ISSUE-420) and the branch is not paired with another one that happens to have fewer
+  // diffs
+  const samePairs: [number, number][] = []
+  const pairedAfter = new Set<number>()
   for (const i of before.value.keys()) {
     for (const j of afterMatched) {
+      if (pairedAfter.has(j)) {
+        continue
+      }
+      // (equal with unchanged targets implies structurally equal: the structural check runs only when that fails)
       if (isEqualWithRefs(ctx, before.value[i], after.value[j])) {
         afterMatched.delete(j)
         beforeMatched.delete(i)
         _merged[j] = after.value[j]
         break
       }
+      if (deepEqual(before.value[i], after.value[j])) {
+        samePairs.push([i, j])
+        pairedAfter.add(j)
+        break
+      }
     }
   }
 
   // the remaining branches are paired by comparing them: the pairs with the fewest diffs first (see `pairBranches`)
-  const comparedItems = pairBranches(ctx, rules, beforeMatched, afterMatched, afterSignatures, afterTypes)
+  let comparedItems: ComparedItem[]
+  if (samePairs.length) {
+    const sameItems = samePairs.map(([i, j]) => compareBranchPair(ctx, rules, i, j, Infinity) as ComparedItem)
+    const pairedBefore = new Set(samePairs.map(([i]) => i))
+    const restBefore = new Set([...beforeMatched].filter((i) => !pairedBefore.has(i)))
+    const restAfter = new Set([...afterMatched].filter((j) => !pairedAfter.has(j)))
+    comparedItems = [...sameItems, ...pairBranches(ctx, rules, restBefore, restAfter, afterSignatures, afterTypes)]
+  } else {
+    comparedItems = pairBranches(ctx, rules, beforeMatched, afterMatched, afterSignatures, afterTypes)
+  }
   // only the chosen pairs count for an enclosing combinator
   session.nominalDiffs = nominalStart
 
