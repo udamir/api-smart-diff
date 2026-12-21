@@ -161,6 +161,7 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
     keepAtUsage: undefined,
     nominalDiffs: 0,
     nominalNesting: 0,
+    trial: undefined,
     caches: new Map(),
     metaKey: options.metaKey ?? DIFF_META_KEY,
     arrayMeta: !!options.arrayMeta,

@@ -6,6 +6,7 @@ import {
   createMergeMeta,
   compareNested,
   createChildContext,
+  createTrialBudget,
   mergedValue,
   resolveNodeRules,
   DIFF_META_KEY,
@@ -30,7 +31,16 @@ import {
   schemaTypes,
 } from "./jsonSchema.semantics"
 import type { JsonSchemaCompareCache } from "./jsonSchema.types"
-import type { CachedCompareResult, CompareContext, CompareResolver, CompareResult, Diff, NodeContext } from "../types"
+import type {
+  CachedCompareResult,
+  CompareContext,
+  CompareResolver,
+  CompareResult,
+  CompareRules,
+  Diff,
+  NestedCompareResult,
+  NodeContext,
+} from "../types"
 import { deepCopy, getKeyValue, isArray, isObject, isPlainObject, isString } from "../utils"
 import { jsonSchemaAllowedSibling } from "./jsonSchema.consts"
 
@@ -64,6 +74,233 @@ const branchTypes = (value: unknown): string => {
   return types ? [...types].sort().join(",") : ""
 }
 
+interface ComparedItem {
+  before: number
+  after: number
+  diffs: Diff[]
+  contexts: CompareContext[]
+  merged: unknown
+  // diffs left to the declaration (POLICY-57) with their contexts: counted for the pairing, so that a usage pairs the
+  // branches as the declaration does, and recorded again for the chosen pairs only (POLICY-60)
+  suppressedDiffs: Diff[]
+  suppressedContexts: CompareContext[]
+  // of these, the diffs of references nested in a usage's content that name the same declaration on both sides
+  // (nominal at the declaration, so not counted for the pairing either)
+  nominal: number
+  weight: number
+}
+
+// a candidate pair of branches: `lb` is a lower bound of its weight until it is compared in full (`item`)
+interface CandidatePair {
+  i: number
+  j: number
+  row: number
+  // position in the order of the full comparison (rows in before order, candidates by rank)
+  idx: number
+  // the branches admit the same types (or one does not restrict the type): preferred over a pair of branches of
+  // different types, however few diffs that pair has (ISSUE-150)
+  sameType: boolean
+  lb: number
+  item: ComparedItem | undefined
+  // after a pair of its row without diffs (where the full comparison of the row stops)
+  dead: boolean
+}
+
+// pairing order: same type first, then fewer diffs, then comparison order (the stable sort of the full comparison)
+const pairOrder = (a: CandidatePair, b: CandidatePair): number =>
+  +b.sameType - +a.sameType || (a.item ? a.item.weight : a.lb) - (b.item ? b.item.weight : b.lb) || a.idx - b.idx
+
+// a binary min-heap of candidate pairs by `pairOrder`
+const heapPush = (heap: CandidatePair[], pair: CandidatePair) => {
+  let k = heap.push(pair) - 1
+  while (k > 0) {
+    const parent = (k - 1) >> 1
+    if (pairOrder(heap[parent], pair) <= 0) {
+      break
+    }
+    heap[k] = heap[parent]
+    k = parent
+  }
+  heap[k] = pair
+}
+
+const heapPop = (heap: CandidatePair[]): CandidatePair | undefined => {
+  const top = heap[0]
+  const last = heap.pop() as CandidatePair
+  if (heap.length) {
+    let k = 0
+    for (;;) {
+      const l = 2 * k + 1
+      if (l >= heap.length) {
+        break
+      }
+      const c = l + 1 < heap.length && pairOrder(heap[l + 1], heap[l]) < 0 ? l + 1 : l
+      if (pairOrder(last, heap[c]) <= 0) {
+        break
+      }
+      heap[k] = heap[c]
+      k = c
+    }
+    heap[k] = last
+  }
+  return top
+}
+
+// compares a branch pair; with a finite `cap` the comparison is abandoned once more than `cap` counted diffs are
+// emitted, and the number of counted diffs (a lower bound of its weight, > cap) is returned instead of the result
+const compareBranchPair = (
+  ctx: CompareContext,
+  rules: CompareRules | undefined,
+  i: number,
+  j: number,
+  cap: number,
+): ComparedItem | number => {
+  const { session, before, after } = ctx
+  const child = createChildContext(ctx, i, j)
+  const mark = session.suppressedDiffs.length
+  const nominalMark = session.nominalDiffs
+  const outer = session.trial
+  const budget = createTrialBudget(cap, session)
+  session.trial = budget
+  let nested: NestedCompareResult
+  try {
+    nested = compareNested(child, (before.value as unknown[])[i], (after.value as unknown[])[j], { rules })
+  } catch (error) {
+    if (error !== budget) {
+      throw error
+    }
+    session.suppressedDiffs.length = mark
+    session.suppressedContexts.length = mark
+    session.nominalDiffs = nominalMark
+    return budget.count
+  } finally {
+    session.trial = outer
+  }
+  const { diffs, merged, contexts } = nested
+  const suppressedDiffs = session.suppressedDiffs.splice(mark)
+  const suppressedContexts = session.suppressedContexts.splice(mark)
+  const nominal = session.nominalDiffs - nominalMark
+  const weight = diffs.length + suppressedDiffs.length - nominal
+  return { before: i, after: j, diffs, contexts, merged, suppressedDiffs, suppressedContexts, nominal, weight }
+}
+
+/**
+ * Pairs the branches left after the exact matches as comparing every remaining combination would (rows in before
+ * order, candidates with an equal signature first, then those admitting the same types, a row ending at its first pair
+ * without diffs; then the pairs with the fewest diffs taken first, same type first, ISSUE-150), but compares each pair
+ * only as far as needed: a comparison is abandoned once it emits more diffs than its budget, which leaves a lower bound
+ * of its weight, and is made in full only when that bound makes the pair the next candidate. Returns the chosen pairs
+ * in the order they are taken.
+ */
+const pairBranches = (
+  ctx: CompareContext,
+  rules: CompareRules | undefined,
+  beforeMatched: Set<number>,
+  afterMatched: Set<number>,
+  afterSignatures: string[],
+  afterTypes: string[],
+): ComparedItem[] => {
+  const { session } = ctx
+  const beforeValue = ctx.before.value as unknown[]
+  const rows: CandidatePair[][] = []
+  const heap: CandidatePair[] = []
+  const freeB = new Set(beforeMatched)
+  const freeA = new Set(afterMatched)
+  let idx = 0
+  for (const i of beforeMatched) {
+    const signature = branchSignature(beforeValue[i])
+    const types = branchTypes(beforeValue[i])
+    const rank = (j: number) => (afterSignatures[j] === signature ? 0 : afterTypes[j] === types ? 1 : 2)
+    const candidates = [...afterMatched].sort((a, b) => rank(a) - rank(b) || a - b)
+    const row: CandidatePair[] = []
+    for (const j of candidates) {
+      const pair: CandidatePair = {
+        i,
+        j,
+        row: rows.length,
+        idx: idx++,
+        sameType: !types || !afterTypes[j] || afterTypes[j] === types,
+        lb: 0,
+        item: undefined,
+        dead: false,
+      }
+      row.push(pair)
+      heapPush(heap, pair)
+    }
+    rows.push(row)
+  }
+  // the fewest diffs of a fully compared pair per row and per after branch: the budget of the other pairs there
+  const rowBest: number[] = []
+  const colBest = new Map<number, number>()
+  const diffCountStart = session.diffCount
+
+  const evaluate = (pair: CandidatePair, cap: number) => {
+    const result = compareBranchPair(ctx, rules, pair.i, pair.j, cap)
+    if (typeof result === "number") {
+      pair.lb = result
+      return
+    }
+    pair.item = result
+    rowBest[pair.row] = Math.min(rowBest[pair.row] ?? Infinity, result.weight)
+    colBest.set(pair.j, Math.min(colBest.get(pair.j) ?? Infinity, result.weight))
+    if (!result.weight) {
+      // the full comparison of the row stops here: its later candidates are not compared
+      const row = rows[pair.row]
+      for (let k = row.indexOf(pair) + 1; k < row.length; k++) {
+        row[k].dead = true
+      }
+    }
+  }
+
+  const chosen: ComparedItem[] = []
+  while (heap.length) {
+    const pair = heapPop(heap) as CandidatePair
+    if (pair.dead || !freeB.has(pair.i) || !freeA.has(pair.j)) {
+      continue
+    }
+    if (!pair.item) {
+      evaluate(pair, Math.max(4, 2 * pair.lb, rowBest[pair.row] ?? 0, colBest.get(pair.j) ?? 0))
+      heapPush(heap, pair)
+      continue
+    }
+    // the pair exists only if no earlier candidate of its row is without diffs
+    const row = rows[pair.row]
+    const position = row.indexOf(pair)
+    let unknown: CandidatePair | undefined
+    for (let k = 0; k < position; k++) {
+      if (!row[k].item && !row[k].lb) {
+        unknown = row[k]
+        break
+      }
+    }
+    if (unknown) {
+      evaluate(unknown, 0)
+      heapPush(heap, unknown)
+      heapPush(heap, pair)
+      continue
+    }
+    freeB.delete(pair.i)
+    freeA.delete(pair.j)
+    chosen.push(pair.item)
+  }
+
+  // the comparisons not made would have counted their diffs in the session (an enclosing container is then not an
+  // unchanged subtree): when none of those made counted any, the rest are made for that effect alone
+  if (session.diffCount === diffCountStart) {
+    for (const row of rows) {
+      for (const pair of row) {
+        if (pair.dead) {
+          break
+        }
+        if (!pair.item) {
+          evaluate(pair, Infinity)
+        }
+      }
+    }
+  }
+  return chosen
+}
+
 export const combinaryCompareResolver: CompareResolver = (ctx) => {
   const { before, after, options } = ctx
   const { arrayMeta, metaKey = DIFF_META_KEY } = options
@@ -81,24 +318,6 @@ export const combinaryCompareResolver: CompareResolver = (ctx) => {
   const { session } = ctx
   const afterMatched = new Set<number>(after.value.keys())
   const beforeMatched = new Set<number>(before.value.keys())
-  const comparedItems: {
-    before: number
-    after: number
-    diffs: Diff[]
-    contexts: CompareContext[]
-    merged: unknown
-    // diffs left to the declaration (POLICY-57) with their contexts: counted for the pairing, so that a usage pairs the
-    // branches as the declaration does, and recorded again for the chosen pairs only (POLICY-60)
-    suppressedDiffs: Diff[]
-    suppressedContexts: CompareContext[]
-    // of these, the diffs of references nested in a usage's content that name the same declaration on both sides
-    // (nominal at the declaration, so not counted for the pairing either)
-    nominal: number
-    weight: number
-    // the branches admit the same types (or one does not restrict the type): preferred over a pair of branches of
-    // different types, however few diffs that pair has (ISSUE-150)
-    sameType: boolean
-  }[] = []
   const nominalStart = session.nominalDiffs
   const _merged: unknown[] = []
   const _diffs: Diff[] = []
@@ -121,44 +340,10 @@ export const combinaryCompareResolver: CompareResolver = (ctx) => {
     }
   }
 
-  // compare the remaining combinations, candidates with an equal signature first, keep the pairs with the fewest diffs
-  for (const i of beforeMatched) {
-    const _before = before.value[i]
-    const signature = branchSignature(_before)
-    const types = branchTypes(_before)
-    // candidates with an equal signature first, then those admitting the same types (ISSUE-150)
-    const rank = (j: number) => (afterSignatures[j] === signature ? 0 : afterTypes[j] === types ? 1 : 2)
-    const candidates = [...afterMatched].sort((a, b) => rank(a) - rank(b) || a - b)
-    for (const j of candidates) {
-      const child = createChildContext(ctx, i, j)
-      const mark = session.suppressedDiffs.length
-      const nominalMark = session.nominalDiffs
-      const { diffs, merged, contexts } = compareNested(child, _before, after.value[j], { rules })
-      const suppressedDiffs = session.suppressedDiffs.splice(mark)
-      const suppressedContexts = session.suppressedContexts.splice(mark)
-      const nominal = session.nominalDiffs - nominalMark
-      const weight = diffs.length + suppressedDiffs.length - nominal
-      comparedItems.push({
-        sameType: !types || !afterTypes[j] || afterTypes[j] === types,
-        before: i,
-        after: j,
-        diffs,
-        contexts,
-        merged,
-        suppressedDiffs,
-        suppressedContexts,
-        nominal,
-        weight,
-      })
-      if (!weight) {
-        break
-      }
-    }
-  }
+  // the remaining branches are paired by comparing them: the pairs with the fewest diffs first (see `pairBranches`)
+  const comparedItems = pairBranches(ctx, rules, beforeMatched, afterMatched, afterSignatures, afterTypes)
   // only the chosen pairs count for an enclosing combinator
   session.nominalDiffs = nominalStart
-
-  comparedItems.sort((a, b) => +b.sameType - +a.sameType || a.weight - b.weight)
 
   // keywords placed next to the combinator were lifted into every branch for comparison: a change to such a
   // keyword is reported once, at the combinator's parent, unless the branch itself declares the keyword

@@ -13,6 +13,7 @@ import type {
   NestedCompareResult,
   NodeContext,
   Diff,
+  TrialBudget,
 } from "../types"
 import { deepCopy, getChildValue, getKeyValue, isArray, isObject, isPlainObject } from "../utils"
 import { diffFactory, convertDiffToMeta, isDeclarationOnly, unreportedDeclarationChanges } from "./diff"
@@ -42,6 +43,30 @@ interface MergedSlot {
 const push = (sink: DiffSink, diff: Diff, ctx: CompareContext) => {
   sink.diffs.push(diff)
   sink.contexts.push(ctx)
+  const { trial } = ctx.session
+  if (trial !== undefined) {
+    countTrialDiff(trial, ctx.session)
+  }
+}
+
+// a diff of a bounded trial comparison (`TrialBudget`): abandons the trial once its budget is exceeded
+const countTrialDiff = (trial: TrialBudget, session: CompareSession) => {
+  if (session.nominalNesting === trial.nominalNesting && ++trial.count > trial.cap) {
+    throw trial
+  }
+}
+
+/** Whether a thrown value is the budget of a bounded trial comparison (never reported as a resolver error). */
+export const isTrialBudget = (error: unknown): error is TrialBudget =>
+  typeof error === "object" && error !== null && trialBudgets.has(error)
+
+const trialBudgets = new WeakSet<object>()
+
+/** A budget for a bounded trial comparison (see `TrialBudget`). */
+export const createTrialBudget = (cap: number, session: CompareSession): TrialBudget => {
+  const budget: TrialBudget = { count: 0, cap, nominalNesting: session.nominalNesting }
+  trialBudgets.add(budget)
+  return budget
 }
 
 // stores under document keys (new hidden classes on every call) live in these helpers, so their changing inline caches
@@ -294,6 +319,9 @@ const enterNode = (
     try {
       compared = rules.compare.call(ctx.rules, ctx)
     } catch (error) {
+      if (isTrialBudget(error)) {
+        throw error
+      }
       session.report({
         kind: "compare",
         message: `Compare resolver error: ${error instanceof Error ? error.message : String(error)}`,
@@ -354,7 +382,9 @@ const acceptResolved = (ctx: CompareContext, compared: CompareResult, slot: Merg
     const diff = diffs[i]
     const diffCtx = contexts?.[i] ?? ctx
     if (!declarationOnly || !isDeclarationOnly(diff, diffCtx)) {
-      push(sink, diff, diffCtx)
+      // not counted for a trial budget: the nested walks that produced these diffs counted them
+      sink.diffs.push(diff)
+      sink.contexts.push(diffCtx)
     } else if (diff.path.length === ctx.before.path.length) {
       rootSuppressed = true
     }

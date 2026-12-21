@@ -38,6 +38,18 @@ export interface UsageIndex {
   usage: (pointer: string) => Set<CompareScope>
 }
 
+/**
+ * The budget of a bounded trial comparison (a combinator branch pair): `count` diffs emitted so far into the walks of
+ * the trial that return all their diffs (not those of references nominal at the declaration, which the pairing does not
+ * count), a lower bound of the pair's weight; above `cap` the trial is abandoned by throwing the budget itself.
+ */
+export interface TrialBudget {
+  count: number
+  cap: number
+  // `nominalNesting` when the trial started: diffs inside a nominal reference opened later are not counted
+  nominalNesting: number
+}
+
 export interface CompareSession {
   options: CompareOptions
   errors: CompareError[]
@@ -72,6 +84,8 @@ export interface CompareSession {
   // nominal, so a combinator at a usage leaves these diffs out when it pairs branches, as the declaration does
   nominalDiffs: number
   nominalNesting: number
+  // the trial comparison of a combinator branch pair in progress, bounded by its diff budget (see `TrialBudget`)
+  trial: TrialBudget | undefined
   // per-session, lazily built indexes keyed by an arbitrary string (usage index, allOf mergers, ...)
   caches: Map<string, unknown>
   // the options the engine reads on every node, copied once: the options object is built per call by spreading, and
