@@ -4,6 +4,7 @@ import { isRefNode } from "../own"
 import type { JsonPath } from "json-crawl"
 
 import { jsonSchemaTypes, jsonSchemaTypeProps, jsonSchemaValidators } from "./jsonSchema.consts"
+import { acceptsEverything } from "./jsonSchema.semantics"
 import type { AllOfNode, JsonSchemaNodeType } from "./jsonSchema.types"
 import type { NodeContext } from "../types"
 import { excludeKeys, isNumber, isObject } from "../utils"
@@ -175,17 +176,28 @@ export const mergeRefSibling = (value: Record<string, unknown>, allowedSibling: 
   }
 }
 
+/**
+ * A schema facing a combinator, written as that combinator: the schema is its single branch. A schema that accepts
+ * every value (`{}`, only annotations) is every branch of the other side at once (`anyOf: [{}, {}]`), so each branch
+ * there is compared with it as a narrowing, never read as an added alternative (ISSUE-419: it was `anyOf: []`, which
+ * no value matches, so every branch read as a widening).
+ */
 export const createEmptyCombiner = (
   value: Record<string, unknown>,
   combiner: string,
   allowedSibling: string[] = [],
+  branches = 1,
 ) => {
   const sibling = { ...value }
-  const { [combiner]: list, ...allowedProps } = excludeKeys(sibling, [...allowedSibling])
-
+  const { [combiner]: _list, ...allowedProps } = excludeKeys(sibling, [...allowedSibling])
+  const count = acceptsEverything(sibling) ? Math.max(branches, 1) : 1
+  const list: Record<string, unknown>[] = []
+  for (let i = 0; i < count; i++) {
+    list.push(i ? { ...sibling } : sibling)
+  }
   return {
     ...allowedProps,
-    [combiner]: Object.keys(sibling).length ? [sibling] : [],
+    [combiner]: list,
   }
 }
 

@@ -1,7 +1,13 @@
 import { type MergeOptions, type MergeRules, type Merger, createMerger, jsonSchemaMergeRules } from "allof-merge"
 
 import { createEmptyCombiner, mergeAllOfSibling, mergeCombinarySibling, mergeRefSibling } from "./jsonSchema.utils"
-import { collapseTypeBranches, coversAllTypes, isUnsatisfiable, withoutDefaultValues } from "./jsonSchema.semantics"
+import {
+  acceptsEverything,
+  collapseTypeBranches,
+  coversAllTypes,
+  isUnsatisfiable,
+  withoutDefaultValues,
+} from "./jsonSchema.semantics"
 import type { CompareContext, CompareSession, CompareTransformResolver, TransformResolver } from "../types"
 import type { JsonSchemaDraft } from "./jsonSchema.types"
 import { jsonSchemaAllowedSibling } from "./jsonSchema.consts"
@@ -57,21 +63,23 @@ export const transformJsonSchemaCombiners =
       if (prop in values.before && !("oneOf" in values.after || "anyOf" in values.after)) {
         return isPlainRef(values.after)
           ? [values.before, values.after]
-          : [values.before, createEmptyCombiner(values.after, prop, allowedSibling)]
+          : [values.before, createEmptyCombiner(values.after, prop, allowedSibling, branchCount(values.before[prop]))]
       }
       if (prop in values.after && !("oneOf" in values.before || "anyOf" in values.before)) {
         return isPlainRef(values.before)
           ? [values.before, values.after]
-          : [createEmptyCombiner(values.before, prop, allowedSibling), values.after]
+          : [createEmptyCombiner(values.before, prop, allowedSibling, branchCount(values.after[prop])), values.after]
       }
     }
 
     return [values.before, values.after]
   }
 
-// collapsed only against a schema that admits several types itself (a type list, or an OpenAPI 3.0 nullable type), or
-// where the branches together admit every type: against a single type the branches stay branches (a type wrapped
-// into a oneOf is reported as an added branch)
+const branchCount = (list: unknown) => (isArray(list) ? list.length : 1)
+
+// collapsed only against a schema that admits several types itself (a type list, an OpenAPI 3.0 nullable type, or a
+// schema that accepts every value, ISSUE-419), or where the branches together admit every type: against a single type
+// the branches stay branches (a type wrapped into a oneOf is reported as an added branch)
 const collapseCombiner = (value: Record<string, unknown>, other: Record<string, unknown>) => {
   if ("oneOf" in other || "anyOf" in other || !("anyOf" in value || "oneOf" in value)) {
     return value
@@ -81,7 +89,7 @@ const collapseCombiner = (value: Record<string, unknown>, other: Record<string, 
     return value
   }
   const types = isArray(other.type) ? other.type.length : isString(other.type) ? 1 + +(other.nullable === true) : 0
-  return types > 1 || coversAllTypes(collapsed.type) ? collapsed : value
+  return types > 1 || coversAllTypes(collapsed.type) || acceptsEverything(other) ? collapsed : value
 }
 
 export const createFields =

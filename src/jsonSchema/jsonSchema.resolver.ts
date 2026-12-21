@@ -22,6 +22,7 @@ import { booleanSchemaClassifyRule } from "./jsonSchema.classify"
 import { booleanSchemaChange, equivalentSchemaChange } from "./jsonSchema.annotate"
 import {
   acceptsEverything,
+  acceptsEveryValue,
   equivalentBySetRewrite,
   hasSetLevelKeyword,
   isUnsatisfiable,
@@ -685,9 +686,51 @@ export const setEquivalenceCompareResolver: CompareResolver = (ctx) => {
 
 const SET_EQUIVALENCE_CACHE_KEY = "set-equivalence"
 
+// an OpenAPI 3.0 document: its schemas have no `null` type (null is admitted by `nullable: true` only)
+const isOpenApi30 = (root: unknown) => isPlainObject(root) && isString(root.openapi) && root.openapi.startsWith("3.0")
+
+/**
+ * A schema that accepts every value without saying so plainly (a recursive "any": an `anyOf` naming every type, whose
+ * object and array branches refer back to it) facing one that does (`{}`, only annotations): the same schema written
+ * differently, one annotation (ISSUE-419). Checked only where one side plainly accepts every value and the other does
+ * not, so the cost is one cheap check per schema node.
+ */
+export const anyValueCompareResolver: CompareResolver = (ctx) => {
+  const { before, after, session } = ctx
+  const b = before.value
+  const a = after.value
+  const bPlain = acceptsEverything(b)
+  if (bPlain === acceptsEverything(a)) {
+    return
+  }
+  const side = bPlain ? after : before
+  const sideName = bPlain ? "after" : "before"
+  const options = {
+    resolve: (ref: string) => {
+      const target = session.resolveRef(sideName, side.root, ref)
+      return target && target.document === side.root ? target.value : undefined
+    },
+    withoutNull: isOpenApi30(before.root) && isOpenApi30(after.root),
+  }
+  if (!acceptsEveryValue(side.value, options)) {
+    return
+  }
+  const scoped: CompareContext = { ...ctx, rules: { ...ctx.rules, $: allAnnotation, annotate: equivalentSchemaChange } }
+  const diff = diffFactory.replaced(before.path, before.source ?? b, after.source ?? a, scoped)
+  return {
+    diffs: [diff],
+    merged: mergedValue(ctx, after, a),
+    rootMergeMeta: convertDiffToMeta(diff),
+    contexts: [scoped],
+  } as CompareResult
+}
+
 /** The schema node resolver: boolean schemas first, then equivalent rewrites, then `$ref` resolution. */
 export const schemaCompareResolver: CompareResolver = (ctx) =>
-  booleanSchemaCompareResolver(ctx) ?? setEquivalenceCompareResolver(ctx) ?? refsCompareResolver(ctx)
+  booleanSchemaCompareResolver(ctx) ??
+  setEquivalenceCompareResolver(ctx) ??
+  anyValueCompareResolver(ctx) ??
+  refsCompareResolver(ctx)
 
 /** Kept for compatibility: the resolver no longer holds state, the cache lives in the compare session. */
 export const createRefsCompareResolver = (_cache?: JsonSchemaCompareCache): CompareResolver => refsCompareResolver

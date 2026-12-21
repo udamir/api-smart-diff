@@ -177,3 +177,96 @@ describe("Block B3 — combinators (oneOf / anyOf / allOf / not)", () => {
     }
   })
 })
+
+// ISSUE-419: a schema without assertions (`{}`) facing an anyOf / oneOf was wrapped as `anyOf: []` (no value matches),
+// so every branch read as a widening and the change was classified in the wrong direction
+describe("Block B3 — an empty schema facing a combinator (ISSUE-419)", () => {
+  const doc = (version: string, schema: unknown, components: Record<string, unknown> = {}) => ({
+    openapi: version,
+    info: { title: "t", version: "1" },
+    paths: {
+      "/x": {
+        post: {
+          requestBody: { content: { "application/json": { schema } } },
+          responses: { 200: { description: "ok", content: { "application/json": { schema } } } },
+        },
+      },
+    },
+    components: { schemas: components },
+  })
+  const types = (version: string, before: unknown, after: unknown, components?: Record<string, unknown>) => {
+    const { diffs } = apiCompare(doc(version, before, components), doc(version, after, components), { metaKey })
+    return {
+      count: diffs.length,
+      request: [...new Set(diffs.filter((d) => d.scope === "request").map((d) => d.type))],
+      response: [...new Set(diffs.filter((d) => d.scope === "response").map((d) => d.type))],
+    }
+  }
+  const objectBranches = [
+    { type: "object", properties: { a: s }, required: ["a"] },
+    { type: "object", properties: { b: n }, required: ["b"] },
+  ]
+
+  for (const version of ["3.0.3", "3.1.0"]) {
+    for (const combiner of ["anyOf", "oneOf"]) {
+      // ISSUE-419 (fixed)
+      it(`B3.17 ${version}: {} -> ${combiner} [string, number] narrows: request breaking, response non-breaking`, () => {
+        expect(types(version, {}, { [combiner]: [s, n] })).toMatchObject({
+          request: [breaking],
+          response: [nonBreaking],
+        })
+      })
+
+      // ISSUE-419 (fixed)
+      it(`B3.18 ${version}: ${combiner} [string, number] -> {} widens: request non-breaking, response breaking`, () => {
+        expect(types(version, { [combiner]: [s, n] }, {})).toMatchObject({
+          request: [nonBreaking],
+          response: [breaking],
+        })
+      })
+
+      // ISSUE-419 (fixed): branches that do not collapse into a type list are each compared with the empty schema
+      it(`B3.19 ${version}: {} <-> ${combiner} of two object shapes`, () => {
+        expect(types(version, {}, { [combiner]: objectBranches })).toMatchObject({
+          request: [breaking],
+          response: [nonBreaking],
+        })
+        // a request property removed is risky (POLICY-03), the rest of the widening non-breaking
+        const reverse = types(version, { [combiner]: objectBranches }, {})
+        expect(reverse.request).not.toContain(breaking)
+        expect(reverse.request).toContain(nonBreaking)
+        expect(reverse.response).toEqual([breaking])
+      })
+    }
+
+    // ISSUE-419 (fixed): an annotation next to the empty schema does not make it narrower
+    it(`B3.20 ${version}: { description } -> anyOf of two object shapes narrows`, () => {
+      expect(types(version, { description: "d" }, { anyOf: objectBranches, description: "d" })).toMatchObject({
+        request: [breaking],
+        response: [nonBreaking],
+      })
+    })
+  }
+
+  // ISSUE-419 (fixed): a hand-written recursive "any" (an anyOf naming every type) accepts what `{}` accepts
+  it.each([
+    ["3.0.3", false],
+    ["3.1.0", true],
+  ])("B3.21 %s: {} <-> a recursive anyOf naming every type reports no breaking change", (version, withNull) => {
+    const ManualAny = {
+      anyOf: [
+        b,
+        s,
+        n,
+        { type: "integer" },
+        { type: "object", additionalProperties: { $ref: "#/components/schemas/ManualAny" } },
+        { type: "array", items: { $ref: "#/components/schemas/ManualAny" } },
+        ...(withNull ? [{ type: "null" }] : []),
+      ],
+    }
+    // the same schema written differently: one annotation per usage (as `true` -> `{}`, ISSUE-89 / ISSUE-153)
+    const equivalent = { count: 2, request: [annotation], response: [annotation] }
+    expect(types(version, {}, { $ref: "#/components/schemas/ManualAny" }, { ManualAny })).toEqual(equivalent)
+    expect(types(version, { $ref: "#/components/schemas/ManualAny" }, {}, { ManualAny })).toEqual(equivalent)
+  })
+})

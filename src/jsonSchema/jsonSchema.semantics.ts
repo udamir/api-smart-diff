@@ -28,9 +28,15 @@ export const schemaTypes = (schema: unknown): string[] | undefined => {
 const covers = (types: string[], type: string) =>
   types.includes(type) || (type === "integer" && types.includes("number"))
 
-/** The type list names every JSON type (`number` covering `integer`): the keyword does not restrict anything. */
-export const coversAllTypes = (types: unknown): boolean =>
-  isArray(types) && ALL_TYPES.every((type) => types.includes(type))
+// the types of a dialect without a `null` type (OpenAPI 3.0: `null` is admitted by `nullable: true` only)
+const NON_NULL_TYPES = ALL_TYPES.filter((type) => type !== "null")
+
+/**
+ * The type list names every JSON type (`number` covering `integer`): the keyword does not restrict anything.
+ * `withoutNull`: every type of a dialect that has no `null` type (OpenAPI 3.0).
+ */
+export const coversAllTypes = (types: unknown, withoutNull = false): boolean =>
+  isArray(types) && (withoutNull ? NON_NULL_TYPES : ALL_TYPES).every((type) => types.includes(type))
 
 /** The schema admits only integers (`type: integer`, or a list whose only numeric member is `integer`). */
 const integerOnly = (schema: Schema): boolean => {
@@ -275,6 +281,101 @@ export const acceptsEverything = (schema: unknown, depth = 0): boolean => {
       continue
     }
     if (key === "not" && isUnsatisfiable(value, depth + 1)) {
+      continue
+    }
+    return false
+  }
+  return true
+}
+
+/** How `acceptsEveryValue` reads references and types. */
+export interface EveryValueOptions {
+  /** the target of a `$ref` of the schema's document, `undefined` when it cannot be resolved */
+  resolve: (ref: string) => unknown
+  /** the dialect has no `null` type (OpenAPI 3.0) */
+  withoutNull?: boolean
+}
+
+// keywords whose subschema (or every subschema of a list or a map) accepting every value constrains nothing
+const EVERY_VALUE_SUBSCHEMAS = new Set([
+  "items",
+  "prefixItems",
+  "additionalItems",
+  "unevaluatedItems",
+  "additionalProperties",
+  "unevaluatedProperties",
+  "propertyNames",
+])
+const EVERY_VALUE_SUBSCHEMA_MAPS = new Set(["properties", "patternProperties"])
+const MAX_EVERY_VALUE_DEPTH = 32
+
+/**
+ * Every value is valid against the schema, read through `$ref`s (ISSUE-419): `acceptsEverything`, plus subschemas
+ * that accept every value (`additionalProperties`, `items`, …), type branches that together name every type (an
+ * `anyOf` of single-type branches) and references, a reference met again on the way being assumed to accept every
+ * value (a recursive "any": `anyOf [..., { type: array, items: { $ref: Any } }]`). Conservative like the checks above.
+ */
+export const acceptsEveryValue = (
+  schema: unknown,
+  options: EveryValueOptions,
+  depth = 0,
+  seen: Set<string> = new Set(),
+): boolean => {
+  if (schema === true) {
+    return true
+  }
+  if (!isPlainObject(schema) || depth > MAX_EVERY_VALUE_DEPTH) {
+    return false
+  }
+  const every = (value: unknown) => acceptsEveryValue(value, options, depth + 1, seen)
+  for (const key of Object.keys(schema)) {
+    const value = schema[key]
+    if (isAnnotationKeyword(key)) {
+      continue
+    }
+    if (key === "type") {
+      if (coversAllTypes(value, options.withoutNull)) {
+        continue
+      }
+      return false
+    }
+    if (key === "$ref" && isString(value)) {
+      if (seen.has(value)) {
+        continue
+      }
+      seen.add(value)
+      if (every(options.resolve(value))) {
+        continue
+      }
+      return false
+    }
+    if (EVERY_VALUE_SUBSCHEMAS.has(key)) {
+      if (isArray(value) ? value.every(every) : every(value)) {
+        continue
+      }
+      return false
+    }
+    if (EVERY_VALUE_SUBSCHEMA_MAPS.has(key) && isPlainObject(value)) {
+      if (Object.values(value).every(every)) {
+        continue
+      }
+      return false
+    }
+    if (key === "allOf" && isArray(value) && value.every(every)) {
+      continue
+    }
+    if ((key === "anyOf" || key === "oneOf") && isArray(value)) {
+      if (key === "anyOf" ? value.some(every) : value.length === 1 && every(value[0])) {
+        continue
+      }
+      // single-type branches that together name every type (the other keywords are checked on their own)
+      const collapsed = collapseTypeBranches({ [key]: value }, key)
+      if (collapsed && every(collapsed)) {
+        continue
+      }
+      return false
+    }
+    if (key === "not" && isUnsatisfiable(value)) {
       continue
     }
     return false
