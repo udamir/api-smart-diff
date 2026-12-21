@@ -245,6 +245,23 @@ export const isUnchangedSubtree = (ctx: CompareContext, before: unknown, after: 
   checkUnchangedSubtree(ctx, before, after) === true
 
 /**
+ * Whether two values are equal with every `$ref` in them pointing at unchanged targets: the check of
+ * `isUnchangedSubtree` without its preconditions (the documents' profiles, `compareUnchanged`), for a resolver that
+ * pairs equal items without comparing them (the oneOf / anyOf branches, ISSUE-420: `{ $ref: Cat }` is not the same
+ * branch on both sides when Cat changed). Nothing is recorded for a pair found different.
+ */
+export const isEqualWithRefs = (ctx: CompareContext, before: unknown, after: unknown): boolean => {
+  if (typeof before !== "object" || before === null) {
+    return sameValue(before, after)
+  }
+  const mark = diffPath.length
+  // below the root: a pair found different is not remembered as a walked container
+  const equal = equalNodes(ctx.session, stateOf(ctx), ctx, before, after, 1)
+  diffPath.length = mark
+  return equal
+}
+
+/**
  * `true` when the subtree is unchanged (see `isUnchangedSubtree`), otherwise the keys (in before order) from the node
  * to the first difference found, or `false` when the check does not apply. The walk uses the keys to skip the check on
  * the nodes along that way: they are known to differ.

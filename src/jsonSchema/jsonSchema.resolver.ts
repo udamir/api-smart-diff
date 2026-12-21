@@ -16,6 +16,7 @@ import {
   isDeclarationOnly,
   allAnnotation,
   renamedReference,
+  isEqualWithRefs,
 } from "../core"
 import { getCompareId } from "./jsonSchema.utils"
 import { booleanSchemaClassifyRule } from "./jsonSchema.classify"
@@ -107,10 +108,11 @@ export const combinaryCompareResolver: CompareResolver = (ctx) => {
   const afterSignatures = after.value.map(branchSignature)
   const afterTypes = after.value.map(branchTypes)
 
-  // exact (structurally equal) branches first: no comparison needed
+  // exact (structurally equal, with unchanged `$ref` targets) branches first: no comparison needed; a reference whose
+  // target changed is compared, so the change is reported at this usage too (ISSUE-420)
   for (const i of before.value.keys()) {
     for (const j of afterMatched) {
-      if (deepEqual(before.value[i], after.value[j])) {
+      if (isEqualWithRefs(ctx, before.value[i], after.value[j])) {
         afterMatched.delete(j)
         beforeMatched.delete(i)
         _merged[j] = after.value[j]

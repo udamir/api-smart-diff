@@ -1420,6 +1420,54 @@ const cases: CompatCase[] = [
       { at: "components/schemas/Pet3", action: "add", type: nonBreaking, count: 1, mentions: ["`Pet3`"] },
     ],
   },
+  // ISSUE-420 (fixed): a referenced oneOf / anyOf branch was paired with its unchanged-looking `{ $ref }` twin without a
+  // comparison, so the change was reported at the declaration only
+  ...(["3.1.0", "3.0.3"] as const).flatMap((openapi, n): CompatCase[] => {
+    const cat = (purr: string) => ({ type: "object", properties: { purr: { type: purr } } })
+    const dog = { type: "object", properties: { bark: { type: "boolean" } } }
+    const poly = { oneOf: [ref("Cat"), ref("Dog")] }
+    const docs = (op: Record<string, unknown>, from: string, to: string): [unknown, unknown] => [
+      oas({ "/a": op }, { Cat: cat(from), Dog: dog }, openapi),
+      oas({ "/a": op }, { Cat: cat(to), Dog: dog }, openapi),
+    ]
+    const resUsage = "paths/~1a/get/responses/200/content/application~1json/schema/oneOf/0/properties/purr/type"
+    const reqUsage = "paths/~1a/post/requestBody/content/application~1json/schema/oneOf/0/properties/purr/type"
+    const base = {
+      kind: "doc" as const,
+      annotation: "names `purr` at the usage site and in component Cat",
+      sources: [{ tool: "asd", ref: "docs/guide/components.md (reported at the declaration and at each usage)" }],
+    }
+    const id = (k: number) => `OAS-REF-${String(46 + n * 2 + k).padStart(3, "0")}`
+    return [
+      {
+        ...base,
+        id: id(0),
+        title: `${openapi}: a property type changed in a component used as a oneOf branch of a response`,
+        before: "GET /a response oneOf [$ref Cat, $ref Dog]; Cat.purr boolean",
+        after: "Cat.purr string",
+        rationale: "clients reading `purr` as a boolean fail: reported at the response usage and in component Cat",
+        docs: docs({ get: { responses: { 200: { description: "ok", ...json(poly) } } } }, "boolean", "string"),
+        expect: [
+          { at: resUsage, type: breaking, mentions: ["`purr`", "200"] },
+          { at: "components/schemas/Cat/properties/purr/type", type: breaking, mentions: ["purr"] },
+        ],
+      },
+      {
+        ...base,
+        id: id(1),
+        title: `${openapi}: a property type changed back in a component used as a oneOf branch of a request`,
+        before: "POST /a request body oneOf [$ref Cat, $ref Dog]; Cat.purr string",
+        after: "Cat.purr boolean",
+        rationale:
+          "callers sending `purr` as a string are rejected: reported at the request usage and in component Cat",
+        docs: docs({ post: { requestBody: json(poly), responses: ok } }, "string", "boolean"),
+        expect: [
+          { at: reqUsage, type: breaking, mentions: ["`purr`", "Request Body"] },
+          { at: "components/schemas/Cat/properties/purr/type", type: breaking, mentions: ["purr"] },
+        ],
+      },
+    ]
+  }),
 ]
 
 runCases("openapi", "refs-components", cases, import.meta.filename)

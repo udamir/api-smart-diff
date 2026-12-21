@@ -283,3 +283,62 @@ describe("Block B4 — a reference facing an inline combinator (ISSUE-320)", () 
     expect(paths(poly)).toHaveLength(1)
   })
 })
+
+// ISSUE-420: the exact-match pre-pass of the oneOf / anyOf branch pairing compared the raw branches, so `{ $ref: Cat }`
+// paired with `{ $ref: Cat }` without comparing them when Cat changed: the change was reported at the declaration only,
+// never at the usage
+describe("Block B4 — a changed reference as a oneOf / anyOf branch (ISSUE-420)", () => {
+  const cat = (purr: string) => ({ type: "object", properties: { purr: { type: purr } } })
+  const dog = { type: "object", properties: { bark: { type: "boolean" } } }
+  const doc = (version: string, purr: string, schema: unknown, response: boolean) => {
+    const content = { "application/json": { schema } }
+    return {
+      openapi: version,
+      info: { title: "t", version: "1" },
+      paths: {
+        "/pets": response
+          ? { get: { responses: { 200: { description: "ok", content } } } }
+          : { post: { requestBody: { content }, responses: { 200: { description: "ok" } } } },
+      },
+      components: { schemas: { Cat: cat(purr), Dog: dog } },
+    }
+  }
+  const usages: Record<string, unknown> = {
+    "oneOf [$ref Cat, $ref Dog]": {
+      oneOf: [{ $ref: "#/components/schemas/Cat" }, { $ref: "#/components/schemas/Dog" }],
+    },
+    "anyOf [$ref Cat, string]": { anyOf: [{ $ref: "#/components/schemas/Cat" }, s] },
+    "oneOf [{ properties: { cat: $ref Cat } }, string]": {
+      oneOf: [{ type: "object", properties: { cat: { $ref: "#/components/schemas/Cat" } } }, s],
+    },
+  }
+
+  for (const version of ["3.0.3", "3.1.0"]) {
+    for (const [name, schema] of Object.entries(usages)) {
+      for (const [from, to] of [
+        ["boolean", "string"],
+        ["string", "boolean"],
+      ]) {
+        for (const response of [true, false]) {
+          // ISSUE-420 (fixed)
+          it(`B4.20 ${version} ${name}: Cat.purr ${from} -> ${to} is reported at the ${response ? "response" : "request"} usage`, () => {
+            const { diffs } = apiCompare(doc(version, from, schema, response), doc(version, to, schema, response))
+            const scope = response ? "response" : "request"
+            expect(diffs.map((d) => [d.path[0], d.scope, d.type, d.path[d.path.length - 1]])).toEqual([
+              ["paths", scope, breaking, "type"],
+              ["components", "components", breaking, "type"],
+            ])
+          })
+        }
+      }
+    }
+  }
+
+  // ISSUE-420 (fixed): an unchanged referenced branch is still paired without a comparison
+  it("B4.21 an unchanged referenced branch yields no diffs", () => {
+    const schema = usages["oneOf [$ref Cat, $ref Dog]"]
+    expect(apiCompare(doc("3.1.0", "string", schema, true), doc("3.1.0", "string", schema, true)).diffs).toEqual([])
+    const reordered = { oneOf: [{ $ref: "#/components/schemas/Dog" }, { $ref: "#/components/schemas/Cat" }] }
+    expect(apiCompare(doc("3.1.0", "string", schema, true), doc("3.1.0", "string", reordered, true)).diffs).toEqual([])
+  })
+})
