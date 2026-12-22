@@ -42,7 +42,7 @@ import type {
   NodeContext,
 } from "../types"
 import { deepCopy, getKeyValue, isArray, isObject, isPlainObject, isString } from "../utils"
-import { jsonSchemaAllowedSibling } from "./jsonSchema.consts"
+import { isSchemaKeyword, jsonSchemaAllowedSibling } from "./jsonSchema.consts"
 
 /** Cheap signature of a schema branch used to order combinator candidates before the full comparison. */
 const branchSignature = (value: unknown): string => {
@@ -486,17 +486,19 @@ export const combinaryCompareResolver: CompareResolver = (ctx) => {
   } as CompareResult
 }
 
-// keys next to the combinator in either original parent node (except the combinator itself and the allowed siblings)
+// schema keywords next to the combinator in either original parent node (except the combinator itself and the allowed
+// siblings): the keys the normalization lifts into every branch (a key that is no schema keyword stays at the parent
+// and is compared there, ISSUE-424)
+const LIFT_EXCLUDED = new Set([...jsonSchemaAllowedSibling, "oneOf", "anyOf", "allOf", "discriminator"])
 const liftedSiblingKeys = (ctx: CompareContext): Set<string> => {
   const keys = new Set<string>()
-  const excluded = new Set([...jsonSchemaAllowedSibling, "oneOf", "anyOf", "allOf", "discriminator"])
   for (const side of [ctx.before, ctx.after]) {
     const parent = side.up?.source
     if (!isObject(parent) || isArray(parent)) {
       continue
     }
     for (const key of Object.keys(parent)) {
-      if (!excluded.has(key)) {
+      if (!LIFT_EXCLUDED.has(key) && isSchemaKeyword(key)) {
         keys.add(key)
       }
     }

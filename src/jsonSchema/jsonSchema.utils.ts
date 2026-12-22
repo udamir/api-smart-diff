@@ -3,11 +3,11 @@ import { type RefNode, parseRef, resolvePointer } from "allof-merge"
 import { isRefNode } from "../own"
 import type { JsonPath } from "json-crawl"
 
-import { jsonSchemaTypes, jsonSchemaTypeProps, jsonSchemaValidators } from "./jsonSchema.consts"
+import { isSchemaKeyword, jsonSchemaTypes, jsonSchemaTypeProps, jsonSchemaValidators } from "./jsonSchema.consts"
 import { acceptsEverything } from "./jsonSchema.semantics"
 import type { AllOfNode, JsonSchemaNodeType } from "./jsonSchema.types"
 import type { NodeContext } from "../types"
-import { excludeKeys, isNumber, isObject } from "../utils"
+import { isNumber, isObject } from "../utils"
 
 export function isAllOfNode(value: unknown): value is AllOfNode {
   return isObject(value) && "allOf" in value && Array.isArray(value.allOf)
@@ -119,36 +119,66 @@ export const getRef = ($ref?: string) => {
   return parseRef($ref).normalized ?? ""
 }
 
+/**
+ * The keys of a schema node next to `exclude`, split into the schema keywords to lift into the compared conjunction
+ * (`lifted`) and the keys that stay where they are written (`kept`): the allowed siblings and every key that is not a
+ * schema keyword (an extension, a container of declarations such as `defs`), which has no meaning for the values a
+ * branch accepts (ISSUE-424: it was lifted into every branch).
+ */
+const splitSiblings = (value: Record<string, unknown>, exclude: string, allowedSibling: string[]) => {
+  let lifted: Record<string, unknown> | undefined
+  let kept: Record<string, unknown> | undefined
+  for (const key of Object.keys(value)) {
+    if (key === exclude) {
+      continue
+    }
+    if (isSchemaKeyword(key) && !allowedSibling.includes(key)) {
+      lifted ??= {}
+      lifted[key] = value[key]
+    } else {
+      kept ??= {}
+      kept[key] = value[key]
+    }
+  }
+  return { lifted, kept }
+}
+
 export const mergeCombinarySibling = (
   value: Record<string, unknown>,
   combiner: string,
   allowedSibling: string[] = [],
 ) => {
-  const sibling = { ...value }
-  const { [combiner]: list, ...allowedProps } = excludeKeys(sibling, [...allowedSibling, combiner])
-
-  if (!Object.keys(sibling).length) {
+  const { lifted, kept } = splitSiblings(value, combiner, allowedSibling)
+  if (!lifted) {
     return value
   }
-
+  const list = value[combiner]
   return {
-    ...(Array.isArray(list) ? { [combiner]: list.map((item) => ({ allOf: [item, sibling] })) } : sibling),
-    ...allowedProps,
+    ...(Array.isArray(list) ? { [combiner]: list.map((item) => ({ allOf: [item, lifted] })) } : lifted),
+    ...kept,
   }
 }
 
 export const mergeAllOfSibling = (value: Record<string, unknown>, allowedSibling: string[] = []) => {
-  const sibling = { ...value }
-  const { allOf, ...allowedProps } = excludeKeys(sibling, [...allowedSibling, "allOf"])
-
-  if (!Object.keys(sibling).length) {
+  const { lifted, kept } = splitSiblings(value, "allOf", allowedSibling)
+  if (!lifted) {
     return value
   }
-
+  const { allOf } = value
   return {
-    ...(Array.isArray(allOf) ? { allOf: [...allOf, sibling] } : sibling),
-    ...allowedProps,
+    ...(Array.isArray(allOf) ? { allOf: [...allOf, lifted] } : lifted),
+    ...kept,
   }
+}
+
+// a key of `kept` that is not an allowed sibling (an extension or another key that is not a schema keyword)
+const hasForeignKey = (kept: Record<string, unknown> | undefined, allowedSibling: string[]) => {
+  for (const key in kept) {
+    if (!allowedSibling.includes(key)) {
+      return true
+    }
+  }
+  return false
 }
 
 export const mergeRefSibling = (value: Record<string, unknown>, allowedSibling: string[] = []) => {
@@ -163,16 +193,15 @@ export const mergeRefSibling = (value: Record<string, unknown>, allowedSibling: 
   if (only$ref) {
     return value
   }
-  const sibling = { ...value }
-  const { $ref, ...allowedProps } = excludeKeys(sibling, [...allowedSibling, "$ref"])
-
-  if (!Object.keys(sibling).length) {
+  const { lifted, kept } = splitSiblings(value, "$ref", allowedSibling)
+  // a reference with keys that are no schema keywords is still compared through the merge (as written next to the
+  // target's keywords), the keys themselves stay at the node
+  if (!lifted && !hasForeignKey(kept, allowedSibling)) {
     return value
   }
-
   return {
-    allOf: [{ $ref }, sibling],
-    ...allowedProps,
+    allOf: lifted ? [{ $ref: value.$ref }, lifted] : [{ $ref: value.$ref }],
+    ...kept,
   }
 }
 
@@ -180,7 +209,8 @@ export const mergeRefSibling = (value: Record<string, unknown>, allowedSibling: 
  * A schema facing a combinator, written as that combinator: the schema is its single branch. A schema that accepts
  * every value (`{}`, only annotations) is every branch of the other side at once (`anyOf: [{}, {}]`), so each branch
  * there is compared with it as a narrowing, never read as an added alternative (ISSUE-419: it was `anyOf: []`, which
- * no value matches, so every branch read as a widening).
+ * no value matches, so every branch read as a widening). Keys that are no schema keywords stay at the node, as next to
+ * the other side's combinator (ISSUE-424).
  */
 export const createEmptyCombiner = (
   value: Record<string, unknown>,
@@ -188,15 +218,15 @@ export const createEmptyCombiner = (
   allowedSibling: string[] = [],
   branches = 1,
 ) => {
-  const sibling = { ...value }
-  const { [combiner]: _list, ...allowedProps } = excludeKeys(sibling, [...allowedSibling])
+  const { lifted, kept } = splitSiblings(value, combiner, allowedSibling)
+  const sibling = lifted ?? {}
   const count = acceptsEverything(sibling) ? Math.max(branches, 1) : 1
   const list: Record<string, unknown>[] = []
   for (let i = 0; i < count; i++) {
     list.push(i ? { ...sibling } : sibling)
   }
   return {
-    ...allowedProps,
+    ...kept,
     [combiner]: list,
   }
 }

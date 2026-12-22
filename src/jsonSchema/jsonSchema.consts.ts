@@ -46,3 +46,88 @@ export const jsonSchemaTypeProps: Record<string, string[]> = {
 }
 
 export const jsonSchemaAllowedSibling = ["$defs", "definitions", "$schema", "$id"]
+
+/**
+ * The keywords of every supported schema dialect (JSON Schema draft-04 to 2020-12 and the OpenAPI / AsyncAPI schema
+ * object). A key next to a combinator, a `$ref` or an allOf is lifted into the compared conjunction only when it is
+ * one of these: any other key (an extension, a container of declarations such as `defs`) has no meaning for the
+ * values a branch accepts and stays where it is written (ISSUE-424).
+ */
+export const jsonSchemaKeywords: ReadonlySet<string> = new Set([
+  // core
+  "$schema",
+  "$id",
+  "id",
+  "$ref",
+  "$anchor",
+  "$dynamicRef",
+  "$dynamicAnchor",
+  "$recursiveRef",
+  "$recursiveAnchor",
+  "$vocabulary",
+  "$comment",
+  "$defs",
+  "definitions",
+  // applicators
+  "allOf",
+  "anyOf",
+  "oneOf",
+  "not",
+  "if",
+  "then",
+  "else",
+  "dependentSchemas",
+  "dependencies",
+  "prefixItems",
+  "items",
+  "additionalItems",
+  "contains",
+  "properties",
+  "patternProperties",
+  "additionalProperties",
+  "propertyNames",
+  "unevaluatedItems",
+  "unevaluatedProperties",
+  // validation
+  "type",
+  "enum",
+  "const",
+  "multipleOf",
+  "maximum",
+  "exclusiveMaximum",
+  "minimum",
+  "exclusiveMinimum",
+  "maxLength",
+  "minLength",
+  "pattern",
+  "maxItems",
+  "minItems",
+  "uniqueItems",
+  "maxContains",
+  "minContains",
+  "maxProperties",
+  "minProperties",
+  "required",
+  "dependentRequired",
+  // format, content, meta-data
+  "format",
+  "contentEncoding",
+  "contentMediaType",
+  "contentSchema",
+  "title",
+  "description",
+  "default",
+  "deprecated",
+  "readOnly",
+  "writeOnly",
+  "examples",
+  // OpenAPI / AsyncAPI schema object
+  "nullable",
+  "discriminator",
+  "xml",
+  "externalDocs",
+  "example",
+])
+
+/** A key that is a schema keyword of some supported dialect (`jsonSchemaKeywords`). */
+export const isSchemaKeyword = (key: string): boolean => jsonSchemaKeywords.has(key)

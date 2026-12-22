@@ -54,6 +54,7 @@ const usages = diffs.filter((diff) => diff.path[0] !== "components")
 - Local `$ref`s (`#/components/schemas/Pet`) are resolved in their own document, external ones from [`externalSources`](./options#externalsources) (nothing is fetched). A `$ref` that cannot be resolved is reported in `errors` and compared as an opaque value.
 - `$ref` targets are compared once per pair and re-described at every usage; circular references are detected and compared once.
 - `$ref`s with sibling keywords are supported (validation siblings apply in OpenAPI 3.0 too); OpenAPI 3.1 Reference Object `summary` / `description` overrides are compared.
+- A `$ref` may point anywhere in the document. In a JSON Schema whose definitions live under a key that is not a schema keyword (`#/defs/A` instead of `#/$defs/A`), a change of a definition is classified at each usage; the definition itself is reported `unclassified`. Keys that are not schema keywords (extensions, such containers) next to `oneOf`, `anyOf`, `allOf` or a `$ref` are compared where they are written.
 - An unchanged `$ref` stays a `$ref` in the merged document; a `$ref` whose target changed is inlined at the usage (see [Result](./result#merged-document)).
 - A reference that only follows a [rename](./renames) is no change.
 

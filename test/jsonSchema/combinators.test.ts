@@ -314,3 +314,90 @@ describe("Block B3 — an empty schema facing a combinator (ISSUE-419)", () => {
     ])
   })
 })
+
+// ISSUE-424 (fixed): every key next to a combinator (or a `$ref`, or an allOf) except `$defs`, `definitions`, `$schema`
+// and `$id` was lifted into every branch, unknown keys included: with the declarations under a key that is not a schema
+// keyword (`#/defs/A`), each branch carried them, the branches paired by their lowest diff count and a swap of the
+// targets' types was lost (only the declarations were reported, unclassified). Only schema keywords are lifted now.
+describe("Block B3 — unknown keys next to a combinator (ISSUE-424)", () => {
+  const where = (diffs: { path: unknown[]; action: string; type: string; origin?: { before: unknown[] } }[]) =>
+    diffs.map((d) => [d.path.join("/"), d.action, d.type, d.origin?.before.join("/")])
+  const container = (key: string, value: unknown): Record<string, unknown> => {
+    const [first, second] = key.split("/")
+    return second ? { [first]: { [second]: value } } : { [key]: value }
+  }
+
+  for (const key of ["defs", "foo/bar", "components/schemas"]) {
+    for (const combiner of ["oneOf", "anyOf"]) {
+      const doc = (a: string, b: string) => ({
+        [combiner]: [{ $ref: `#/${key}/A` }, { $ref: `#/${key}/B` }],
+        ...container(key, { A: { type: a }, B: { type: b } }),
+      })
+
+      it(`B3.24 ${combiner} of references into #/${key}: swapped target types are reported at the usage`, () => {
+        const { diffs } = compareJsonSchema(doc("string", "integer"), doc("integer", "string"), { metaKey })
+        expect(where(diffs)).toEqual([
+          [`${combiner}/0/type`, "replace", breaking, `${key}/A/type`],
+          [`${combiner}/1/type`, "replace", breaking, `${key}/B/type`],
+          // a declaration under a key that is not a schema keyword is not classified; its usages are
+          [`${key}/A/type`, "replace", unclassified, undefined],
+          [`${key}/B/type`, "replace", unclassified, undefined],
+        ])
+      })
+
+      it(`B3.25 ${combiner} of references into #/${key}: one target changed`, () => {
+        const { diffs, merged } = compareJsonSchema(doc("string", "integer"), doc("boolean", "integer"), { metaKey })
+        expect(where(diffs)).toEqual([
+          [`${combiner}/0/type`, "replace", breaking, `${key}/A/type`],
+          [`${key}/A/type`, "replace", unclassified, undefined],
+        ])
+        // the unknown key stays at the parent in the merged document
+        expect(Object.keys(merged[combiner][0])).not.toContain(key.split("/")[0])
+      })
+    }
+  }
+
+  it("B3.26 a root $ref or allOf next to an unknown container is compared with its target", () => {
+    const defs = (a: string) => ({ A: { type: a } })
+    for (const [before, after] of [
+      [
+        { $ref: "#/defs/A", defs: defs("string") },
+        { $ref: "#/defs/A", defs: defs("boolean") },
+      ],
+      [
+        { allOf: [{ $ref: "#/defs/A" }], defs: defs("string") },
+        { allOf: [{ $ref: "#/defs/A" }], defs: defs("boolean") },
+      ],
+    ]) {
+      const { diffs } = compareJsonSchema(before, after, { metaKey })
+      expect(diffs.map((d) => [d.path.join("/"), d.type])).toEqual([
+        ["type", breaking],
+        ["defs/A/type", unclassified],
+      ])
+    }
+  })
+
+  it("B3.27 an extension or an unknown key next to a combinator is reported once, at the parent", () => {
+    const branches = { oneOf: [s, { type: "integer" }] }
+    for (const [key, type] of [
+      ["x-ext", annotation],
+      ["foo", unclassified],
+    ] as const) {
+      const { diffs, merged } = compareJsonSchema({ ...branches, [key]: 1 }, { ...branches, [key]: 2 }, { metaKey })
+      expect(diffs.map((d) => [d.path.join("/"), d.action, d.type])).toEqual([[key, "replace", type]])
+      expect(merged.oneOf.some((branch: object) => key in branch)).toBe(false)
+    }
+  })
+
+  it("B3.28 a property declared next to a oneOf under an unknown container is compared in the branches", () => {
+    const doc = (type: string) => ({
+      properties: { x: { oneOf: [{ $ref: "#/defs/A" }, { $ref: "#/defs/B" }] } },
+      defs: { A: { type }, B: { type: "integer" } },
+    })
+    const { diffs } = compareJsonSchema(doc("string"), doc("boolean"), { metaKey })
+    expect(where(diffs)).toEqual([
+      ["properties/x/oneOf/0/type", "replace", breaking, "defs/A/type"],
+      ["defs/A/type", "replace", unclassified, undefined],
+    ])
+  })
+})
