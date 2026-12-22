@@ -1,0 +1,47 @@
+{
+  "openapi": 3,
+  "components": {
+    "schemas": {
+      "Yo": {
+        "type": "int"
+      },
+      "OK": {
+        "$ref": "#/components/schemas/OK"
+      }
+    }
+  },
+  "paths": {
+    "/x": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OK"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      },
+      "get": {
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

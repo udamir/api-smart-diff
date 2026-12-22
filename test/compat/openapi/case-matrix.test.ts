@@ -1091,6 +1091,35 @@ const cases: CompatCase[] = [
     docs: original("fork/json-schema.array-of-types.null-moves-in-combiner-hierarchy"),
     expect: [],
   },
+  // ISSUE-441 (follow-up): a reference that leads only to references back to itself (`OK: { $ref: OK }`) has no schema
+  // to expand; the chain end of the other side must not mark the pair as compared
+  {
+    kind: "doc",
+    id: "OAS-CMX-036",
+    area: "refs-components",
+    title: "libopenapi TestCompareSchemas_CheckRefChangeCircular_Left",
+    before: "OK: { $ref: OK } (a reference to itself), used by a request and a response",
+    after: "OK: { $ref: Yo }, Yo: { type: int }",
+    rationale:
+      "the before schema is no schema (a reference loop): the reference is replaced, unclassified, at the component and at each usage",
+    annotation: "names the reference",
+    sources: [
+      libopenapi("what-changed/model/schema_test.go TestCompareSchemas_CheckRefChangeCircular_Left", "modified"),
+    ],
+    docs: original("libopenapi/schema_test.TestCompareSchemas_CheckRefChangeCircular_Left"),
+    expect: [
+      {
+        at: [
+          "components/schemas/OK/$ref",
+          "paths/~1x/post/requestBody/content/application~1json/schema/$ref",
+          "paths/~1x/get/responses/200/content/application~1json/schema/$ref",
+        ],
+        action: "replace",
+        type: unclassified,
+        count: 3,
+      },
+    ],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)

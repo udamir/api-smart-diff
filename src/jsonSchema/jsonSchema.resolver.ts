@@ -674,19 +674,30 @@ export const isCyclicRef = (
   )
 }
 
-// the reference at the end of a chain of plain references (`A: { $ref: B }`): the object both stand for
+// the reference at the end of a chain of plain references (`A: { $ref: B }`): the object both stand for ("" for a
+// chain that loops)
 const chainEnd = (ctx: CompareContext, side: CompareSide, ref: string): string => {
   let current = ref
+  let seen: Set<string> | undefined
   for (let hop = 0; hop < 32; hop++) {
     const target = ctx.session.resolveRef(side, ctx[side].root, current)
     const value = target?.value
     if (!target || !isRefNode(value) || !isString(value.$ref) || Object.keys(value).length !== 1) {
       return target?.ref ?? current
     }
+    // a chain of references back to one of them ends nowhere (ISSUE-441)
+    seen ??= new Set()
+    if (seen.has(target.ref)) {
+      return ""
+    }
+    seen.add(target.ref)
     current = refInside(target.ref, value.$ref)
   }
-  return current
+  return ""
 }
+
+// the reference leads only to references, back to one of them: no schema to expand (`OK: { $ref: OK }`)
+const isRefLoop = (ctx: CompareContext, side: CompareSide, ref: string): boolean => chainEnd(ctx, side, ref) === ""
 
 // a reference to the location of a value written in place in the root document
 const ownLocation = (ctx: CompareContext, side: CompareSide): string => {
@@ -987,7 +998,14 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
     ) {
       return { diffs: [], merged: mergedValue(ctx, after, after.value) }
     }
-    if (bCyclic === aCyclic || !bRef || !aRef || bRef === aRef || isPairInProgress(ctx, bRef, aRef)) {
+    if (
+      bCyclic === aCyclic ||
+      !bRef ||
+      !aRef ||
+      bRef === aRef ||
+      isPairInProgress(ctx, bRef, aRef) ||
+      isRefLoop(ctx, bCyclic ? "before" : "after", bCyclic ? bRef : aRef)
+    ) {
       return
     }
     reentered = true
