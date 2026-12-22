@@ -841,6 +841,54 @@ const cases: CompatCase[] = [
       },
     ],
   })),
+  // ISSUE-451: a oneOf / anyOf of a $ref branch and single-type branches collapses into a type list like the inline
+  // branches do (ISSUE-98): the $ref branch is read as its target
+  {
+    kind: "doc",
+    id: "OAS-CMX-026",
+    area: "refs-components",
+    title: "nullable object type list rewritten as oneOf [$ref, null]",
+    before: "type [object, null], properties { a: string }",
+    after: "oneOf [$ref C, { type: null }], C: object { a: string } (or the reverse)",
+    rationale:
+      "both schemas accept an object with the properties or null: no change at the usage; only the new component is reported (or the removed one, unclassified)",
+    annotation: "names the component",
+    sources: [
+      libopenapi(
+        "what-changed/model/schema_composition_wrap_test.go TestCompareSchemas_InlineObjectWrappedInOneOfRefIsNotBreaking (reduced)",
+      ),
+    ],
+    docs: (() => {
+      const object = { type: "object", properties: { a: { type: "string" } } }
+      const list = body({ ...object, type: ["object", "null"] })
+      const ref = body({ oneOf: [{ $ref: "#/components/schemas/C" }, { type: "null" }] }, { schemas: { C: object } })
+      return { wrapped: [list, ref], unwrapped: [ref, list] }
+    })(),
+    expect: {
+      wrapped: [{ at: "components/schemas/C", action: "add", type: nonBreaking, mentions: ["C"] }],
+      unwrapped: [{ at: "components/schemas/C", action: "remove", type: unclassified, mentions: ["C"] }],
+    },
+  },
+  {
+    kind: "doc",
+    id: "OAS-CMX-027",
+    area: "refs-components",
+    title: "libopenapi TestCompareSchemas_InlineObjectWrappedInOneOfRefIsNotBreaking",
+    before: "Widget.config: type [object, null] with properties, used in a request and a response",
+    after: "Widget.config: oneOf [$ref Config, { type: null }], Config the same object",
+    rationale: "the same values are accepted: not breaking (libopenapi: 0 breaking changes); only Config is added",
+    annotation: "names the component",
+    sources: [
+      libopenapi(
+        "what-changed/model/schema_composition_wrap_test.go TestCompareSchemas_InlineObjectWrappedInOneOfRefIsNotBreaking",
+        "breaking 0",
+      ),
+    ],
+    docs: original(
+      "libopenapi/schema_composition_wrap_test.TestCompareSchemas_InlineObjectWrappedInOneOfRefIsNotBreaking",
+    ),
+    expect: [{ at: "components/schemas/Config", action: "add", type: nonBreaking, mentions: ["Config"] }],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)

@@ -13,6 +13,7 @@ import type { JsonSchemaDraft } from "./jsonSchema.types"
 import { jsonSchemaAllowedSibling } from "./jsonSchema.consts"
 import { isArray, isPlainObject, isString } from "../utils"
 import { isRefNode, ownValue } from "../own"
+import { followRefs } from "../core/ref"
 import { isCyclicRef, markInlined, recordAllOfInlined } from "./jsonSchema.resolver"
 
 export const valuesTransformation = <T = unknown>(
@@ -40,7 +41,10 @@ export const transformJsonSchemaCombiners =
     }
 
     // a combinator of single-type branches facing a schema without one is the schema with the type list (ISSUE-98)
-    const values = { before: collapseCombiner(before, after), after: collapseCombiner(after, before) }
+    const values = {
+      before: collapseCombiner(before, after, ctx, "before"),
+      after: collapseCombiner(after, before, ctx, "after"),
+    }
 
     const combine = (value: Record<string, unknown>, side: "before" | "after") => {
       for (const combiner of ["oneOf", "anyOf"]) {
@@ -96,14 +100,42 @@ const hasCyclicAllOfItem = (ctx: CompareContext, side: "before" | "after", value
   return isArray(allOf) && allOf.some((item) => isRefNode(item) && isCyclicRef(ctx, side, item.$ref))
 }
 
+// the branches with a plain `$ref` branch read as its target (`oneOf: [{ $ref: C }, { type: "null" }]` collapses like
+// the inline object, ISSUE-451); a reference closing a cycle stays a reference
+const withRefBranchesResolved = (
+  value: Record<string, unknown>,
+  combiner: "anyOf" | "oneOf",
+  ctx: CompareContext | undefined,
+  side: "before" | "after",
+): Record<string, unknown> => {
+  const list = value[combiner]
+  if (!ctx || !isArray(list) || !list.some((branch) => isRefNode(branch) && isPlainRef(branch))) {
+    return value
+  }
+  const branches = list.map((branch) => {
+    if (!isRefNode(branch) || !isPlainRef(branch) || isCyclicRef(ctx, side, branch.$ref, true)) {
+      return branch
+    }
+    const target = followRefs(branch, ctx.session, side, ctx[side].root)
+    return isPlainObject(target) && !isRefNode(target) ? target : branch
+  })
+  return { ...value, [combiner]: branches }
+}
+
 // collapsed only against a schema that admits several types itself (a type list, an OpenAPI 3.0 nullable type, or a
 // schema that accepts every value, ISSUE-419), or where the branches together admit every type: against a single type
 // the branches stay branches (a type wrapped into a oneOf is reported as an added branch)
-const collapseCombiner = (value: Record<string, unknown>, other: Record<string, unknown>) => {
+const collapseCombiner = (
+  value: Record<string, unknown>,
+  other: Record<string, unknown>,
+  ctx: CompareContext | undefined,
+  side: "before" | "after",
+) => {
   if ("oneOf" in other || "anyOf" in other || !("anyOf" in value || "oneOf" in value)) {
     return value
   }
-  const collapsed = collapseTypeBranches(value, "anyOf" in value ? "anyOf" : "oneOf")
+  const combiner = "anyOf" in value ? "anyOf" : "oneOf"
+  const collapsed = collapseTypeBranches(withRefBranchesResolved(value, combiner, ctx, side), combiner)
   if (!collapsed) {
     return value
   }

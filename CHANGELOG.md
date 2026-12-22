@@ -41,6 +41,7 @@
 - The `name` of an apiKey security scheme sent in a header is compared case-insensitively: `X-API-Key` → `x-api-key` is an annotation, not a breaking change.
 - `prefixItems` whose entries equal the `items` schema next to them (`prefixItems: [S]`, `items: S`) is reported as an annotation when added or removed: the same arrays are valid.
 - `schema: true` or `schema: {}` added to or removed from an OpenAPI media type (or header) without a schema is an annotation: a missing schema accepts any payload too.
+- `type: [object, "null"]` rewritten as `oneOf: [{ $ref: C }, { type: "null" }]` with the same object in `C` (or the reverse) reports no change at the usage, as with an inline object branch.
 
 ## 2.0.2
 
