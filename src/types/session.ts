@@ -62,6 +62,14 @@ export interface CompareSession {
   report: (error: CompareError) => void
   // resolve a `$ref` against the document root (or `externalSources`); undefined when it cannot be resolved
   resolveRef: (side: CompareSide, root: unknown, $ref: string) => RefTarget | undefined
+  // resolve a `$ref` written in the node being compared: like `resolveRef`, but a local reference inside an external
+  // document is resolved against that document (`base`)
+  resolveNodeRef: (side: CompareSide, root: unknown, $ref: string) => RefTarget | undefined
+  // the document the node being compared is in (the root, or the external document of `base`)
+  nodeDocument: (side: CompareSide, root: unknown) => unknown
+  // the external document (its file path as `externalSources` names it) whose content is being compared, per side;
+  // `undefined` in the root document
+  base: Record<CompareSide, string | undefined>
   // references currently being resolved, per side (cycle detection), and the pairs (`before ref|after ref`) they are
   // resolved in: a cycle that closes on the same pair is the comparison already in progress (ISSUE-99)
   refStack: Record<CompareSide, Set<string>>

@@ -67,7 +67,7 @@ Without `onError` the errors are returned in `result.errors` (present only when 
 
 ## externalSources
 
-Documents for external `$ref`s, per side, keyed by the URI the `$ref` names (relative references are resolved against OpenAPI 3.2 `$self` when the document has one). Resolution is synchronous; nothing is fetched. An unresolvable `$ref` is reported through `onError` / `errors`.
+Documents for external `$ref`s, per side, keyed by the URI the `$ref` names (relative references are resolved against OpenAPI 3.2 `$self` when the document has one). Resolution is synchronous; nothing is fetched. A local `$ref` (`#/...`) written inside an external document is resolved against that document. An unresolvable `$ref` is reported through `onError` / `errors`.
 
 ```ts
 const { diffs } = apiCompare(before, after, {

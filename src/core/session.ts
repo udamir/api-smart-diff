@@ -145,11 +145,31 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
     return { value, document, path, ref: normalized }
   }
 
+  // the external document the compared nodes are in, per side (`undefined`: the root document); set while the target of
+  // a reference into an external document is compared (ISSUE-433)
+  const base: Record<CompareSide, string | undefined> = { before: undefined, after: undefined }
+
+  // a reference written in the node being compared: a local one (`#/...`) inside an external document is resolved
+  // against that document, not the root (ISSUE-433)
+  const resolveNodeRef = (side: CompareSide, root: unknown, $ref: string): RefTarget | undefined => {
+    const file = base[side]
+    return resolveRef(side, root, file !== undefined && $ref.charAt(0) === "#" ? `${file}${$ref}` : $ref)
+  }
+
+  // the document the node being compared is in: the root, or the external document of `base`
+  const nodeDocument = (side: CompareSide, root: unknown): unknown => {
+    const file = base[side]
+    return file === undefined ? root : resolveRef(side, root, `${file}#`)?.document
+  }
+
   const session: CompareSession = {
     options,
     errors,
     report,
     resolveRef,
+    resolveNodeRef,
+    nodeDocument,
+    base,
     refStack: { before: new Set(), after: new Set() },
     refPairs: new Set(),
     pathStack: [],

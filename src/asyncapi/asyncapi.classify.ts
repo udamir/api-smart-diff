@@ -60,7 +60,7 @@ const resolveValue = (ctx: CompareContext, side: CompareSide, value: unknown): u
     return value
   }
   const root = ctx[side].root
-  return ctx.session.resolveRef(side, root, value.$ref)?.value
+  return ctx.session.resolveNodeRef(side, root, value.$ref)?.value
 }
 
 /**

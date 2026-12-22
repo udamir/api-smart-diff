@@ -29,7 +29,7 @@ export const tagMappingResolver: MappingResolver<number> = (before, after, ctx) 
     (side: "before" | "after") =>
     (item: unknown): ResolvedTag => [
       item,
-      isRefNode(item) ? (ctx.session.resolveRef(side, ctx[side].root, item.$ref)?.value ?? item) : item,
+      isRefNode(item) ? (ctx.session.resolveNodeRef(side, ctx[side].root, item.$ref)?.value ?? item) : item,
     ]
   return tagsByReferencedName(before.map(resolve("before")), after.map(resolve("after")), ctx)
 }

@@ -19,6 +19,7 @@ import {
   renamedReference,
   isEqualWithRefs,
   classifyDiff,
+  parseRefCached,
 } from "../core"
 import { getCompareId } from "./jsonSchema.utils"
 import { booleanSchemaClassifyRule } from "./jsonSchema.classify"
@@ -638,13 +639,14 @@ export const isCyclicRef = (ctx: CompareContext, side: "before" | "after", $ref:
     return false
   }
   const node = ctx[side]
-  const target = ctx.session.resolveRef(side, node.root, $ref)
+  const target = ctx.session.resolveNodeRef(side, node.root, $ref)
   if (!target) {
     return false
   }
   return (
     ctx.session.refStack[side].has(target.ref) ||
-    (target.document === node.root && isPathPrefix(target.path, node.origin ?? node.path))
+    (target.document === ctx.session.nodeDocument(side, node.root) &&
+      isPathPrefix(target.path, node.origin ?? node.path))
   )
 }
 
@@ -731,8 +733,8 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
     return
   }
 
-  const bTarget = bRefNode ? session.resolveRef("before", before.root, bRefNode.$ref) : undefined
-  const aTarget = aRefNode ? session.resolveRef("after", after.root, aRefNode.$ref) : undefined
+  const bTarget = bRefNode ? session.resolveNodeRef("before", before.root, bRefNode.$ref) : undefined
+  const aTarget = aRefNode ? session.resolveNodeRef("after", after.root, aRefNode.$ref) : undefined
 
   if (bRefNode && !bTarget) {
     session.report({ kind: "ref", message: `Cannot resolve $ref: ${bRefNode.$ref}`, path: before.path, scope })
@@ -766,8 +768,12 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
   // resolves to the path `[]` of that document, which is no ancestor (ISSUE-417; a cycle through external documents is
   // caught by the reference stack above)
   if (
-    (bTarget && bTarget.document === before.root && isPathPrefix(bTarget.path, before.origin ?? before.path)) ||
-    (aTarget && aTarget.document === after.root && isPathPrefix(aTarget.path, after.origin ?? after.path))
+    (bTarget &&
+      bTarget.document === session.nodeDocument("before", before.root) &&
+      isPathPrefix(bTarget.path, before.origin ?? before.path)) ||
+    (aTarget &&
+      aTarget.document === session.nodeDocument("after", after.root) &&
+      isPathPrefix(aTarget.path, after.origin ?? after.path))
   ) {
     // a reference to a renamed ancestor (a recursive component renamed with its references) is unchanged (POLICY-101)
     if (bRef && aRef && bRef !== aRef && renamedReference(ctx, bRef) === aRef) {
@@ -913,6 +919,16 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
     session.nominalNesting++
   }
 
+  // a local reference inside the target is resolved against the target's document (ISSUE-433)
+  const bBase = session.base.before
+  const aBase = session.base.after
+  if (bTarget) {
+    session.base.before = parseRefCached(bTarget.ref).filePath || undefined
+  }
+  if (aTarget) {
+    session.base.after = parseRefCached(aTarget.ref).filePath || undefined
+  }
+
   let result: CachedCompareResult
   const mark = session.suppressedDiffs.length
   const nominalMark = session.nominalDiffs
@@ -940,6 +956,8 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
       nestedNominal: nominalFree ? session.nominalDiffs - nominalMark : undefined,
     }
   } finally {
+    session.base.before = bBase
+    session.base.after = aBase
     if (nominal) {
       session.nominalNesting--
     }
@@ -1093,8 +1111,8 @@ export const anyValueCompareResolver: CompareResolver = (ctx) => {
   const sideName = bPlain ? "after" : "before"
   const options = {
     resolve: (ref: string) => {
-      const target = session.resolveRef(sideName, side.root, ref)
-      return target && target.document === side.root ? target.value : undefined
+      const target = session.resolveNodeRef(sideName, side.root, ref)
+      return target && target.document === session.nodeDocument(sideName, side.root) ? target.value : undefined
     },
     withoutNull: isOpenApi30(before.root) && isOpenApi30(after.root),
   }

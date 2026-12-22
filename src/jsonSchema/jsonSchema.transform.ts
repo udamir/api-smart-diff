@@ -393,16 +393,17 @@ export const jsonSchemaMergeAllOf =
       return [before, after]
     }
     ctx.session.mergedValues = true
+    // the references in an allOf of an external document are resolved against that document (ISSUE-433)
+    const bSource = ctx.session.nodeDocument("before", ctx.before.root)
+    const aSource = ctx.session.nodeDocument("after", ctx.after.root)
     let _before = bMerge
       ? unsatisfiableAsFalse(
-          getSessionMerger(ctx.session, ctx.before.root, rules, siblingOptions).merge(before, {
-            source: ctx.before.root,
-          }),
+          getSessionMerger(ctx.session, bSource, rules, siblingOptions).merge(before, { source: bSource }),
         )
       : before
     let _after = aMerge
       ? unsatisfiableAsFalse(
-          getSessionMerger(ctx.session, ctx.after.root, rules, siblingOptions).merge(after, { source: ctx.after.root }),
+          getSessionMerger(ctx.session, aSource, rules, siblingOptions).merge(after, { source: aSource }),
         )
       : after
     // a `$ref` on the other side is compared by its resolved content (normalized then)

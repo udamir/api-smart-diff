@@ -191,7 +191,7 @@ export const schemaFormatRule: ClassifyRule = fixed([
 const opaqueCompareResolver: CompareResolver = (ctx) => {
   const resolve = (side: "before" | "after") => {
     const value = ctx[side].value
-    return isRefNode(value) ? (ctx.session.resolveRef(side, ctx[side].root, value.$ref)?.value ?? value) : value
+    return isRefNode(value) ? (ctx.session.resolveNodeRef(side, ctx[side].root, value.$ref)?.value ?? value) : value
   }
   return valueCompareResolver({
     ...ctx,

@@ -159,7 +159,7 @@ export const perDocument = <T>(ctx: CompareContext, name: string, root: unknown,
 export const refResolver =
   (ctx: CompareContext | undefined, side: CompareSide) =>
   (value: unknown): unknown =>
-    followRefs(value, ctx?.session, side, ctx?.[side].root)
+    followRefs(value, ctx?.session, side, ctx?.[side].root, ctx?.session?.base[side])
 
 // the document alone (no session): local references only
 const resolveLocal = (value: unknown, root: unknown): unknown => followRefs(value, undefined, "before", root)
