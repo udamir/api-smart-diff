@@ -5367,6 +5367,28 @@
     ]
   },
   {
+    "id": "OAS-MT-033",
+    "family": "openapi",
+    "area": "media-types",
+    "file": "test/compat/openapi/media-types.test.ts",
+    "kind": "doc",
+    "title": "two media types replaced by a wildcard that covers both",
+    "before": "application/json and application/xml (request body or 200 response)",
+    "after": "application/* only",
+    "rationale": "both removed media types are covered by the wildcard: each is classified like a media type renamed to the wildcard (request: still accepted, non-breaking; response: the server may now answer other subtypes, breaking)",
+    "annotation": "names the media types and the wildcard",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit P02h" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "uncovered DCA"],
+    "expected": [
+      { "at": "paths/~1a/post/requestBody/content", "action": "rename", "type": { "request": "N", "uncovered": "N" } },
+      { "at": "paths/~1a/post/requestBody/content/application~1xml", "action": "remove", "type": { "request": "N" } },
+      { "at": "paths/~1a/get/responses/200/content", "action": "rename", "type": { "response": "B" } },
+      { "at": "paths/~1a/get/responses/200/content/application~1xml", "action": "remove", "type": { "response": "B" } },
+      { "at": "paths/~1a/post/requestBody/content/text~1plain", "action": "remove", "type": { "uncovered": "B" } }
+    ]
+  },
+  {
     "id": "OAS-LCY-001",
     "family": "openapi",
     "area": "deprecation",
@@ -8979,6 +9001,255 @@
     ]
   },
   {
+    "id": "OAS-RCH-001",
+    "family": "openapi",
+    "area": "reference-edges",
+    "file": "test/compat/openapi/reference-edges.test.ts",
+    "kind": "doc",
+    "title": "path-level parameter behind a reference chain changes type; the operation has a chained parameter",
+    "before": "/users/{id} parameters [$ref Limit -> LimitBase (limit integer)], GET parameters [$ref Id -> IdBase]",
+    "after": "LimitBase schema type string",
+    "rationale": "the operation inherits `limit` from the path item (its own parameter is `id`): callers sending integers keep working only if the server still parses them; a type change is breaking at the operation and at the declaration",
+    "annotation": "names `limit` at the operation and at the declaration",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit P01a" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "paths/~1users~1{id}/get/parameters/1/schema/type", "action": "replace", "type": { "doc": "B" } },
+      { "at": "components/parameters/LimitBase/schema/type", "action": "replace", "type": { "doc": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-RCH-002",
+    "family": "openapi",
+    "area": "reference-edges",
+    "file": "test/compat/openapi/reference-edges.test.ts",
+    "kind": "doc",
+    "title": "required path-level parameter added through a reference chain or an external reference",
+    "before": "/users/{id} parameters [$ref Trace] (or none), GET parameters [$ref Id] (chained or external)",
+    "after": "path-level parameters gain $ref Limit (required query parameter limit)",
+    "rationale": "existing callers do not send `limit` and are rejected",
+    "annotation": "names the added query parameter `limit`",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit P01b, P09b" }],
+    "covers": [],
+    "variants": ["chain DCA", "external DCA"],
+    "expected": [
+      { "at": "paths/~1users~1{id}/get/parameters/2", "action": "add", "type": { "chain": "B" } },
+      { "at": "paths/~1users~1{id}/get/parameters/1", "action": "add", "type": { "external": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-RCH-003",
+    "family": "openapi",
+    "area": "reference-edges",
+    "file": "test/compat/openapi/reference-edges.test.ts",
+    "kind": "doc",
+    "title": "operation parameters behind reference chains or external references reordered",
+    "before": "GET parameters [$ref A, $ref B] (chained or external)",
+    "after": "GET parameters [$ref B, $ref A]",
+    "rationale": "parameters are identified by `in` and `name`: the order carries no meaning",
+    "annotation": "no diff",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit P01c, P09c" }],
+    "covers": [],
+    "variants": ["chain DCA", "external DCA", "path-level DCA"],
+    "expected": []
+  },
+  {
+    "id": "OAS-RCH-004",
+    "family": "openapi",
+    "area": "reference-edges",
+    "file": "test/compat/openapi/reference-edges.test.ts",
+    "kind": "doc",
+    "title": "an optional chained parameter replaced by a different required chained parameter",
+    "before": "GET parameters [$ref A -> ABase (a, optional)]",
+    "after": "GET parameters [$ref B -> BBase (b, required)]",
+    "rationale": "two different parameters: `a` is no longer accepted, `b` must now be sent",
+    "annotation": "names the removed `a` and the added `b`",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit P01d" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "paths/~1users~1{id}/get/parameters/0", "action": "remove", "type": { "doc": "B" } },
+      { "at": "paths/~1users~1{id}/get/parameters/0", "action": "add", "type": { "doc": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-RCH-005",
+    "family": "openapi",
+    "area": "reference-edges",
+    "file": "test/compat/openapi/reference-edges.test.ts",
+    "kind": "doc",
+    "title": "required query parameter and required request body added through reference chains",
+    "before": "POST /pets without parameters and request body",
+    "after": "parameters [$ref Limit -> LimitBase (required)] or requestBody $ref Body -> BodyBase (required)",
+    "rationale": "existing callers do not send `limit` (or a body) and are rejected",
+    "annotation": "names the added query parameter `limit` or the request body",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit P02a, P02b" }],
+    "covers": [],
+    "variants": ["parameter DCA", "body DCA"],
+    "expected": [
+      { "at": "paths/~1pets/post/parameters/0", "action": "add", "type": { "parameter": "B" } },
+      { "at": "paths/~1pets/post/requestBody", "action": "add", "type": { "body": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-RCH-006",
+    "family": "openapi",
+    "area": "reference-edges",
+    "file": "test/compat/openapi/reference-edges.test.ts",
+    "kind": "doc",
+    "title": "required response header behind a reference chain removed",
+    "before": "GET /items response 200 headers { X-Rate: $ref Rate -> RateBase (required) } (with or without another header)",
+    "after": "the X-Rate header removed",
+    "rationale": "clients reading the required header no longer receive it",
+    "annotation": "names the response and the header",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit P03f" }],
+    "covers": [],
+    "variants": ["only DCA", "one of two DCA"],
+    "expected": [
+      { "at": "paths/~1items/get/responses/200/headers", "action": "remove", "type": { "only": "B" } },
+      { "at": "paths/~1items/get/responses/200/headers/X-Rate", "action": "remove", "type": { "one of two": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-RCH-007",
+    "family": "openapi",
+    "area": "reference-edges",
+    "file": "test/compat/openapi/reference-edges.test.ts",
+    "kind": "doc",
+    "title": "optional chained parameter added next to a chained path parameter",
+    "before": "GET parameters [$ref Id -> IdBase]",
+    "after": "GET parameters [$ref Id, $ref A -> ABase (optional)]",
+    "rationale": "existing callers keep working without `a`",
+    "annotation": "names the added query parameter `a`",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit F1 (non-breaking control)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "paths/~1users~1{id}/get/parameters/1", "action": "add", "type": { "doc": "N" } }]
+  },
+  {
+    "id": "OAS-RCH-008",
+    "family": "openapi",
+    "area": "reference-edges",
+    "file": "test/compat/openapi/reference-edges.test.ts",
+    "kind": "doc",
+    "title": "a schema used by a form query parameter and a header parameter changes string -> array",
+    "before": "GET /items parameters [query ids, header X-Ids] (or the reverse order), both schema $ref Ids { type string }",
+    "after": "Ids { type array, items string }",
+    "rationale": "a form query parameter serializes a single value like a one-item array (non-breaking); a header parameter does not (breaking); each usage is classified by its own parameter, whatever the order",
+    "annotation": "names each parameter",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit P08a, P08b" }],
+    "covers": [],
+    "variants": ["query first DCA", "header first DCA"],
+    "expected": [
+      {
+        "at": "paths/~1items/get/parameters/0/schema/type",
+        "action": "replace",
+        "type": { "query first": "N", "header first": "B" }
+      },
+      {
+        "at": "paths/~1items/get/parameters/0/schema/items",
+        "action": "add",
+        "type": { "query first": "N", "header first": "N" }
+      },
+      {
+        "at": "paths/~1items/get/parameters/1/schema/type",
+        "action": "replace",
+        "type": { "query first": "B", "header first": "N" }
+      },
+      {
+        "at": "paths/~1items/get/parameters/1/schema/items",
+        "action": "add",
+        "type": { "query first": "N", "header first": "N" }
+      },
+      { "at": "components/schemas/Ids/type", "action": "replace", "type": { "query first": "B", "header first": "B" } },
+      { "at": "components/schemas/Ids/items", "action": "add", "type": { "query first": "N", "header first": "N" } }
+    ]
+  },
+  {
+    "id": "OAS-RCH-009",
+    "family": "openapi",
+    "area": "reference-edges",
+    "file": "test/compat/openapi/reference-edges.test.ts",
+    "kind": "doc",
+    "title": "a schema used by a request body and a form query parameter changes string -> array",
+    "before": "POST /a and POST /b: one request body and one query parameter ids (either order), schema $ref Ids { type string }",
+    "after": "Ids { type array, items string }",
+    "rationale": "a request body that must be an array rejects every string sent before (breaking); a form query parameter accepts the single value (non-breaking), whatever the order",
+    "annotation": "names the request body and the parameter",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit P08c, P08d" }],
+    "covers": [],
+    "variants": ["body first DCA", "query first DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/type",
+        "action": "replace",
+        "type": { "body first": "B" }
+      },
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/items",
+        "action": "add",
+        "type": { "body first": "N" }
+      },
+      { "at": "paths/~1b/post/parameters/0/schema/type", "action": "replace", "type": { "body first": "N" } },
+      { "at": "paths/~1b/post/parameters/0/schema/items", "action": "add", "type": { "body first": "N" } },
+      { "at": "components/schemas/Ids/type", "action": "replace", "type": { "body first": "B", "query first": "B" } },
+      { "at": "components/schemas/Ids/items", "action": "add", "type": { "body first": "N", "query first": "N" } },
+      { "at": "paths/~1a/post/parameters/0/schema/type", "action": "replace", "type": { "query first": "N" } },
+      { "at": "paths/~1a/post/parameters/0/schema/items", "action": "add", "type": { "query first": "N" } },
+      {
+        "at": "paths/~1b/post/requestBody/content/application~1json/schema/type",
+        "action": "replace",
+        "type": { "query first": "B" }
+      },
+      {
+        "at": "paths/~1b/post/requestBody/content/application~1json/schema/items",
+        "action": "add",
+        "type": { "query first": "N" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-RCH-010",
+    "family": "openapi",
+    "area": "reference-edges",
+    "file": "test/compat/openapi/reference-edges.test.ts",
+    "kind": "doc",
+    "title": "inline values extracted into components (pure refactoring)",
+    "before": "inline required query parameter / request and response schema / required response header",
+    "after": "the same values moved into components and referenced",
+    "rationale": "no request or response changes: the added component is unclassified, like a removed one (POLICY-150), and the usages report nothing",
+    "annotation": "names the added component",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit P03g, F6" }],
+    "covers": [],
+    "variants": ["parameter DCA", "schema DCA", "header DCA"],
+    "expected": [
+      { "at": "components/parameters/Tenant", "action": "add", "type": { "parameter": "U" } },
+      { "at": "components/schemas/Pet", "action": "add", "type": { "schema": "U" } },
+      { "at": "components/headers/Rate", "action": "add", "type": { "header": "U" } }
+    ]
+  },
+  {
+    "id": "OAS-RCH-011",
+    "family": "openapi",
+    "area": "reference-edges",
+    "file": "test/compat/openapi/reference-edges.test.ts",
+    "kind": "doc",
+    "title": "an added component used by a new parameter, or extracted at one usage and new at another",
+    "before": "GET /items without parameters (or with the inline tenant parameter, and POST /items without it)",
+    "after": "GET /items (and POST /items) parameters [$ref Tenant (required)]",
+    "rationale": "a real addition: the usage reports the added required parameter (breaking), and the component keeps the class of its usages",
+    "annotation": "names the added parameter and the component",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit P03g, F6" }],
+    "covers": [],
+    "variants": ["new DCA", "partial DCA"],
+    "expected": [
+      { "at": "paths/~1items/get/parameters/0", "action": "add", "type": { "new": "B" } },
+      { "at": "components/parameters/Tenant", "action": "add", "type": { "new": "B", "partial": "B" } },
+      { "at": "paths/~1items/post/parameters/0", "action": "add", "type": { "partial": "B" } }
+    ]
+  },
+  {
     "id": "OAS-REF-001",
     "family": "openapi",
     "area": "refs-components",
@@ -11751,6 +12022,26 @@
     ]
   },
   {
+    "id": "OAS-RS-032",
+    "family": "openapi",
+    "area": "responses",
+    "file": "test/compat/openapi/responses.test.ts",
+    "kind": "doc",
+    "title": "two explicit responses replaced by the range that covers both",
+    "before": "responses 200 and 201 (or 400 and 404 next to 200)",
+    "after": "2XX only (or 4XX next to 200)",
+    "rationale": "both codes are still described by the range: each is classified like an explicit code replaced by its range (POLICY-14: breaking, the server may answer codes clients do not expect)",
+    "annotation": "names the codes and the range",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit P02k" }],
+    "covers": [],
+    "variants": ["success DCA", "errors DCA"],
+    "expected": [
+      { "at": "paths/~1a/get/responses", "action": "rename", "type": { "success": "B", "errors": "B" } },
+      { "at": "paths/~1a/get/responses/201", "action": "remove", "type": { "success": "B" } },
+      { "at": "paths/~1a/get/responses/404", "action": "remove", "type": { "errors": "B" } }
+    ]
+  },
+  {
     "id": "OAS-SEC-001",
     "family": "openapi",
     "area": "security",
@@ -13732,7 +14023,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "openapi", "action": "replace", "type": { "doc": "A" } },
-      { "at": ["components", "components/**"], "action": "add", "optional": true, "type": { "doc": "N" } }
+      { "at": ["components", "components/**"], "action": "add", "optional": true, "type": { "doc": "U" } }
     ]
   },
   {
