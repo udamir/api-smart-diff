@@ -1071,6 +1071,26 @@ const cases: CompatCase[] = [
       },
     ],
   },
+  // ISSUE-455 (follow-up): of two schemas that accept no value, only what an annotation keyword says is reported; a
+  // validation keyword written differently changes nothing
+  {
+    kind: "doc",
+    id: "OAS-CMX-035",
+    area: "request-body",
+    title: "fork array of types no changes when null moves in combiner hierarchy",
+    before: "allOf [allOf [null, string], allOf [integer, boolean]] (accepts nothing)",
+    after: "allOf [allOf [string], allOf [null, integer, boolean]] (accepts nothing)",
+    rationale: "both schemas accept no value: no change (the fork's test expects none)",
+    annotation: "none",
+    sources: [
+      fork(
+        "test/json-schema.array-of-types.test.ts OAS 3.1 array of types no changes when null moves in combiner hierarchy",
+        "no changes",
+      ),
+    ],
+    docs: original("fork/json-schema.array-of-types.null-moves-in-combiner-hierarchy"),
+    expect: [],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)

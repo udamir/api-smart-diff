@@ -251,7 +251,7 @@ const annotationKeywords = new Set([
   "format",
 ])
 
-const isAnnotationKeyword = (key: string) => annotationKeywords.has(key) || key.startsWith("x-")
+export const isAnnotationKeyword = (key: string) => annotationKeywords.has(key) || key.startsWith("x-")
 
 // the keywords of a schema object without its annotation keywords (the object itself when it has none)
 const withoutAnnotations = (schema: unknown): unknown => {

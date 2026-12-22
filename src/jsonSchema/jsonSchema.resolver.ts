@@ -30,6 +30,7 @@ import {
   equalIgnoringAnnotations,
   equivalentBySetRewrite,
   hasSetLevelKeyword,
+  isAnnotationKeyword,
   isUnsatisfiable,
   schemaTypes,
 } from "./jsonSchema.semantics"
@@ -1244,6 +1245,35 @@ const writtenValue = (node: NodeContext): unknown => {
 // the keywords of a schema that accepts no value on either side: every change is an annotation
 const UNSATISFIABLE_RULES: CompareRules = { $: allAnnotation, "/**": { $: allAnnotation } }
 
+// keywords whose value is a schema (one step to it) or a map / list of schemas (two steps)
+const SCHEMA_STEPS = new Map<string, number>([
+  ...["items", "additionalItems", "not", "if", "then", "else", "contains", "propertyNames"].map(
+    (key) => [key, 1] as const,
+  ),
+  ...["additionalProperties", "unevaluatedProperties", "unevaluatedItems"].map((key) => [key, 1] as const),
+  ...["properties", "patternProperties", "dependentSchemas", "allOf", "anyOf", "oneOf", "prefixItems"].map(
+    (key) => [key, 2] as const,
+  ),
+])
+
+// a change at an annotation keyword of the schema at `path` or of a subschema (`oneOf/0/example/oh`, not `type`):
+// a change of a validation keyword of a schema that accepts no value either way changes nothing
+const atAnnotationKeyword = (path: readonly unknown[]): boolean => {
+  let k = 0
+  while (k < path.length) {
+    const key = String(path[k])
+    if (isAnnotationKeyword(key)) {
+      return true
+    }
+    const steps = SCHEMA_STEPS.get(key)
+    if (!steps) {
+      return false
+    }
+    k += steps
+  }
+  return false
+}
+
 /**
  * Boolean schemas (`true`, `false`, including a `false` produced by an unsatisfiable allOf merge) are compared as one
  * change of the schema node: `false` forbids every value, `true` allows every value.
@@ -1260,7 +1290,8 @@ export const booleanSchemaCompareResolver: CompareResolver = (ctx) => {
     const afterSource = before.value === false ? writtenValue(after) : undefined
     if (isPlainObject(beforeSource) && isPlainObject(afterSource) && !deepEqual(beforeSource, afterSource)) {
       const { diffs } = compareNested(ctx, beforeSource, afterSource, { rules: UNSATISFIABLE_RULES })
-      return { diffs, merged: after.value }
+      const depth = before.path.length
+      return { diffs: diffs.filter((diff) => atAnnotationKeyword(diff.path.slice(depth))), merged: after.value }
     }
     return { diffs: [], merged: after.value }
   }
