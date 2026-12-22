@@ -46,7 +46,8 @@ export interface UsageIndex {
 /**
  * The budget of a bounded trial comparison (a combinator branch pair): `count` diffs emitted so far into the walks of
  * the trial that return all their diffs (not those of references nominal at the declaration, which the pairing does not
- * count), a lower bound of the pair's weight; above `cap` the trial is abandoned by throwing the budget itself.
+ * count; an annotation diff counts half), a lower bound of the pair's weight; above `cap` the trial is abandoned by
+ * throwing the budget itself.
  */
 export interface TrialBudget {
   count: number

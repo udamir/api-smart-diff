@@ -151,11 +151,11 @@ const heapPop = (heap: CandidatePair[]): CandidatePair | undefined => {
   return top
 }
 
-// two per diff, one per annotation diff: a lower bound stays the number of diffs counted
+// one per diff, a half per annotation diff (as a trial budget counts them)
 const diffWeight = (diffs: Diff[]): number => {
   let weight = 0
   for (let k = 0; k < diffs.length; k++) {
-    weight += diffs[k].type === "annotation" ? 1 : 2
+    weight += diffs[k].type === "annotation" ? 0.5 : 1
   }
   return weight
 }
@@ -198,8 +198,8 @@ const compareBranchPair = (
   // branch is paired with the one it describes, not with one it differs from in the same number of keywords
   // (ISSUE-454)
   const weight = Math.max(
-    diffs.length + suppressedDiffs.length - nominal,
-    diffWeight(diffs) + diffWeight(suppressedDiffs) - 2 * nominal,
+    (diffs.length + suppressedDiffs.length - nominal) / 2,
+    diffWeight(diffs) + diffWeight(suppressedDiffs) - nominal,
   )
   return { before: i, after: j, diffs, contexts, merged, suppressedDiffs, suppressedContexts, nominal, weight }
 }

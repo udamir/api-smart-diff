@@ -45,13 +45,18 @@ const push = (sink: DiffSink, diff: Diff, ctx: CompareContext) => {
   sink.contexts.push(ctx)
   const { trial } = ctx.session
   if (trial !== undefined) {
-    countTrialDiff(trial, ctx.session)
+    countTrialDiff(trial, ctx.session, diff)
   }
 }
 
-// a diff of a bounded trial comparison (`TrialBudget`): abandons the trial once its budget is exceeded
-const countTrialDiff = (trial: TrialBudget, session: CompareSession) => {
-  if (session.nominalNesting === trial.nominalNesting && ++trial.count > trial.cap) {
+// a diff of a bounded trial comparison (`TrialBudget`): abandons the trial once its budget is exceeded; an annotation
+// diff counts half (ISSUE-454)
+const countTrialDiff = (trial: TrialBudget, session: CompareSession, diff: Diff) => {
+  if (session.nominalNesting !== trial.nominalNesting) {
+    return
+  }
+  trial.count += diff.type === "annotation" ? 0.5 : 1
+  if (trial.count > trial.cap) {
     throw trial
   }
 }
