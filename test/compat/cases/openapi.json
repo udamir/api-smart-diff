@@ -1648,6 +1648,88 @@
     ]
   },
   {
+    "id": "OAS-CMX-035",
+    "family": "openapi",
+    "area": "request-body",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "fork array of types no changes when null moves in combiner hierarchy",
+    "before": "allOf [allOf [null, string], allOf [integer, boolean]] (accepts nothing)",
+    "after": "allOf [allOf [string], allOf [null, integer, boolean]] (accepts nothing)",
+    "rationale": "both schemas accept no value: no change (the fork's test expects none)",
+    "annotation": "none",
+    "sources": [
+      {
+        "tool": "fork",
+        "ref": "test/json-schema.array-of-types.test.ts OAS 3.1 array of types no changes when null moves in combiner hierarchy",
+        "verdict": "no changes"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": []
+  },
+  {
+    "id": "OAS-CMX-036",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "libopenapi TestCompareSchemas_CheckRefChangeCircular_Left",
+    "before": "OK: { $ref: OK } (a reference to itself), used by a request and a response",
+    "after": "OK: { $ref: Yo }, Yo: { type: int }",
+    "rationale": "the before schema is no schema (a reference loop): the reference is replaced, unclassified, at the component and at each usage",
+    "annotation": "names the reference",
+    "sources": [
+      {
+        "tool": "libopenapi",
+        "ref": "what-changed/model/schema_test.go TestCompareSchemas_CheckRefChangeCircular_Left",
+        "verdict": "modified"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": [
+          "components/schemas/OK/$ref",
+          "paths/~1x/post/requestBody/content/application~1json/schema/$ref",
+          "paths/~1x/get/responses/200/content/application~1json/schema/$ref"
+        ],
+        "action": "replace",
+        "type": { "doc": "U" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-037",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "a component used inside an allOf-merged parent, once through a property allOf and once as array items",
+    "before": "Issue: allOf [IssueBase]; IssueBase.properties: { owner: allOf [User], assignees: items User }",
+    "after": "User.following_url type string -> integer",
+    "rationale": "the merge of Issue inlines IssueBase only; User under assignees is a usage like any other, so the type change is reported there as well as at the merged owner (allOf merges inline User in the components that merge it)",
+    "annotation": "names the property",
+    "sources": [{ "tool": "bench", "ref": "parity fixture oas-github-1000: simple-user under issue assignees" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": [
+          "components/schemas/User/properties/following_url/type",
+          "components/schemas/IssueBase/properties/owner/properties/following_url/type",
+          "components/schemas/Issue/properties/owner/properties/following_url/type",
+          "paths/~1a/get/responses/200/content/application~1json/schema/properties/owner/properties/following_url/type",
+          "paths/~1a/get/responses/200/content/application~1json/schema/properties/assignees/items/properties/following_url/type"
+        ],
+        "action": "replace",
+        "type": { "doc": "B" }
+      }
+    ]
+  },
+  {
     "id": "OAS-DEP-001",
     "family": "openapi",
     "area": "deprecation",

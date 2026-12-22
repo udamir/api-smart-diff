@@ -35,20 +35,20 @@
       "passing": 349
     },
     "jsonschema": {
-      "cases": 575,
-      "variants": 1199,
-      "detected": 1199,
-      "classified": 1199,
-      "annotated": 1199,
-      "passing": 1199
+      "cases": 576,
+      "variants": 1201,
+      "detected": 1201,
+      "classified": 1201,
+      "annotated": 1201,
+      "passing": 1201
     },
     "openapi": {
-      "cases": 606,
-      "variants": 941,
-      "detected": 941,
-      "classified": 941,
-      "annotated": 941,
-      "passing": 941
+      "cases": 609,
+      "variants": 944,
+      "detected": 944,
+      "classified": 944,
+      "annotated": 944,
+      "passing": 944
     },
     "protoapi": {
       "cases": 101,

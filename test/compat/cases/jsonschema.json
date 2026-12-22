@@ -2966,6 +2966,22 @@
     ]
   },
   {
+    "id": "JS-CMX-007",
+    "family": "jsonschema",
+    "area": "types",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "type removed next to an enum of values of that type",
+    "before": "type string, enum [a, b]",
+    "after": "enum [a, b]",
+    "rationale": "the enum admits strings only either way: the same values are valid (annotation)",
+    "annotation": "names the removed type",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit mutate.cjs (type removed next to an enum)" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "type", "action": "remove", "type": { "request": "A", "response": "A" } }]
+  },
+  {
     "id": "JS-CMB-001",
     "family": "jsonschema",
     "area": "combinators",
