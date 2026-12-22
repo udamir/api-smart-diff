@@ -68,7 +68,9 @@ import {
   responseChangeAnnotation,
 } from "./openapi3.annotate"
 import {
+  attributedParameterOrigin,
   createPathItemsTransform,
+  movedOperationOrigin,
   transformExample,
   transformOperation,
   transformParameterItem,
@@ -161,6 +163,7 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
   const parameterRules = (scope: CompareScope): CompareRules => ({
     scope,
     kind: "parameter",
+    origin: attributedParameterOrigin,
     annotate: parameterChangeAnnotation,
     compare: refsCompareResolver,
     transform: [...referenceOverride, transformParameterItem],
@@ -197,6 +200,7 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
   // ISSUE-133); a `$ref` parameter is checked by `paramClassifyRule`
   const ignoredParameterRules: CompareRules = {
     kind: "parameter",
+    origin: attributedParameterOrigin,
     $: allAnnotation,
     annotate: parameterChangeAnnotation,
     "/**": { $: allAnnotation, annotate: parameterChangeAnnotation },
@@ -379,6 +383,7 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
   })
 
   const operationRules = (direction: Direction): CompareRules => ({
+    origin: movedOperationOrigin,
     annotate: pathMethodChangeAnnotation,
     $: fixed([nonBreaking, breaking, unclassified]),
     transform: [transformOperation],

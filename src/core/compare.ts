@@ -145,6 +145,7 @@ const childContext = (
       ? ctx.scope
       : resolveScope(childRules, ctx.scope, { key, path: rulePath, value: ruleValue })
   const kind = view.kind
+  const declared = view.origin
 
   // both node contexts have one shape (`origin` present, possibly undefined) so property access stays monomorphic
   const bSource = before.source
@@ -159,7 +160,9 @@ const childContext = (
       up: before,
       scope,
       source: bkey !== undefined ? childValue(bSource, bkey) : undefined,
-      origin: before.origin ? [...before.origin, bkey ?? key] : undefined,
+      origin:
+        (declared !== undefined && bkey !== undefined ? declared(before, bkey, bValue) : undefined) ??
+        (before.origin ? [...before.origin, bkey ?? key] : undefined),
       kind,
     },
     after: {
@@ -171,7 +174,9 @@ const childContext = (
       up: after,
       scope,
       source: akey !== undefined ? childValue(aSource, akey) : undefined,
-      origin: after.origin ? [...after.origin, akey ?? key] : undefined,
+      origin:
+        (declared !== undefined && akey !== undefined ? declared(after, akey, aValue) : undefined) ??
+        (after.origin ? [...after.origin, akey ?? key] : undefined),
       kind,
     },
     rules: childRules,

@@ -28,6 +28,7 @@
 - AsyncAPI traits are classified by the merged message or operation (2.x: the trait wins, 3.0: the object wins): a trait field the object overrides, an object field a 2.x trait overrides, or a field moved between a message and its trait component is an annotation instead of breaking.
 - An OpenAPI or AsyncAPI component added by extracting identical inline values (every usage reads the same value as before) is `unclassified` instead of breaking or non-breaking. A component used by a new or changed usage keeps the class of its usages.
 - A removed media type or response code that a wildcard (`application/*`) or range (`4XX`) added in its place still covers is classified like the change to that wildcard or range: a removed `application/xml` request body still accepted through `application/*` is no longer breaking, and a removed `404` covered by a new `4XX` is classified like the change from `404` to `4XX`.
+- A change in a path-level parameter reported inside an operation, in an `additionalOperations` entry or inside a renamed component has `origin` pointing at where it is written (`paths/~1users~1{id}/parameters/1`, `additionalOperations/QUERY`, the new component key).
 
 ## 2.0.2
 

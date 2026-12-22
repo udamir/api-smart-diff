@@ -861,6 +861,29 @@ export const renamedEntry = (
   return from === undefined ? undefined : { name: lastPointerKey(pointer), from: lastPointerKey(from) }
 }
 
+/**
+ * Whether the first key in which the before and after paths of a node differ is a renamed entry (the node lies in an
+ * entry renamed with its references repointed): its diffs carry the after path as `origin` (ISSUE-438).
+ */
+export const inRenamedEntry = (ctx: CompareContext): boolean => {
+  const { path: before } = ctx.before
+  const { path: after } = ctx.after
+  if (before === after) {
+    return false
+  }
+  const renames = documentEntryRenames(ctx)
+  if (!renames.size) {
+    return false
+  }
+  const length = Math.min(before.length, after.length)
+  for (let i = 0; i < length; i++) {
+    if (before[i] !== after[i]) {
+      return renames.get(pointerOfPath(before.slice(0, i + 1))) === pointerOfPath(after.slice(0, i + 1))
+    }
+  }
+  return false
+}
+
 /** `renamedEntry` for a node context of either side (its declaration path inside `$ref` targets). */
 export const renamedEntryOf = (ctx: CompareContext, node: NodeContext | undefined): RenamedEntryNames | undefined =>
   node ? renamedEntry(ctx, node.root === ctx.after.root ? "after" : "before", node.origin ?? node.path) : undefined

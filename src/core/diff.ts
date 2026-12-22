@@ -30,6 +30,7 @@ import { getKeyValue, joinPath, isFunc, isObject } from "../utils"
 import { resolveClassifyTuple, ruleView } from "./rules"
 import { componentUsageScopes, findComponentRoot } from "./usage"
 import { mergedDeclarationPaths } from "./provenance"
+import { inRenamedEntry } from "./renames"
 
 const actionIndex = (action: ActionType): 0 | 1 | 2 =>
   action === DiffAction.add ? 0 : action === DiffAction.remove ? 1 : 2
@@ -257,7 +258,9 @@ const completeDiff = (_diff: Diff, ctx: CompareContext): Diff => {
       aOrigin = declared.after ?? aOrigin
     }
   }
-  if (bOrigin || aOrigin) {
+  // inside an entry renamed with its references repointed, `path` holds the before key: the after path is the origin
+  // (the `rename` diff itself is reported at the map)
+  if (bOrigin || aOrigin || (_diff.action !== "rename" && inRenamedEntry(ctx))) {
     const before = bOrigin ?? ctx.before.path
     const after = aOrigin ?? ctx.after.path
     if (!samePath(before, _diff.path) || !samePath(after, _diff.path)) {

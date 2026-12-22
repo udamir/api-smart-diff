@@ -225,7 +225,7 @@ type CompareRule = {
   skip?: boolean
   scope?: CompareScope | ScopeResolver
   kind?: string
-  // also: inheritUsage, unreferencedScopes, referenceRenames, impliedReferences (used by the built-in rule sets)
+  // also: origin, inheritUsage, unreferencedScopes, referenceRenames, impliedReferences (used by the built-in rule sets)
 }
 
 type ClassifyRule = ClassifyTuple | ClassifyTuple6 | ScopedClassifyRule

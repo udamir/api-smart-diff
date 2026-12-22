@@ -1,4 +1,5 @@
-import type { CompareContext, CompareTransformResolver } from "../types"
+import type { JsonPath } from "json-crawl"
+import type { CompareContext, CompareTransformResolver, NodeContext, OriginResolver } from "../types"
 import { getStringValue, isObject, isPlainObject, objectKeys, setKeyValue } from "../utils"
 import { pathMappingResolver } from "./openapi3.mapping"
 import { compareTransformationFactory, isExtensionKey } from "../core"
@@ -13,6 +14,29 @@ const paramIdentity = (param: unknown, resolve: (value: unknown) => unknown) => 
   const name = getStringValue(resolved, "name") ?? ""
   // header names are case-insensitive (ISSUE-74)
   return `${location}:${location === "header" ? name.toLowerCase() : name}`
+}
+
+// an operation's parameter list with the path-level parameters attributed to it: the index of each item in the path
+// item's `parameters` (undefined for the operation's own), and whether the operation is an `additionalOperations` entry
+const attributedParameters = new WeakMap<unknown[], { indices: (number | undefined)[]; additional: boolean }>()
+// an `additionalOperations` entry compared as the operation of its method key: its key in `additionalOperations`
+const movedOperations = new WeakMap<object, string>()
+
+const declarationPath = (node: NodeContext): JsonPath => node.origin ?? node.path
+
+/** The declaration path of a path-level parameter attributed to an operation (`paths/~1a/parameters/1`, ISSUE-438). */
+export const attributedParameterOrigin: OriginResolver = (parent, key) => {
+  const attributed = Array.isArray(parent.value) ? attributedParameters.get(parent.value) : undefined
+  const index = attributed && typeof key === "number" ? attributed.indices[key] : undefined
+  const operation = parent.up
+  const pathItem = attributed?.additional ? operation?.up?.up : operation?.up
+  return index === undefined || !pathItem ? undefined : [...declarationPath(pathItem), "parameters", index]
+}
+
+/** The declaration path of an `additionalOperations` entry compared as a method key (`additionalOperations/QUERY`). */
+export const movedOperationOrigin: OriginResolver = (parent, _key, value) => {
+  const method = isPlainObject(value) ? movedOperations.get(value) : undefined
+  return method === undefined ? undefined : [...declarationPath(parent), "additionalOperations", method]
 }
 
 /**
@@ -53,6 +77,16 @@ export const createPathItemsTransform = (profile: OpenApiProfile): CompareTransf
 
     const { parameters, additionalOperations, ...rest } = value
     const result: Record<string, unknown> = { ...rest }
+    // method key -> its key in `additionalOperations`
+    const moved = new Map<string, string>()
+    const recordMoved = () => {
+      for (const [key, method] of moved) {
+        if (isPlainObject(result[key])) {
+          movedOperations.set(result[key], method)
+        }
+      }
+      return result
+    }
     if (keep && parameters !== undefined) {
       result.parameters = parameters
     }
@@ -64,6 +98,7 @@ export const createPathItemsTransform = (profile: OpenApiProfile): CompareTransf
         const key = method.toLowerCase()
         if (!isExtensionKey(method) && methods.has(key) && !(key in result)) {
           result[key] = additionalOperations[method]
+          moved.set(key, method)
         } else {
           remaining[method] = additionalOperations[method]
         }
@@ -76,33 +111,40 @@ export const createPathItemsTransform = (profile: OpenApiProfile): CompareTransf
     }
 
     if (keep || !Array.isArray(parameters)) {
-      return result
+      return recordMoved()
     }
 
-    const attribute = (operation: Record<string, unknown>) => {
+    const attribute = (operation: Record<string, unknown>, additional: boolean) => {
       const own = Array.isArray(operation.parameters) ? operation.parameters : []
       const overridden = new Set(own.map((param) => paramIdentity(param, resolve)))
-      return {
-        ...operation,
-        parameters: [...own, ...parameters.filter((param) => !overridden.has(paramIdentity(param, resolve)))],
+      const list = [...own]
+      const indices: (number | undefined)[] = own.map(() => undefined)
+      for (let i = 0; i < parameters.length; i++) {
+        if (!overridden.has(paramIdentity(parameters[i], resolve))) {
+          list.push(parameters[i])
+          indices.push(i)
+        }
       }
+      attributedParameters.set(list, { indices, additional })
+      return { ...operation, parameters: list }
     }
 
     for (const method of objectKeys(result)) {
       if (methods.has(method) && isPlainObject(result[method])) {
-        result[method] = attribute(result[method] as Record<string, unknown>)
+        result[method] = attribute(result[method] as Record<string, unknown>, false)
       }
     }
     if (isPlainObject(result.additionalOperations)) {
       const operations: Record<string, unknown> = {}
       for (const method of Object.keys(result.additionalOperations)) {
         const operation = (result.additionalOperations as Record<string, unknown>)[method]
-        operations[method] = isPlainObject(operation) && !isExtensionKey(method) ? attribute(operation) : operation
+        operations[method] =
+          isPlainObject(operation) && !isExtensionKey(method) ? attribute(operation, true) : operation
       }
       result.additionalOperations = operations
     }
 
-    return result
+    return recordMoved()
   }
 
   // a container present on one side only is compared as an empty one, so diffs land on its operations

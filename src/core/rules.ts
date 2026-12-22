@@ -291,6 +291,7 @@ export interface RuleView {
   annotate: CompareRule["annotate"]
   inheritUsage: CompareRule["inheritUsage"]
   kind: CompareRule["kind"]
+  origin: CompareRule["origin"]
 }
 
 const ruleViews = new WeakMap<object, RuleView>()
@@ -354,6 +355,7 @@ export const ruleView = (rules: CompareRules): RuleView => {
       annotate: rule.annotate,
       inheritUsage: rule.inheritUsage,
       kind: rule.kind,
+      origin: rule.origin,
     }
     ruleViews.set(rules, view)
   }

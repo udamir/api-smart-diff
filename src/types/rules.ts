@@ -86,6 +86,13 @@ export type ChangeAnnotationResolver = (diff: Diff, ctx: CompareContext) => Anno
 export type ScopeContext = { scope: CompareScope; key: string | number; path: JsonPath; value: unknown }
 export type ScopeResolver = (ctx: ScopeContext) => CompareScope
 
+/**
+ * The declaration path of a child node that a transform moved away from where it is written (a path-level parameter
+ * attributed to an operation): `parent` is the context of the parent node, `key` and `value` the child's key and value on
+ * that side; `undefined` keeps the inherited `origin`.
+ */
+export type OriginResolver = (parent: NodeContext, key: string | number, value: unknown) => JsonPath | undefined
+
 export type CompareRule = {
   // classifier for current node
   $?: ClassifyRule
@@ -113,6 +120,10 @@ export type CompareRule = {
   // describe instead of by key names (ISSUE-300); not inherited by the children (a rule spread into a child rule
   // carries it along, so the built-in rule sets set it at the site that embeds a rule set, never inside one)
   kind?: string
+
+  // the declaration path of a node a transform moved (`OriginResolver`), so its diffs carry `origin`; not inherited by
+  // the children (they extend the node's `origin`)
+  origin?: OriginResolver
 
   // a `$ref` at this node also makes the enclosing component a usage of the referenced one: the component inherits
   // the usage scopes of the target (a GraphQL type implementing an interface is returned wherever the interface is)
