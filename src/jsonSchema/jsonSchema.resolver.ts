@@ -745,8 +745,9 @@ const refInside = (containerRef: string, $ref: string) => {
 }
 
 /**
- * The references the allOf merge inlines for one `$ref` item: its target and, transitively, every `$ref` item of an
- * allOf anywhere inside that target (the merge merges nested allOf too). References outside an allOf stay references.
+ * The references the allOf merge inlines for one `$ref` item: its target and, transitively, every `$ref` item of the
+ * allOf chain at the top of that target. References outside an allOf, and allOf inside a property or an item of the
+ * target (merged into that subschema only), are not inlined above the node.
  */
 const refsInlinedWith = (
   session: CompareContext["session"],
@@ -768,26 +769,20 @@ const refsInlinedWith = (
       continue
     }
     refs.add(target.ref)
+    // only the allOf chain at the top of the target is inlined with it: an allOf inside a property or an item is
+    // merged into that subschema, not above every node of the target
     const stack: unknown[] = [target.value]
     while (stack.length) {
       const value = stack.pop()
-      if (isArray(value)) {
-        for (const item of value) {
+      const allOf = isPlainObject(value) ? value.allOf : undefined
+      if (!isArray(allOf)) {
+        continue
+      }
+      for (const item of allOf) {
+        if (isRefNode(item) && isString(item.$ref)) {
+          pending.push(refInside(target.ref, item.$ref))
+        } else if (isPlainObject(item)) {
           stack.push(item)
-        }
-      } else if (isPlainObject(value)) {
-        for (const key in value) {
-          const child = value[key]
-          if (key === "allOf" && isArray(child)) {
-            for (const item of child) {
-              if (isRefNode(item) && isString(item.$ref)) {
-                pending.push(refInside(target.ref, item.$ref))
-              }
-            }
-          }
-          if (typeof child === "object" && child !== null) {
-            stack.push(child)
-          }
         }
       }
     }

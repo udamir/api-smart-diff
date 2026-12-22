@@ -1120,6 +1120,63 @@ const cases: CompatCase[] = [
       },
     ],
   },
+  {
+    // ISSUE-440 follow-up: an allOf inside a property of the merged target inlined its reference above every node
+    kind: "doc",
+    id: "OAS-CMX-037",
+    area: "refs-components",
+    title: "a component used inside an allOf-merged parent, once through a property allOf and once as array items",
+    before: "Issue: allOf [IssueBase]; IssueBase.properties: { owner: allOf [User], assignees: items User }",
+    after: "User.following_url type string -> integer",
+    rationale:
+      "the merge of Issue inlines IssueBase only; User under assignees is a usage like any other, so the type change is reported there as well as at the merged owner (allOf merges inline User in the components that merge it)",
+    annotation: "names the property",
+    sources: [{ tool: "bench", ref: "parity fixture oas-github-1000: simple-user under issue assignees" }],
+    docs: [false, true].map((changed) => ({
+      openapi: "3.0.0",
+      info,
+      paths: {
+        "/a": {
+          get: {
+            responses: {
+              200: {
+                description: "ok",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Issue" } } },
+              },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          Issue: { allOf: [{ $ref: "#/components/schemas/IssueBase" }] },
+          IssueBase: {
+            type: "object",
+            properties: {
+              owner: { allOf: [{ $ref: "#/components/schemas/User" }] },
+              assignees: { type: "array", items: { $ref: "#/components/schemas/User" } },
+            },
+          },
+          User: { type: "object", properties: { following_url: { type: changed ? "integer" : "string" } } },
+        },
+      },
+    })) as [unknown, unknown],
+    expect: [
+      {
+        at: [
+          "components/schemas/User/properties/following_url/type",
+          "components/schemas/IssueBase/properties/owner/properties/following_url/type",
+          "components/schemas/Issue/properties/owner/properties/following_url/type",
+          `${RESPONSE}/properties/owner/properties/following_url/type`,
+          `${RESPONSE}/properties/assignees/items/properties/following_url/type`,
+        ],
+        action: "replace",
+        type: breaking,
+        mentions: ["following_url"],
+        count: 5,
+      },
+    ],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)
