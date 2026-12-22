@@ -889,6 +889,61 @@ const cases: CompatCase[] = [
     ),
     expect: [{ at: "components/schemas/Config", action: "add", type: nonBreaking, mentions: ["Config"] }],
   },
+  // ISSUE-452: a webhook or callback request is sent by the API: its parameters follow response rules (POLICY-12 (a)),
+  // as its body and parameter schemas already did; the parameter rules were fixed to the request direction
+  {
+    kind: "doc",
+    id: "OAS-CMX-028",
+    area: "callbacks-webhooks-links",
+    title: "webhook parameter made required, added or removed",
+    before: "webhook newPet with a path-level query parameter limit (required: false), or a required one",
+    after: "limit required: true; a required parameter added; a required parameter removed",
+    rationale:
+      "the API sends the webhook request (POLICY-12): a parameter that is always sent, or a new one, breaks no receiver; a required parameter no longer sent does",
+    annotation: "names the parameter",
+    sources: [oasdiff("checker/request_parameter_positions_test.go TestRequestParameterWebhookPathLevel (3.1)")],
+    docs: (() => {
+      const webhook = (parameters: unknown[]) => ({
+        openapi: "3.1.0",
+        info,
+        paths: {},
+        webhooks: { newPet: { parameters, post: { responses: ok } } },
+      })
+      const limit = (required: boolean) => ({ name: "limit", in: "query", required, schema: { type: "integer" } })
+      return {
+        required: [webhook([limit(false)]), webhook([limit(true)])],
+        added: [webhook([]), webhook([limit(true)])],
+        removed: [webhook([limit(true)]), webhook([])],
+      }
+    })(),
+    expect: {
+      required: [
+        { at: "webhooks/newPet/post/parameters/0/required", action: "add", type: nonBreaking, mentions: ["limit"] },
+      ],
+      added: [{ at: "webhooks/newPet/post/parameters/0", action: "add", type: nonBreaking, mentions: ["limit"] }],
+      removed: [{ at: "webhooks/newPet/post/parameters/0", action: "remove", type: breaking, mentions: ["limit"] }],
+    },
+  },
+  {
+    kind: "doc",
+    id: "OAS-CMX-029",
+    area: "callbacks-webhooks-links",
+    title: "oasdiff TestRequestParameterWebhookPathLevel",
+    before: "OpenAPI 3.0.3 document with webhooks.newPet and a path-level query parameter limit, optional",
+    after: "limit required",
+    rationale: "`webhooks` is not an OpenAPI 3.0 field: unclassified (oasdiff: INFO request-parameter-became-required)",
+    annotation: "names the parameter position and the webhook",
+    sources: [
+      oasdiff(
+        "checker/request_parameter_positions_test.go TestRequestParameterWebhookPathLevel",
+        "INFO request-parameter-became-required",
+      ),
+    ],
+    docs: original("oasdiff/request_parameter_positions_test.TestRequestParameterWebhookPathLevel"),
+    expect: [
+      { at: "webhooks/newPet/parameters/0/required", action: "replace", type: unclassified, mentions: ["newPet"] },
+    ],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)

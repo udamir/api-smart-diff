@@ -20,7 +20,7 @@ import {
   referencedSecuritySchemes,
   refResolver,
 } from "./openapi3.utils"
-import { breakingIfAfterTrue, itemsAcceptScalarStrings, nonDirectional } from "../jsonSchema"
+import { breakingIf, breakingIfAfterTrue, itemsAcceptScalarStrings, nonDirectional } from "../jsonSchema"
 import type {
   ClassifyRule,
   ClassifyTuple,
@@ -108,10 +108,15 @@ export const parameterNameClassifyRule: ClassifyRule = fixed([
 
 const hasSchemaDefault = (ctx: CompareContext) => isExist(getKeyValue(ctx.after.parent, "schema", "default"))
 
+// a parameter the API sends (a webhook or callback request, POLICY-12 (a)): read by the receiver as response data
+// (ISSUE-452)
+const sentByApi = (ctx: CompareContext) => invertedScopes.has(ctx.scope)
+
 export const parameterRequiredClassifyRule: ClassifyRule = fixed([
-  (ctx) => (ctx.after.value && !hasSchemaDefault(ctx) ? breaking : nonBreaking),
-  nonBreaking,
-  (ctx) => (hasSchemaDefault(ctx) ? nonBreaking : breakingIfAfterTrue(ctx)),
+  (ctx) => (sentByApi(ctx) ? nonBreaking : ctx.after.value && !hasSchemaDefault(ctx) ? breaking : nonBreaking),
+  (ctx) => (sentByApi(ctx) && ctx.before.value ? breaking : nonBreaking),
+  (ctx) =>
+    sentByApi(ctx) ? breakingIf(!ctx.after.value) : hasSchemaDefault(ctx) ? nonBreaking : breakingIfAfterTrue(ctx),
 ])
 
 /**
@@ -239,6 +244,9 @@ export const paramClassifyRule: ClassifyRule = fixed([
     ) {
       return annotation
     }
+    if (sentByApi(ctx)) {
+      return nonBreaking
+    }
     return getKeyValue(param, "required") && !isExist(getKeyValue(param, "schema", "default")) ? breaking : nonBreaking
   },
   (ctx) => {
@@ -253,7 +261,8 @@ export const paramClassifyRule: ClassifyRule = fixed([
     ) {
       return annotation
     }
-    return breaking
+    // a parameter the API no longer sends: breaking where the receiver could rely on it
+    return sentByApi(ctx) ? breakingIf(getKeyValue(param, "required") === true) : breaking
   },
   unclassified,
 ])
