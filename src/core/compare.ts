@@ -22,7 +22,7 @@ import { CompareScopes } from "./constants"
 import { createSession } from "./session"
 import { type RuleView, cachedChildRules, resolveNodeRules, resolveScope, ruleView } from "./rules"
 import { checkUnchangedSubtree } from "./unchanged"
-import { anchorRefTargets } from "./sourcePaths"
+import { anchorRefTargets, finishSourcePaths } from "./sourcePaths"
 import type { RefTarget } from "../types"
 
 const ROOT_KEY = "#"
@@ -1109,6 +1109,9 @@ export const compare: CompareEngine = (before, after, options = {}, context = {}
     result = runCompare(createRootContext(before, after, options, session, context))
   }
   const { diffs, merged, rootMergeMeta } = result
+  if (session.sourcePaths) {
+    finishSourcePaths(diffs)
+  }
 
   return {
     diffs,

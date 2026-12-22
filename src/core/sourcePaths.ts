@@ -17,9 +17,16 @@ import { deepEqual } from "./mapping"
  * nearest written ancestor on that side.
  */
 
-/** A value passed to an allOf merge (asd's normalized copy of a node) and the merge that produced its output. */
+/**
+ * An allOf merge of a node: the value passed to it (asd's normalized copy of the node) and its output. The merge runs
+ * without a source map; when a location below it is needed, the passed value is merged again by a merger that records
+ * one (`mapped`), whose output is the same value.
+ */
 interface MergeRecord {
-  merger: Merger
+  // the merger that records a source map, for the same document, rules and options
+  mapMerger: () => Merger
+  passed: unknown
+  mapped: { merger: Merger; output: unknown } | undefined
   // the merge output (before a contradiction becomes `false`)
   output: unknown
   // the document the merge resolves references against (the merger's source)
@@ -27,6 +34,14 @@ interface MergeRecord {
   // the node whose value was merged, and its location before the merge (set when the node is located)
   node: NodeContext
   base: Frame | undefined
+  // the locations of paths in the passed value, walked from `base` (a trie memo: lookups share their prefixes)
+  walks: Walk | undefined
+}
+
+interface Walk {
+  frame: Frame
+  value: unknown
+  next: Map<string | number, Walk> | undefined
 }
 
 /**
@@ -36,7 +51,12 @@ interface MergeRecord {
 interface Frame {
   document: unknown
   record: MergeRecord | undefined
-  path: JsonPath
+  // the path (of a root frame, or once computed: see `pathOf`), else the frame is `key` below `parent`
+  path: JsonPath | undefined
+  parent: Frame | undefined
+  key: string | number | undefined
+  // the formatted pointer of the path, once computed
+  pointer: string | undefined
   value: unknown
   up: Frame | undefined
   // false: the node's value is not written on this side; the frame is its nearest written ancestor
@@ -45,19 +65,46 @@ interface Frame {
   virtual: boolean
 }
 
+/** What the engine records of a node context while comparing: the `$ref` target it is the root of, its merge. */
+interface NodeEntry {
+  state: SourcePathState
+  anchor: Frame | undefined
+  record: MergeRecord | undefined
+}
+
+// what is known of a node context is kept on the node itself under symbols (a WeakMap lookup per located node costs
+// more than the location step): its location, once computed (node contexts belong to one comparison), and its entry
+// (which names its session's state, so a node seen by another comparison is not misread)
+const FRAME = Symbol("sourcePaths.frame")
+const ENTRY = Symbol("sourcePaths.entry")
+
+type Holder = NodeContext & { [FRAME]?: Frame; [ENTRY]?: NodeEntry }
+
+const getEntry = (state: SourcePathState, node: NodeContext): NodeEntry | undefined => {
+  const entry = (node as Holder)[ENTRY]
+  return entry && entry.state === state ? entry : undefined
+}
+
+const entryOf = (state: SourcePathState, node: NodeContext): NodeEntry => {
+  let entry = getEntry(state, node)
+  if (!entry) {
+    entry = { state, anchor: undefined, record: undefined }
+    ;(node as Holder)[ENTRY] = entry
+  }
+  return entry
+}
+
 export interface SourcePathState {
-  // the location of each node context, computed on demand
-  frames: WeakMap<NodeContext, Frame>
-  // nested comparison roots that are `$ref` targets: their location in the target's document
-  anchors: WeakMap<NodeContext, Frame>
-  // nodes whose value was merged by allof-merge
-  merges: WeakMap<NodeContext, MergeRecord>
   // values passed to a merge -> their record (a location in such a value is rebased through the node it was made of)
   copies: WeakMap<object, MergeRecord>
   // per side: document -> its name (`""` for the root document, the `externalSources` key otherwise)
   names: Record<CompareSide, Map<unknown, string> | undefined>
   // the root documents
   roots: Record<CompareSide, unknown>
+  // encoded pointer segments
+  segments: Map<string, string>
+  // merge output values -> the written locations of the value (key "") or of its primitive children (by key)
+  merged: WeakMap<object, Map<string | number, Place[] | undefined>>
 }
 
 // documents an engine compares in place of an input (a copy with values filled in) -> the input document
@@ -75,12 +122,11 @@ const inputOf = (document: unknown): unknown =>
   isContainer(document) && shadows.has(document) ? shadows.get(document) : document
 
 export const createSourcePathState = (): SourcePathState => ({
-  frames: new WeakMap(),
-  anchors: new WeakMap(),
-  merges: new WeakMap(),
   copies: new WeakMap(),
   names: { before: undefined, after: undefined },
   roots: { before: undefined, after: undefined },
+  segments: new Map(),
+  merged: new WeakMap(),
 })
 
 // the most indirections followed for one step (`$ref` chains, copies of copies)
@@ -108,12 +154,57 @@ const frameOf = (
   path: JsonPath,
   value: unknown,
   up: Frame | undefined,
-): Frame => ({ document, record, path, value, up, written: true, virtual: false })
+): Frame => ({
+  document,
+  record,
+  path,
+  parent: undefined,
+  key: undefined,
+  pointer: undefined,
+  value,
+  up,
+  written: true,
+  virtual: false,
+})
 
+// the location of `key` below a frame (its path is built only when needed)
 const child = (frame: Frame, key: string | number): Frame => {
   const step = Array.isArray(frame.value) ? Number(key) : key
-  return frameOf(frame.document, frame.record, [...frame.path, step], childOf(frame.value, step), frame)
+  return {
+    document: frame.document,
+    record: frame.record,
+    path: undefined,
+    parent: frame,
+    key: step,
+    pointer: undefined,
+    value: childOf(frame.value, step),
+    up: frame,
+    written: true,
+    virtual: false,
+  }
 }
+
+const pathOf = (frame: Frame): JsonPath => {
+  if (frame.path) {
+    return frame.path
+  }
+  const keys: (string | number)[] = []
+  let f: Frame = frame
+  while (!f.path) {
+    keys.push(f.key as string | number)
+    f = f.parent as Frame
+  }
+  const path = [...f.path]
+  for (let i = keys.length - 1; i >= 0; i--) {
+    path.push(keys[i])
+  }
+  frame.path = path
+  return path
+}
+
+// the last key of a frame's path
+const lastKey = (frame: Frame): string | number | undefined =>
+  frame.parent ? frame.key : frame.path?.length ? frame.path[frame.path.length - 1] : undefined
 
 const notWritten = (frame: Frame): Frame => (frame.written ? { ...frame, written: false, virtual: false } : frame)
 
@@ -182,6 +273,37 @@ const mirrors = (copy: unknown, value: unknown): boolean => {
 
 // a written value of `frame` or of an ancestor that is the compared value itself (a value the normalization moved: a
 // path-level parameter attributed to an operation, a target the normalization inlined next to its `$ref`, …)
+// per written container: its child and grandchild values (by identity) -> the keys leading to them, built on first use
+const movedIndexes = new WeakMap<object, Map<unknown, [string | number, (string | number)?]>>()
+
+const movedIndex = (written: object): Map<unknown, [string | number, (string | number)?]> => {
+  let index = movedIndexes.get(written)
+  if (index) {
+    return index
+  }
+  index = new Map()
+  const list = Array.isArray(written)
+  for (const key of list ? written.keys() : Object.keys(written)) {
+    const item = (written as Record<string | number, unknown>)[key]
+    if (!isContainer(item)) {
+      continue
+    }
+    if (!index.has(item)) {
+      index.set(item, [key])
+    }
+    if (!list) {
+      for (const inner of Array.isArray(item) ? item.keys() : Object.keys(item)) {
+        const value = (item as Record<string | number, unknown>)[inner]
+        if (isContainer(value) && !index.has(value)) {
+          index.set(value, [key, inner])
+        }
+      }
+    }
+  }
+  movedIndexes.set(written, index)
+  return index
+}
+
 const findMoved = (frame: Frame, value: object): Frame | undefined => {
   let f: Frame | undefined = frame
   for (let depth = 0; f && depth < SEARCH_DEPTH; depth++, f = f.up) {
@@ -192,19 +314,9 @@ const findMoved = (frame: Frame, value: object): Frame | undefined => {
     if (!isContainer(written)) {
       continue
     }
-    const keys = Array.isArray(written) ? written.keys() : Object.keys(written)
-    for (const key of keys) {
-      const item = (written as Record<string | number, unknown>)[key]
-      if (item === value) {
-        return child(f, key)
-      }
-      if (isContainer(item) && !Array.isArray(written)) {
-        for (const inner of Array.isArray(item) ? item.keys() : Object.keys(item)) {
-          if ((item as Record<string | number, unknown>)[inner] === value) {
-            return child(child(f, key), inner)
-          }
-        }
-      }
+    const keys = movedIndex(written).get(value)
+    if (keys) {
+      return keys.length === 1 ? child(f, keys[0]) : child(child(f, keys[0]), keys[1] as string | number)
     }
   }
   return
@@ -251,7 +363,7 @@ const step = (
           return child(frame, index)
         }
         // an item lifted from the node into its combinator branches (`required` of the node merged into a branch)
-        const listKey = frame.path[frame.path.length - 1]
+        const listKey = lastKey(frame)
         const lifted =
           frame.up && typeof listKey === "string" ? liftedFrom(frame.up, listKey, compared, includes) : undefined
         if (lifted) {
@@ -284,9 +396,9 @@ const step = (
   }
 
   // an item appended to a list from another keyword (`example` -> the last of `examples`)
-  if (Array.isArray(written) && frame.up && typeof frame.path[frame.path.length - 1] === "string") {
-    const listKey = frame.path[frame.path.length - 1] as string
-    const renamed = renamedStep(frame.up, listKey, compared)
+  const listKey = Array.isArray(written) && frame.up ? lastKey(frame) : undefined
+  if (typeof listKey === "string") {
+    const renamed = renamedStep(frame.up as Frame, listKey, compared)
     if (renamed) {
       return renamed
     }
@@ -386,9 +498,9 @@ const liftedFrom = (
   match: (value: unknown, compared: unknown) => boolean = deepEqual,
 ): Frame | undefined => {
   let f = frame
-  while (!f.virtual && f.up && f.up.up && typeof f.path[f.path.length - 1] === "number") {
+  while (!f.virtual && f.up && f.up.up && typeof lastKey(f) === "number") {
     const list = f.up
-    const name = list.path[list.path.length - 1]
+    const name = lastKey(list)
     if (typeof name !== "string" || !COMBINATORS.has(name)) {
       return
     }
@@ -441,36 +553,43 @@ const resolveIn = (session: CompareSession, side: CompareSide, frame: Frame, ref
 
 // ---- node locations ----
 
+// the chain of node contexts being located (reused: locating does not nest)
+const chain: NodeContext[] = []
+
 /** The location of a node on its side (memoized per node context). */
 const locate = (session: CompareSession, side: CompareSide, node: NodeContext): Frame => {
   const state = session.sourcePaths as SourcePathState
-  const known = state.frames.get(node)
+  const known = (node as Holder)[FRAME]
   if (known) {
     return known
   }
   // the chain above the node, located from the nearest located ancestor down (iteratively: chains can be deep)
-  const chain: NodeContext[] = []
-  for (let n: NodeContext | undefined = node; n && !state.frames.has(n); n = n.up) {
+  let frame: Frame | undefined
+  const start = chain.length
+  for (let n: NodeContext | undefined = node; n; n = n.up) {
+    const located = (n as Holder)[FRAME]
+    if (located) {
+      frame = located
+      break
+    }
     chain.push(n)
   }
-  let frame: Frame | undefined
-  for (let i = chain.length - 1; i >= 0; i--) {
+  for (let i = chain.length - 1; i >= start; i--) {
     const n = chain[i]
-    const up = n.up ? state.frames.get(n.up) : undefined
-    let base = state.anchors.get(n)
-    if (!base) {
-      base = up ? step(session, side, up, n.key, childOf(n.up!.value, n.key)) : rootFrame(n)
-    }
-    const record = state.merges.get(n)
+    const entry = (n as Holder)[ENTRY] ? getEntry(state, n) : undefined
+    const base =
+      entry?.anchor ?? (frame && n.up ? step(session, side, frame, n.key, childOf(n.up.value, n.key)) : rootFrame(n))
+    const record = entry?.record
     if (record) {
       record.base = base
       frame = frameOf(undefined, record, [], record.output, base)
     } else {
       frame = base
     }
-    state.frames.set(n, frame)
+    ;(n as Holder)[FRAME] = frame
   }
-  return frame ?? (state.frames.get(node) as Frame)
+  chain.length = start
+  return frame as Frame
 }
 
 // the location of a comparison root: its path in the input document
@@ -489,7 +608,9 @@ const targetFrame = (target: RefTarget, up: Frame | undefined): Frame => {
 /** A written location: a document and a path in it. */
 interface Place {
   document: unknown
-  path: JsonPath
+  // the path, or the frame it is read from
+  path: JsonPath | undefined
+  frame: Frame | undefined
   value: unknown
   // the location stands for the nearest written ancestor of the value
   ancestor: boolean
@@ -501,7 +622,7 @@ const placeOfFrame = (frame: Frame): Place => {
   while (f.virtual && f.up) {
     f = f.up
   }
-  return { document: f.document, path: f.path, value: f.value, ancestor: !frame.written || frame.virtual }
+  return { document: f.document, path: undefined, frame: f, value: f.value, ancestor: !frame.written || frame.virtual }
 }
 
 /**
@@ -519,40 +640,98 @@ const placesOf = (session: CompareSession, side: CompareSide, frame: Frame, hops
   while (f.virtual && f.up && f.up.record === record) {
     f = f.up
   }
-  let rel = f.path
-  if (!rel.length) {
+  const full = pathOf(f)
+  if (!full.length) {
     return placesOf(session, side, base, hops + 1)
   }
-  let locations = record.merger.sourcesOf(record.output, rel)
-  while (!locations.length && rel.length) {
-    rel = rel.slice(0, -1)
-    locations = rel.length ? record.merger.sourcesOf(record.output, rel) : []
-  }
-  if (!locations.length) {
+  const found = mergedPlaces(session, side, record, full, hops)
+  if (!found) {
     return placesOf(session, side, base, hops + 1).map((place) => ({ ...place, ancestor: true }))
   }
-  const lost = rel.length < f.path.length || ancestor
+  return ancestor ? found.map((place) => (place.ancestor ? place : { ...place, ancestor: true })) : found
+}
+
+/**
+ * The written locations of the value at `path` in a merge output (undefined when the source map has none). Memoized
+ * per output value: merged values the merger shares between outputs (the same `$ref` target merged into several
+ * nodes) are located once.
+ */
+const mergedPlaces = (
+  session: CompareSession,
+  side: CompareSide,
+  record: MergeRecord,
+  path: JsonPath,
+  hops: number,
+): Place[] | undefined => {
+  const state = session.sourcePaths as SourcePathState
+  // the memo key: the container at `path`, or its parent and the last key for a primitive
+  let parent: unknown = record.output
+  for (let i = 0; i < path.length - 1 && isContainer(parent); i++) {
+    parent = childOf(parent, path[i])
+  }
+  const last = path[path.length - 1]
+  const target = childOf(parent, last)
+  const owner = isContainer(target) ? target : isContainer(parent) ? parent : undefined
+  const memoKey = owner === target ? "" : last
+  let memo = owner ? state.merged.get(owner) : undefined
+  if (memo?.has(memoKey)) {
+    return memo.get(memoKey)
+  }
+  const places = computeMergedPlaces(session, side, record, path, hops)
+  if (owner) {
+    if (!memo) {
+      memo = new Map()
+      state.merged.set(owner, memo)
+    }
+    memo.set(memoKey, places)
+  }
+  return places
+}
+
+const computeMergedPlaces = (
+  session: CompareSession,
+  side: CompareSide,
+  record: MergeRecord,
+  full: JsonPath,
+  hops: number,
+): Place[] | undefined => {
+  let rel = full
+  const { merger, output } = mappedMerge(record)
+  let locations = merger.sourcesOf(output, rel)
+  while (!locations.length && rel.length) {
+    rel = rel.slice(0, -1)
+    locations = rel.length ? merger.sourcesOf(output, rel) : []
+  }
+  if (!locations.length) {
+    return
+  }
+  const lost = rel.length < full.length
   const out: Place[] = []
   for (const location of locations) {
     const owner = session.sourcePaths?.copies.get(location.document as object)
     if (owner && hops < MAX_HOPS) {
       // a location in a value asd passed to a merge: walked from the node that value was made of
       locate(session, side, owner.node)
-      let g = owner.base as Frame
-      let value: unknown = location.document
+      let walk = (owner.walks ??= { frame: owner.base as Frame, value: location.document, next: undefined })
       for (const key of location.path) {
-        value = childOf(value, key)
-        g = step(session, side, g, key, value)
+        let next = walk.next?.get(key)
+        if (!next) {
+          const value = childOf(walk.value, key)
+          next = { frame: step(session, side, walk.frame, key, value), value, next: undefined }
+          ;(walk.next ??= new Map()).set(key, next)
+        }
+        walk = next
       }
-      for (const place of placesOf(session, side, g, hops + 1)) {
+      for (const place of placesOf(session, side, walk.frame, hops + 1)) {
         out.push(lost ? { ...place, ancestor: true } : place)
       }
     } else if (documentName(session, side, location.document) !== undefined) {
       const document = inputOf(location.document)
-      out.push({ document, path: location.path, value: valueAt(document, location.path), ancestor: lost })
+      const path = location.path
+      out.push({ document, path, frame: undefined, value: valueAt(document, path), ancestor: lost })
     }
   }
-  return out.length ? out : placesOf(session, side, base, hops + 1).map((place) => ({ ...place, ancestor: true }))
+  return out.length ? out : undefined
 }
 
 const valueAt = (document: unknown, path: JsonPath): unknown => {
@@ -585,19 +764,60 @@ const documentName = (session: CompareSession, side: CompareSide, document: unkn
   return names.get(document)
 }
 
-// RFC 6901 §6: a JSON pointer in a URI fragment, its characters outside the fragment set percent-encoded
-const encodeSegment = (key: string | number): string =>
-  String(key)
-    .replace(/~/g, "~0")
-    .replace(/\//g, "~1")
-    .replace(/[^A-Za-z0-9\-._~!$&'()*+,;=:@]/gu, (c) => encodeURIComponent(c))
+// RFC 6901 §6: a JSON pointer in a URI fragment, its characters outside the fragment set percent-encoded (memoized per
+// session: keys repeat)
+const SAFE_SEGMENT = /^[A-Za-z0-9\-._!$&'()*+,;=:@]*$/
+const encodeSegment = (state: SourcePathState, key: string | number): string => {
+  if (typeof key === "number") {
+    return String(key)
+  }
+  if (SAFE_SEGMENT.test(key)) {
+    return key
+  }
+  let encoded = state.segments.get(key)
+  if (encoded === undefined) {
+    encoded = key
+      .replace(/~/g, "~0")
+      .replace(/\//g, "~1")
+      .replace(/[^A-Za-z0-9\-._~!$&'()*+,;=:@]/gu, (c) => encodeURIComponent(c))
+    state.segments.set(key, encoded)
+  }
+  return encoded
+}
+
+const pointerOfPath = (state: SourcePathState, path: JsonPath): string => {
+  let pointer = ""
+  for (const key of path) {
+    pointer += `/${encodeSegment(state, key)}`
+  }
+  return pointer
+}
+
+// the pointer of a frame, built from the nearest frame whose pointer is known (memoized per frame)
+const pointerOf = (state: SourcePathState, frame: Frame): string => {
+  const chain: Frame[] = []
+  let f: Frame = frame
+  while (f.pointer === undefined && f.parent && !f.path) {
+    chain.push(f)
+    f = f.parent
+  }
+  if (f.pointer === undefined) {
+    f.pointer = pointerOfPath(state, pathOf(f))
+  }
+  let pointer = f.pointer
+  for (let i = chain.length - 1; i >= 0; i--) {
+    pointer += `/${encodeSegment(state, chain[i].key as string | number)}`
+    chain[i].pointer = pointer
+  }
+  return pointer
+}
+
+const placePath = (place: Place): JsonPath => place.path ?? pathOf(place.frame as Frame)
 
 const formatPlace = (session: CompareSession, side: CompareSide, place: Place): string => {
+  const state = session.sourcePaths as SourcePathState
   const name = documentName(session, side, place.document) ?? ""
-  let pointer = ""
-  for (const key of place.path) {
-    pointer += `/${encodeSegment(key)}`
-  }
+  const pointer = place.frame ? pointerOf(state, place.frame) : pointerOfPath(state, place.path as JsonPath)
   return `${name}#${pointer}`
 }
 
@@ -629,9 +849,10 @@ const pick = (places: Place[], compared: unknown): Place => {
 // it (the place where the value would be), else the first
 const pickAbsent = (places: Place[], other: Place | undefined): Place => {
   if (places.length > 1 && other) {
-    const parent = other.path.slice(0, -1)
+    const parent = placePath(other).slice(0, -1)
     for (const place of places) {
-      if (samePath(place.path, parent) && place.path.length && documentsAlike(place, other)) {
+      const path = placePath(place)
+      if (samePath(path, parent) && path.length && documentsAlike(place, other)) {
         return place
       }
     }
@@ -641,8 +862,36 @@ const pickAbsent = (places: Place[], other: Place | undefined): Place => {
 
 const documentsAlike = (a: Place, b: Place): boolean => a.document === b.document || isContainer(a.value)
 
-/** Fills in `beforePath` / `afterPath` of a diff (with `sourcePaths: true`). */
-export const addSourcePaths = (diff: Diff, ctx: CompareContext): void => {
+// the context of a diff whose paths are not computed yet: an enumerable symbol key, so the copies the engine makes of a
+// diff (re-based onto a usage, remapped to a parent path) keep it; removed when the paths are added
+const PENDING = Symbol("sourcePaths.pending")
+
+type PendingDiff = Diff & { [PENDING]?: CompareContext }
+
+/**
+ * Marks a diff for its source paths (with `sourcePaths: true`). They are computed by `finishSourcePaths` for the diffs
+ * of the result only: the trial comparisons of combinator branch pairs emit many diffs that are dropped.
+ */
+export const deferSourcePaths = (diff: Diff, ctx: CompareContext): void => {
+  ;(diff as PendingDiff)[PENDING] = ctx
+}
+
+/**
+ * Adds `beforePath` / `afterPath` to the diffs of a result (with `sourcePaths: true`): each diff is replaced by a copy
+ * without the pending context (removing a key would slow down every later access to the diff).
+ */
+export const finishSourcePaths = (diffs: Diff[]): void => {
+  for (let i = 0; i < diffs.length; i++) {
+    const { [PENDING]: ctx, ...diff } = diffs[i] as PendingDiff
+    if (ctx) {
+      addSourcePaths(diff, ctx)
+      diffs[i] = diff
+    }
+  }
+}
+
+/** Fills in `beforePath` / `afterPath` of a diff. */
+const addSourcePaths = (diff: Diff, ctx: CompareContext): void => {
   const { session } = ctx
   const bAbsent = diff.action === "add"
   const aAbsent = diff.action === "remove"
@@ -670,18 +919,42 @@ export const anchorRefTargets = (
     return
   }
   if (before) {
-    state.anchors.set(root.before, targetFrame(before, undefined))
+    entryOf(state, root.before).anchor = targetFrame(before, undefined)
   }
   if (after) {
-    state.anchors.set(root.after, targetFrame(after, undefined))
+    entryOf(state, root.after).anchor = targetFrame(after, undefined)
   }
 }
 
-/** Records an allOf merge of a node's value (with `sourcePaths: true`). */
+// checks that a merge run again with a source map returns the value of the first merge (tests)
+let checkRemerge = false
+
+/** Turns on the check that a merge run again for its source map returns the value of the first merge (for tests). */
+export const setSourcePathChecks = (on: boolean): void => {
+  checkRemerge = on
+}
+
+// the merge of a record run again with a source map (once, on the first location needed below it)
+const mappedMerge = (record: MergeRecord): { merger: Merger; output: unknown } => {
+  if (!record.mapped) {
+    const merger = record.mapMerger()
+    const output = merger.merge(record.passed, { source: record.document })
+    if (checkRemerge && !deepEqual(output, record.output)) {
+      throw new Error("sourcePaths: the merge run again for its source map returned another value")
+    }
+    record.mapped = { merger, output }
+  }
+  return record.mapped
+}
+
+/**
+ * Records an allOf merge of a node's value (with `sourcePaths: true`): `mapMerger` returns a merger for the same
+ * document, rules and options that records a source map (created only when a location below the node is needed).
+ */
 export const recordMerge = (
   session: CompareSession,
   node: NodeContext,
-  merger: Merger,
+  mapMerger: () => Merger,
   passed: unknown,
   output: unknown,
   document: unknown,
@@ -690,8 +963,17 @@ export const recordMerge = (
   if (!state) {
     return
   }
-  const record: MergeRecord = { merger, output, document, node, base: undefined }
-  state.merges.set(node, record)
+  const record: MergeRecord = {
+    mapMerger,
+    passed,
+    mapped: undefined,
+    output,
+    document,
+    node,
+    base: undefined,
+    walks: undefined,
+  }
+  entryOf(state, node).record = record
   if (isContainer(passed) && !state.copies.has(passed)) {
     state.copies.set(passed, record)
   }

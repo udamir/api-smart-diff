@@ -377,6 +377,7 @@ export const getSessionMerger = (
   root: unknown,
   rules: MergeRules,
   options: Pick<MergeOptions, "mergeRefSibling" | "mergeCombinarySibling"> = {},
+  sourceMap = false,
 ): Merger => {
   let mergers = session.caches.get(MERGER_CACHE_KEY) as WeakMap<object, Map<string, Merger>> | undefined
   if (!mergers) {
@@ -390,8 +391,7 @@ export const getSessionMerger = (
     mergers.set(key, byRules)
   }
   const { mergeRefSibling = true, mergeCombinarySibling = true } = options
-  // (with `sourcePaths` the mergers record where merged values come from)
-  const sourceMap = session.sourcePaths !== undefined
+  // (a merger with `sourceMap` records where merged values come from: `sourcePaths` merges a node again with it)
   const mergerKey = `${ruleSetId(rules)}|${mergeRefSibling}|${mergeCombinarySibling}${sourceMap ? "|map" : ""}`
   let merger = byRules.get(mergerKey)
   if (!merger) {
@@ -422,7 +422,8 @@ const siblingOptions = { mergeCombinarySibling: false }
 // a merged conjunction no value satisfies is the boolean schema `false` (POLICY-40: a response becoming unsatisfiable)
 const unsatisfiableAsFalse = (value: unknown) => (isUnsatisfiable(value) ? false : value)
 
-// the merged value of one side (with `sourcePaths`, the merge is recorded for the source locations below the node)
+// the merged value of one side (with `sourcePaths` the merge is recorded, to be run again with a source map when a
+// location below the node is needed)
 const mergeSide = (
   ctx: CompareContext,
   side: "before" | "after",
@@ -431,10 +432,16 @@ const mergeSide = (
   rules: MergeRules,
 ): unknown => {
   const { session } = ctx
-  const merger = getSessionMerger(session, source, rules, siblingOptions)
-  const output = merger.merge(value, { source })
+  const output = getSessionMerger(session, source, rules, siblingOptions).merge(value, { source })
   if (session.sourcePaths) {
-    recordMerge(session, ctx[side], merger, value, output, source)
+    recordMerge(
+      session,
+      ctx[side],
+      () => getSessionMerger(session, source, rules, siblingOptions, true),
+      value,
+      output,
+      source,
+    )
   }
   return unsatisfiableAsFalse(output)
 }

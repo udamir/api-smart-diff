@@ -1,6 +1,11 @@
 import { isDeepStrictEqual } from "node:util"
 
 import { apiCompare, type CompareOptions, type Diff } from "../../src"
+import { setSourcePathChecks } from "../../src/core/sourcePaths"
+
+// every merge run again for its source map must return the value of the first merge (an error is thrown otherwise)
+beforeAll(() => setSourcePathChecks(true))
+afterAll(() => setSourcePathChecks(false))
 
 type Doc = Record<string, unknown>
 
