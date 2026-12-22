@@ -217,6 +217,114 @@ const typeParts = (combiner: string, branches: unknown[]): unknown[][] | undefin
   return result
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// a oneOf that typeParts leaves undecided, found from the written branches before they are inlined (the inlining of
+// many object branches costs more than the rest of the comparison of the union)
+
+// a written schema rejects some value: a JSON type it does not name (as a property constraint, it rejects some
+// object)
+const rejectsSomeValue = (schema: unknown): boolean => {
+  if (schema === false) {
+    return true
+  }
+  if (!isPlainObject(schema) || isString(schema.$ref) || !validType(schema.type)) {
+    return false
+  }
+  const types = isString(schema.type) ? [schema.type] : (schema.type as string[])
+  return TYPES.some((type) => !types.includes(type) && !(type === "null" && schema.nullable === true))
+}
+
+// the written branch may accept every value of `type` once inlined (false only when provably not)
+const mayBeWhole = (branch: unknown, type: string): boolean => {
+  if (!isPlainObject(branch)) {
+    return branch !== false
+  }
+  if (isString(branch.$ref)) {
+    return true
+  }
+  if (validType(branch.type) && !("nullable" in branch)) {
+    const types = isString(branch.type) ? [branch.type] : (branch.type as string[])
+    if (!types.includes(type)) {
+      return false
+    }
+  }
+  if ("enum" in branch || "const" in branch) {
+    return type === "boolean" || type === "null"
+  }
+  const positive = (value: unknown) => typeof value === "number" && value > 0
+  switch (type) {
+    case "object": {
+      const { properties } = branch
+      return !(
+        (isArray(branch.required) && branch.required.length > 0) ||
+        positive(branch.minProperties) ||
+        typeof branch.maxProperties === "number" ||
+        (isPlainObject(properties) && Object.values(properties).some(rejectsSomeValue))
+      )
+    }
+    case "array":
+      return !(positive(branch.minItems) || typeof branch.maxItems === "number" || rejectsSomeValue(branch.items))
+    case "string":
+      return !(positive(branch.minLength) || typeof branch.maxLength === "number")
+    default:
+      return true
+  }
+}
+
+// the written branch has no reference and no `nullable` at any depth: it inlines to itself (up to annotations)
+const selfContained = (value: unknown, budget = { left: INLINE_BUDGET }): boolean => {
+  if (--budget.left < 0) {
+    return false
+  }
+  if (isArray(value)) {
+    return value.every((item) => selfContained(item, budget))
+  }
+  if (!isPlainObject(value)) {
+    return true
+  }
+  if ("$ref" in value || "nullable" in value) {
+    return false
+  }
+  return Object.values(value).every((item) => selfContained(item, budget))
+}
+
+// two written branches admit a JSON type of which at most one branch may be whole: typeParts returns undefined
+const oneOfUndecided = (branches: unknown[]): boolean => {
+  // the types a branch names, when it names them plainly (no reference, no `nullable`): it admits no other type
+  const named = branches.map((branch) =>
+    isPlainObject(branch) && !isString(branch.$ref) && !("nullable" in branch) && validType(branch.type)
+      ? isString(branch.type)
+        ? [branch.type]
+        : (branch.type as string[])
+      : undefined,
+  )
+  for (const type of TYPES) {
+    let whole = 0
+    for (let i = 0; i < branches.length && whole < 2; i++) {
+      const types = named[i]
+      if ((!types || covers(types, type)) && mayBeWhole(branches[i], type)) {
+        whole++
+      }
+    }
+    if (whole > 1) {
+      continue
+    }
+    let admitting = 0
+    for (let i = 0; i < branches.length; i++) {
+      const types = named[i]
+      if (
+        (!types || covers(types, type)) &&
+        restrict(branches[i], type) !== undefined &&
+        selfContained(branches[i]) &&
+        ++admitting > 1
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 // the JSON type of a value (`number` for every number, as in `TYPES`)
 const typeOfValue = (value: unknown): string =>
   value === null ? "null" : isArray(value) ? "array" : typeof value === "object" ? "object" : typeof value
@@ -379,6 +487,9 @@ const decideUnion = (
   resolveAfter: Resolve,
   nullable: boolean,
 ): UnionRelation => {
+  if ((beforeCombiner === "oneOf" && oneOfUndecided(before)) || (afterCombiner === "oneOf" && oneOfUndecided(after))) {
+    return
+  }
   try {
     const b = typeParts(
       beforeCombiner,
