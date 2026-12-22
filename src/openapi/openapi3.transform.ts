@@ -21,17 +21,42 @@ const paramIdentity = (param: unknown, root: unknown) => {
  * OpenAPI override semantics (an operation parameter with the same `name` and `in` replaces the path-level one);
  * `additionalOperations` entries whose method is a known method of the profile (`QUERY` in 3.2) are compared as that
  * operation. Other path-level fields stay at path level. `$ref` path items are left untouched for the `$ref` resolver.
+ *
+ * POLICY-149 (ISSUE-429): when a side declares path-level parameters but no operation, the parameters of both sides stay
+ * at path level and are compared there as request parameters, so each change is reported once: at path level for the
+ * parameters, at the operation for an operation added or removed (which then does not carry the path-level ones).
  */
 export const createPathItemsTransform = (profile: OpenApiProfile): CompareTransformResolver => {
   const methods = new Set<string>(profile.methods)
 
-  const lift = (value: unknown, root: unknown) => {
+  const hasOperations = (value: Record<string, unknown>) => {
+    for (const key of Object.keys(value)) {
+      if (methods.has(key) && isPlainObject(value[key])) {
+        return true
+      }
+    }
+    const additional = value.additionalOperations
+    return (
+      profile.additionalOperations &&
+      isPlainObject(additional) &&
+      Object.keys(additional).some((key) => !isExtensionKey(key) && isPlainObject(additional[key]))
+    )
+  }
+
+  // path-level parameters of a path item without operations are kept at path level (POLICY-149)
+  const keepsParameters = (value: unknown) =>
+    isPlainObject(value) && !("$ref" in value) && Array.isArray(value.parameters) && !hasOperations(value)
+
+  const lift = (value: unknown, root: unknown, keep: boolean) => {
     if (!isPlainObject(value) || "$ref" in value) {
       return value
     }
 
     const { parameters, additionalOperations, ...rest } = value
     const result: Record<string, unknown> = { ...rest }
+    if (keep && parameters !== undefined) {
+      result.parameters = parameters
+    }
 
     // additional operations with a standard method name are the same operation as the method key
     if (profile.additionalOperations && isPlainObject(additionalOperations)) {
@@ -51,7 +76,7 @@ export const createPathItemsTransform = (profile: OpenApiProfile): CompareTransf
       result.additionalOperations = additionalOperations
     }
 
-    if (!Array.isArray(parameters)) {
+    if (keep || !Array.isArray(parameters)) {
       return result
     }
 
@@ -93,8 +118,9 @@ export const createPathItemsTransform = (profile: OpenApiProfile): CompareTransf
   }
 
   return (before, after, ctx) => {
-    const b = lift(before, ctx?.before.root)
-    const a = lift(after, ctx?.after.root)
+    const keep = keepsParameters(before) || keepsParameters(after)
+    const b = lift(before, ctx?.before.root, keep)
+    const a = lift(after, ctx?.after.root, keep)
     return [align(b, a), align(a, b)]
   }
 }

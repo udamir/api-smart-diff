@@ -15,6 +15,7 @@
 - An extension or description added inside `not: {}` or `anyOf: [{}]` is reported where it is written, not as an equivalent replacement of the whole schema.
 - A change in a component used through `allOf: [{ $ref: ... }]` has `origin` pointing at that component.
 - A change inside `not` reports the scope of its location (`request` in a request body); the classification is unchanged.
+- A path-level parameter of a path without operations is compared as a request parameter: a changed type or a new required parameter there is reported as breaking (before, nothing was reported).
 
 ## 2.0.2
 

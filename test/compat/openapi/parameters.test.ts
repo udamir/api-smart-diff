@@ -593,6 +593,132 @@ const cases: CompatCase[] = [
       },
     ],
   },
+  // path-level parameters of a path item without operations (POLICY-149, ISSUE-429 (fixed)): the owner decided that
+  // a parameter declared at path level is compared and classified as a request parameter even when the path item has
+  // no operations, so a change that breaks compatibility is reported (before: no diff at all)
+  {
+    kind: "doc",
+    id: "OAS-PARAM-051",
+    title: "path-level path parameter type changed on a path item without operations",
+    before: "/users/{id} path-level path parameter id: string, no operations",
+    after: "id: integer",
+    rationale: "POLICY-149: a path-level parameter is a request parameter of the path; string ids are rejected",
+    annotation: "names the path parameter and the new type",
+    sources: [{ tool: "fork", ref: "path item parameters without operations (declaration-based)" }],
+    docs: {
+      "3.0": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")] } }, {}, "3.0.3"),
+        oas({ "/users/{id}": { parameters: [pathParam("id", { schema: { type: "integer" } })] } }, {}, "3.0.3"),
+      ],
+      "3.1": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")] } }),
+        oas({ "/users/{id}": { parameters: [pathParam("id", { schema: { type: "integer" } })] } }),
+      ],
+    },
+    expect: [
+      {
+        at: "paths/~1users~1{id}/parameters/0/schema/type",
+        action: "replace",
+        type: breaking,
+        mentions: ["path parameter `id`", "integer"],
+      },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "OAS-PARAM-052",
+    title: "required query parameter added at path level of a path item without operations",
+    before: "/users/{id} path-level path parameter id, no operations",
+    after: "plus a path-level required query parameter limit",
+    rationale:
+      "POLICY-149: a path-level parameter is a request parameter of the path; calls without limit are rejected",
+    annotation: "names the added query parameter",
+    sources: [{ tool: "fork", ref: "path item parameters without operations (declaration-based)" }],
+    docs: {
+      "3.0": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")] } }, {}, "3.0.3"),
+        oas({ "/users/{id}": { parameters: [pathParam("id"), query("limit", { required: true })] } }, {}, "3.0.3"),
+      ],
+      "3.1": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")] } }),
+        oas({ "/users/{id}": { parameters: [pathParam("id"), query("limit", { required: true })] } }),
+      ],
+    },
+    expect: [
+      {
+        at: "paths/~1users~1{id}/parameters/1",
+        action: "add",
+        type: breaking,
+        mentions: ["query parameter `limit`"],
+      },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "OAS-PARAM-053",
+    title: "every operation removed while a path-level parameter changes",
+    before: "/users/{id} GET with path-level path parameter id: string",
+    after: "/users/{id} without operations, path-level id: integer",
+    rationale:
+      "POLICY-149: the removed operation is reported once (breaking); the path-level parameter is compared at path level on both sides, so its change is reported once and not repeated as an added parameter",
+    annotation: "names the removed operation, and the path parameter with its new type",
+    sources: [{ tool: "fork", ref: "path item parameters without operations (declaration-based)" }],
+    docs: {
+      "3.0": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")], get: op() } }, {}, "3.0.3"),
+        oas({ "/users/{id}": { parameters: [pathParam("id", { schema: { type: "integer" } })] } }, {}, "3.0.3"),
+      ],
+      "3.1": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")], get: op() } }),
+        oas({ "/users/{id}": { parameters: [pathParam("id", { schema: { type: "integer" } })] } }),
+      ],
+    },
+    expect: [
+      { at: "paths/~1users~1{id}/get", action: "remove", type: breaking, mentions: ["GET /users/{id}"] },
+      {
+        at: "paths/~1users~1{id}/parameters/0/schema/type",
+        action: "replace",
+        type: breaking,
+        mentions: ["path parameter `id`", "integer"],
+      },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "OAS-PARAM-054",
+    title: "operation added to a path item that declared only path-level parameters",
+    before: "/users/{id} path-level path parameter id, no operations",
+    after: "the same parameter and GET",
+    rationale: "POLICY-149: the new operation is one addition; the unchanged path-level parameter reports nothing",
+    annotation: "names the added operation",
+    sources: [{ tool: "fork", ref: "path item parameters without operations (declaration-based)" }],
+    docs: {
+      "3.0": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")] } }, {}, "3.0.3"),
+        oas({ "/users/{id}": { parameters: [pathParam("id")], get: op() } }, {}, "3.0.3"),
+      ],
+      "3.1": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")] } }),
+        oas({ "/users/{id}": { parameters: [pathParam("id")], get: op() } }),
+      ],
+    },
+    expect: [{ at: "paths/~1users~1{id}/get", action: "add", type: nonBreaking, mentions: ["GET /users/{id}"] }],
+  },
+  {
+    kind: "doc",
+    id: "OAS-PARAM-055",
+    title: "path item with path-level parameters and operations added",
+    before: "no /users/{id}",
+    after: "/users/{id} with path-level path parameter id and GET",
+    rationale: "a new path is reported per operation, the path-level parameter is part of each operation (unchanged)",
+    annotation: "names the added operation",
+    sources: [{ tool: "asd", ref: "test/openapi/paths-operations.test.ts C2.5" }],
+    docs: [
+      oas({ "/pets": { get: op() } }),
+      oas({ "/pets": { get: op() }, "/users/{id}": { parameters: [pathParam("id")], get: op() } }),
+    ],
+    expect: [{ at: "paths/~1users~1{id}/get", action: "add", type: nonBreaking, mentions: ["GET /users/{id}"] }],
+  },
   // ---------------------------------------------------------------------------------------------------------------
   // serialization: style / explode / allowReserved / allowEmptyValue
   {
