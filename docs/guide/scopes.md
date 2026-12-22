@@ -10,8 +10,8 @@ Every verdict is given from the **consumer's** (client's) point of view.
 
 | Where | Scope | Read as | Example |
 | --- | --- | --- | --- |
-| OpenAPI parameters, request bodies, the responses of callbacks and webhooks | `request` | what clients send | a required property added is breaking, an optional request property removed is risky |
-| OpenAPI responses, the request bodies of callbacks and webhooks | `response` (inverted) | what clients receive | a required property removed is breaking, an enum value added is risky |
+| OpenAPI parameters and request bodies, the responses of callbacks and webhooks | `request` | what clients send | a required property added is breaking, an optional request property removed is risky |
+| OpenAPI responses, the parameters and request bodies of callbacks and webhooks | `response` (inverted) | what clients receive | a required property removed is breaking, an enum value added is risky |
 | AsyncAPI 2.x `publish`, 3.0 `receive` (messages the application consumes) | `publish` / `receive` | like a request | a required payload property added is breaking |
 | AsyncAPI 2.x `subscribe`, 3.0 `send` (messages the application produces) | `subscribe` / `send` (inverted) | like a response | a required payload property removed is breaking |
 | GraphQL arguments and input types | `args` | like a request | a non-null argument without a default added is breaking, one with a default is risky |
