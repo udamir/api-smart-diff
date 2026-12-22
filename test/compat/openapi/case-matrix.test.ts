@@ -944,6 +944,71 @@ const cases: CompatCase[] = [
       { at: "webhooks/newPet/parameters/0/required", action: "replace", type: unclassified, mentions: ["newPet"] },
     ],
   },
+  // ISSUE-455: a oneOf branch (or an allOf) contradicting the keywords next to it merges into `false` on both sides,
+  // and two `false` schemas were equal: a changed example written in the branch was dropped; the keywords as written
+  // are now compared, every change an annotation
+  {
+    kind: "doc",
+    id: "OAS-CMX-030",
+    area: "refs-components",
+    title: "example changed in a oneOf branch that contradicts the parent type",
+    before:
+      "SomePayload: type object, oneOf [{ type array, items string, example { oh: my } }], used by a request body",
+    after: "example { oh: why }",
+    rationale:
+      "the schema accepts no value either way (an array is no object): the example is documentation only, an annotation, reported at the component (POLICY-60)",
+    annotation: "names the example key and the component",
+    sources: [
+      libopenapi("what-changed/model/schema_test.go TestCompareSchemas_Schema_AddExamplesMap (used by an operation)"),
+    ],
+    docs: (["my", "why"] as const).map((oh) => ({
+      openapi: "3.0.0",
+      info,
+      paths: {
+        "/a": {
+          post: {
+            requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/SomePayload" } } } },
+            responses: ok,
+          },
+        },
+      },
+      components: {
+        schemas: {
+          SomePayload: { type: "object", oneOf: [{ type: "array", items: { type: "string" }, example: { oh } }] },
+        },
+      },
+    })) as [unknown, unknown],
+    expect: [
+      {
+        at: "components/schemas/SomePayload/oneOf/0/example/oh",
+        action: "replace",
+        type: annotation,
+        mentions: ["SomePayload"],
+      },
+    ],
+  },
+  ...(
+    [
+      ["AddExamplesMap", "oneOf/0/example/oh", "replace", 1],
+      ["AddExamplesArray", "oneOf/0/example/*", "add", 2],
+      ["AddExamplesArray_AllOf", "allOf/0/example/*", "add", 2],
+    ] as const
+  ).map(([name, at, action, count], i): CompatCase => ({
+    kind: "doc",
+    id: `OAS-CMX-0${31 + i}`,
+    area: "refs-components",
+    title: `libopenapi TestCompareSchemas_Schema_${name}`,
+    before: "SomePayload: type object with a contradicting array subschema carrying an example (no operation uses it)",
+    after: "the example changed",
+    rationale:
+      "a documentation change of an unused component: unclassified (libopenapi: 1 non-breaking change); before, two unsatisfiable schemas were equal and nothing was reported",
+    annotation: "names the example and the component",
+    sources: [libopenapi(`what-changed/model/schema_test.go TestCompareSchemas_Schema_${name}`, "non-breaking")],
+    docs: original(`libopenapi/schema_test.TestCompareSchemas_Schema_${name}`),
+    expect: [
+      { at: `components/schemas/SomePayload/${at}`, action, type: unclassified, count, mentions: ["SomePayload"] },
+    ],
+  })),
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)

@@ -45,6 +45,7 @@
 - Parameters of an OpenAPI 3.1 webhook or callback request (sent by the API) follow response rules: a parameter made required or added is non-breaking, a required one removed is breaking.
 - A `type` added to a schema whose `const` / `enum` values are all of that type is not a narrowing: `enum: [a, b]` → `type: string` is non-breaking in a request, and adding `type: string` next to the same enum is an annotation.
 - An `anyOf` / `oneOf` branch that gains a `title` is paired with its own new position when another branch is inserted before it, instead of with the inserted branch.
+- A change written inside a schema that accepts no value on either side (a `oneOf` branch or `allOf` contradicting the `type` next to it), such as a changed example, is reported as an annotation instead of being dropped.
 
 ## 2.0.2
 

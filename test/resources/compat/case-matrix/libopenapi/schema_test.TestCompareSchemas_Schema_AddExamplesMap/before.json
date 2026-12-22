@@ -1,0 +1,21 @@
+{
+  "openapi": 3,
+  "components": {
+    "schemas": {
+      "SomePayload": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": {
+              "oh": "my"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

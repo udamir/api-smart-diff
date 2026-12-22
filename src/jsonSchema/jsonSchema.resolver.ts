@@ -1227,6 +1227,23 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
   return result
 }
 
+// the value of a node as the document writes it: a combinator branch is read from the schema holding the combinator
+// (the transform of that schema lifts its sibling keywords into the branch), else the untransformed value
+const writtenValue = (node: NodeContext): unknown => {
+  const up = node.up
+  const holder = up?.up
+  if (up && holder && (up.key === "oneOf" || up.key === "anyOf")) {
+    const written = getKeyValue(holder.source, up.key, node.key)
+    if (isPlainObject(written)) {
+      return written
+    }
+  }
+  return node.source
+}
+
+// the keywords of a schema that accepts no value on either side: every change is an annotation
+const UNSATISFIABLE_RULES: CompareRules = { $: allAnnotation, "/**": { $: allAnnotation } }
+
 /**
  * Boolean schemas (`true`, `false`, including a `false` produced by an unsatisfiable allOf merge) are compared as one
  * change of the schema node: `false` forbids every value, `true` allows every value.
@@ -1237,6 +1254,14 @@ export const booleanSchemaCompareResolver: CompareResolver = (ctx) => {
     return
   }
   if (before.value === after.value) {
+    // two schemas that both accept nothing (a branch contradicting the keywords next to it): what they still differ
+    // in is written in the document, reported as annotations (ISSUE-455)
+    const beforeSource = before.value === false ? writtenValue(before) : undefined
+    const afterSource = before.value === false ? writtenValue(after) : undefined
+    if (isPlainObject(beforeSource) && isPlainObject(afterSource) && !deepEqual(beforeSource, afterSource)) {
+      const { diffs } = compareNested(ctx, beforeSource, afterSource, { rules: UNSATISFIABLE_RULES })
+      return { diffs, merged: after.value }
+    }
     return { diffs: [], merged: after.value }
   }
   // `true` and a schema that accepts every value (`{}`, a type list naming every type, ...), `false` and an
