@@ -723,6 +723,931 @@
     ]
   },
   {
+    "id": "OAS-CMX-001",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "property added to a oneOf branch whose target allOf-references the parent",
+    "before": "Pet: { type: object, oneOf: [Dog] }, Dog: { allOf: [Pet], properties: { bark } }",
+    "after": "Dog gains the property x",
+    "rationale": "the comparison ends; the property is added to Dog, and Pet's branch reads it through the reference (no operation uses them: unclassified)",
+    "annotation": "names the property and the component",
+    "sources": [
+      {
+        "tool": "openapi-diff",
+        "ref": "core/src/test/java/org/openapitools/openapidiff/core/OneOfDiffTest.java (cycle reduced)"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "components/schemas/Dog/properties/x", "action": "add", "type": { "doc": "U" } },
+      { "at": "components/schemas/Pet/oneOf/0/properties/x", "action": "add", "type": { "doc": "U" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-002",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "OpenAPITools testDiffSameWithOneOf: a oneOf branch component renamed, every child allOf-references Pet",
+    "before": "Pet: oneOf [Cat, Dog, Lizard] with a discriminator; each child allOf [Pet]",
+    "after": "Dog renamed to MyDog with every reference",
+    "rationale": "the same schemas under a new name: the comparison ends and reports the rename only",
+    "annotation": "names both component keys",
+    "sources": [
+      {
+        "tool": "openapi-diff",
+        "ref": "OneOfDiffTest.java testDiffSameWithOneOf (oneOf_diff_2.yaml -> oneOf_diff_3.yaml)",
+        "verdict": "no changes"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/schemas", "action": "rename", "type": { "doc": "A" } }]
+  },
+  {
+    "id": "OAS-CMX-003",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "OpenAPITools testDiffDifferentMapping: a discriminator mapping added to a recursive polymorphic schema",
+    "before": "Pet: oneOf [Cat, Dog, Lizard], discriminator { propertyName }; each child allOf [Pet]",
+    "after": "discriminator mapping { dog: Dog } added",
+    "rationale": "the comparison ends; a mapping is added (non-breaking in the response): at Pet, at the response that uses it, and in every child that inlines Pet through its allOf",
+    "annotation": "names the discriminator mapping",
+    "sources": [
+      {
+        "tool": "openapi-diff",
+        "ref": "OneOfDiffTest.java testDiffDifferentMapping (oneOf_diff_1.yaml -> oneOf_diff_2.yaml)",
+        "verdict": "changed operation"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": "paths/~1pet~1findByStatus/get/responses/200/content/application~1json/schema/properties/pets/items/discriminator/mapping",
+        "action": "add",
+        "type": { "doc": "N" }
+      },
+      { "at": "components/schemas/Pet/discriminator/mapping", "action": "add", "type": { "doc": "N" } },
+      {
+        "at": ["**/oneOf/*/discriminator/mapping", "components/schemas/*/discriminator/mapping"],
+        "action": "add",
+        "type": { "doc": "N" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-004",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "OpenAPITools testComposedSchema: a response schema gains oneOf of children that allOf-reference it",
+    "before": "Pet: object with pet_type; Cat, Dog, Lizard: allOf [Pet] + own property",
+    "after": "Pet gains oneOf [Cat, Dog, Lizard] and a discriminator",
+    "rationale": "the comparison ends; the response may now take the shapes of the new branches (breaking in the response, as the originating test asserts incompatible)",
+    "annotation": "names the oneOf schema",
+    "sources": [
+      {
+        "tool": "openapi-diff",
+        "ref": "OneOfDiffTest.java testComposedSchema (composed_schema_1.yaml -> composed_schema_2.yaml)",
+        "verdict": "incompatible"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": [
+          "paths/~1pet~1findByStatus/get/responses/200/content/application~1json/schema/oneOf/1",
+          "paths/~1pet~1findByStatus/get/responses/200/content/application~1json/schema/oneOf/2"
+        ],
+        "action": "add",
+        "type": { "doc": "B" }
+      },
+      { "at": "**", "type": { "doc": "?" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-005",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "back-edge of a recursive schema repointed to a schema with another property type",
+    "before": "Item { name: string, children: [$ref Item] } in a response",
+    "after": "children: [$ref Child], Child { name: integer }",
+    "rationale": "the items of children are compared by their targets: name string -> integer in a response is breaking, the nested children property is removed (non-breaking in a response)",
+    "annotation": "names the property and the type change",
+    "sources": [
+      { "tool": "fork", "ref": "test/bugs.test.ts Real Data Ref with array to self - cycled path (reduced)" },
+      { "tool": "oasdiff", "ref": "response-property-type-changed", "verdict": "ERR" }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": [
+          "paths/~1items/get/responses/200/**/children/items/properties/name/type",
+          "components/schemas/Item/properties/children/items/properties/name/type"
+        ],
+        "action": "replace",
+        "type": { "doc": "B" }
+      },
+      {
+        "at": [
+          "paths/~1items/get/responses/200/**/children/items/properties/children",
+          "components/schemas/Item/properties/children/items/properties/children"
+        ],
+        "action": "remove",
+        "type": { "doc": "N" }
+      },
+      { "at": "components/schemas/Child", "action": "add", "type": { "doc": "N" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-006",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "fork: a recursive component behind a $ref chain inlined into the referencing component",
+    "before": "DictionaryItem: $ref DictionaryItem1; DictionaryItem1 { item: [$ref DictionaryItem1] }",
+    "after": "DictionaryItem { x-entity, item: [$ref DictionaryItem] }, DictionaryItem1 removed",
+    "rationale": "the same recursive structure: only the extension is added (an annotation, reported at the declaration) and the component that is no longer used is removed (unclassified, POLICY-150)",
+    "annotation": "names the extension and the component",
+    "sources": [{ "tool": "fork", "ref": "test/bugs.test.ts Real Data Ref with array to self - cycled path" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "components/schemas/DictionaryItem/x-entity", "action": "add", "type": { "doc": "A" } },
+      { "at": "components/schemas/DictionaryItem1", "action": "remove", "type": { "doc": "U" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-007",
+    "family": "openapi",
+    "area": "parameters",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "query parameter string -> array of constrained items",
+    "before": "token: string",
+    "after": "token: array of integer (or of strings matching ^[a-z]+$); array of strings as the control",
+    "rationale": "token=abc was valid and is rejected by the new items: breaking; items that accept every string keep every former request valid (non-breaking)",
+    "annotation": "names the parameter and both types",
+    "sources": [
+      {
+        "tool": "oasdiff",
+        "ref": "data/cases/type/request-query-param-scalar-to-constrained-array-breaking",
+        "verdict": "ERR request-parameter-type-changed"
+      }
+    ],
+    "covers": [],
+    "variants": ["integers DCA", "pattern DCA", "strings DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/get/parameters/0/schema/type",
+        "action": "replace",
+        "type": { "integers": "B", "pattern": "B", "strings": "N" }
+      },
+      {
+        "at": "paths/~1a/get/parameters/0/schema/items",
+        "action": "add",
+        "type": { "integers": "N", "pattern": "N", "strings": "N" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-008",
+    "family": "openapi",
+    "area": "parameters",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "oasdiff request-query-param-scalar-to-constrained-array-breaking",
+    "before": "query parameter token: string",
+    "after": "token: array of strings matching ^[a-z]+$",
+    "rationale": "a value the pattern rejects (ABC) was valid before: breaking",
+    "annotation": "names the parameter and both types",
+    "sources": [
+      {
+        "tool": "oasdiff",
+        "ref": "data/cases/type/request-query-param-scalar-to-constrained-array-breaking",
+        "verdict": "ERR request-parameter-type-changed"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "paths/~1api~1v1.0~1groups/post/parameters/0/schema/type", "action": "replace", "type": { "doc": "B" } },
+      { "at": "paths/~1api~1v1.0~1groups/post/parameters/0/schema/items", "action": "add", "type": { "doc": "N" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-009",
+    "family": "openapi",
+    "area": "request-body",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "unevaluatedProperties: false added next to allOf",
+    "before": "request body allOf [$ref Base { name }]",
+    "after": "unevaluatedProperties: false added next to the allOf; the Base property changed as a second variant",
+    "rationale": "the object is closed to properties Base does not name: breaking in a request; nothing of Base is removed, and a change inside Base is reported at the merged property",
+    "annotation": "names unevaluated properties",
+    "sources": [
+      {
+        "tool": "oasdiff",
+        "ref": "diff/openapi31_test.go TestOpenAPI31_UnevaluatedPropertiesBool (reduced)",
+        "verdict": "WARN request-body-unevaluated-properties-narrowed"
+      }
+    ],
+    "covers": [],
+    "variants": ["closed DCA", "inner DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/unevaluatedProperties",
+        "action": "add",
+        "type": { "closed": "B" }
+      },
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/properties/name/type",
+        "action": "replace",
+        "type": { "inner": "B" }
+      },
+      { "at": "components/schemas/Base/properties/name/type", "action": "replace", "type": { "inner": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-010",
+    "family": "openapi",
+    "area": "request-body",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "oasdiff TestOpenAPI31_UnevaluatedPropertiesBool: unevaluatedProperties: false next to additionalProperties: true",
+    "before": "object, additionalProperties: true, allOf [$ref Base] (request and response)",
+    "after": "unevaluatedProperties: false added",
+    "rationale": "additionalProperties already evaluates every property Base does not name, so unevaluatedProperties applies to none: an annotation (oasdiff's test asserts the keyword diff only)",
+    "annotation": "names unevaluated properties",
+    "sources": [
+      {
+        "tool": "oasdiff",
+        "ref": "diff/openapi31_test.go TestOpenAPI31_UnevaluatedPropertiesBool",
+        "verdict": "UnevaluatedPropertiesAllowedDiff (no level)"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": [
+          "paths/~1test/post/requestBody/content/application~1json/schema/unevaluatedProperties",
+          "paths/~1test/post/responses/200/content/application~1json/schema/unevaluatedProperties"
+        ],
+        "action": "add",
+        "type": { "doc": "A" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-011",
+    "family": "openapi",
+    "area": "parameters",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "path-level parameters key added to / removed from a path item without operations",
+    "before": "path item /x with a summary only (or with an optional query parameter q)",
+    "after": "a required query parameter burgerId added with the parameters key (or the key with q removed)",
+    "rationale": "the path-level parameters are request parameters (POLICY-149): a new required one is breaking, a new optional one non-breaking, a removed one breaking",
+    "annotation": "names the parameter",
+    "sources": [
+      {
+        "tool": "libopenapi",
+        "ref": "what-changed/model/path_item_test.go TestComparePathItem_V3_AddParamRequired (reduced)",
+        "verdict": "breaking"
+      },
+      {
+        "tool": "oasdiff",
+        "ref": "data/cases/parameters/optional-request-parameters-added (path /api/test4, reduced)",
+        "verdict": "no change"
+      }
+    ],
+    "covers": [],
+    "variants": ["required DCA", "optional DCA", "removed DCA"],
+    "expected": [
+      { "at": "paths/~1x/parameters/0", "action": "add", "type": { "required": "B", "optional": "N" } },
+      { "at": "paths/~1x/parameters/0", "action": "remove", "type": { "removed": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-012",
+    "family": "openapi",
+    "area": "paths",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "additionalOperations key added to a 3.1 path item",
+    "before": "path item /x with a summary only (OpenAPI 3.1)",
+    "after": "additionalOperations { QUERY } added",
+    "rationale": "additionalOperations is not a field of a 3.1 path item (3.2 only): not an operation, unclassified",
+    "annotation": "names the key and the path",
+    "sources": [
+      { "tool": "libopenapi", "ref": "what-changed/model/path_item_test.go (3.2-only key on a 3.1 path item)" }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "paths/~1x/additionalOperations", "action": "add", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-CMX-013",
+    "family": "openapi",
+    "area": "parameters",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "libopenapi TestComparePathItem_V3_AddParamRequired",
+    "before": "path item /x without operations, with a summary only",
+    "after": "parameters with a required parameter burgerId (in: head) added",
+    "rationale": "a required path-level request parameter added: breaking (libopenapi: 1 breaking change)",
+    "annotation": "names the parameter",
+    "sources": [
+      {
+        "tool": "libopenapi",
+        "ref": "what-changed/model/path_item_test.go TestComparePathItem_V3_AddParamRequired",
+        "verdict": "breaking 1"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "paths/~1x/parameters/0", "action": "add", "type": { "doc": "B" } }]
+  },
+  {
+    "id": "OAS-CMX-014",
+    "family": "openapi",
+    "area": "parameters",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "oasdiff optional-request-parameters-added",
+    "before": "path-level parameters on four paths (one of them without operations)",
+    "after": "the path-level parameters removed, optional operation parameters added",
+    "rationale": "the removed parameters are breaking (a removed request parameter, oasdiff WARN), the added optional ones non-breaking; the path without operations reports its removed parameter as a request parameter (POLICY-149)",
+    "annotation": "names the parameters",
+    "sources": [
+      {
+        "tool": "oasdiff",
+        "ref": "data/cases/parameters/optional-request-parameters-added",
+        "verdict": "WARN request-parameter-removed, INFO new-optional-request-parameter"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": [
+          "paths/~1api~1test1/get/parameters/0",
+          "paths/~1api~1test1/post/parameters/0",
+          "paths/~1api~1test2/get/parameters/0",
+          "paths/~1api~1test4/parameters/0"
+        ],
+        "action": "remove",
+        "type": { "doc": "B" }
+      },
+      {
+        "at": [
+          "paths/~1api~1test1/get/parameters/0",
+          "paths/~1api~1test2/get/parameters/0",
+          "paths/~1api~1test3/get/parameters/0"
+        ],
+        "action": "add",
+        "type": { "doc": "N" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-015",
+    "family": "openapi",
+    "area": "request-body",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "request body split into overlapping oneOf branches",
+    "before": "object { foo, bar }, required [foo, bar]",
+    "after": "object { foo, bar }, oneOf [required [foo], required [bar]]",
+    "rationale": "every payload valid before has both foo and bar, so it matches both branches and the oneOf rejects it: the added branch is breaking (oasdiff: request-body-wrapped-in-one-of ERR); dropping bar from the required list of the first branch widens",
+    "annotation": "names the added oneOf branch and the request body",
+    "sources": [
+      { "tool": "oasdiff", "ref": "data/cases/properties/request-property-one-of-wrapping-is-breaking (reduced)" }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/oneOf/0/required/1",
+        "action": "remove",
+        "type": { "doc": "N" }
+      },
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/oneOf/1",
+        "action": "add",
+        "type": { "doc": "B" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-016",
+    "family": "openapi",
+    "area": "request-body",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "oasdiff request-property-one-of-wrapping-is-breaking",
+    "before": "object { foo, bar, baz }, required [foo, bar]",
+    "after": "oneOf [the object with required [foo], the object with required [bar]]",
+    "rationale": "every payload valid before matches both branches: breaking (oasdiff: request-body-wrapped-in-one-of ERR)",
+    "annotation": "names the added oneOf branch",
+    "sources": [
+      {
+        "tool": "oasdiff",
+        "ref": "data/cases/properties/request-property-one-of-wrapping-is-breaking",
+        "verdict": "ERR request-body-wrapped-in-one-of"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": "paths/~1example/post/requestBody/content/application~1json/schema/oneOf/0/required/1",
+        "action": "remove",
+        "type": { "doc": "N" }
+      },
+      {
+        "at": "paths/~1example/post/requestBody/content/application~1json/schema/oneOf/1",
+        "action": "add",
+        "type": { "doc": "B" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-017",
+    "family": "openapi",
+    "area": "request-body",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "integer replaced by number in a type list",
+    "before": "type [integer, string]",
+    "after": "type [number, string]",
+    "rationale": "every integer is a number: the request accepts every value it accepted (non-breaking); a response can now return fractions (breaking)",
+    "annotation": "names the replaced type",
+    "sources": [{ "tool": "oasdiff", "ref": "data/cases/type/request-path-param-type-integer-to-number (reduced)" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/type/0",
+        "action": "replace",
+        "type": { "request": "N" }
+      },
+      {
+        "at": "paths/~1a/get/responses/200/content/application~1json/schema/type/0",
+        "action": "replace",
+        "type": { "response": "B" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-018",
+    "family": "openapi",
+    "area": "parameters",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "oasdiff request-path-param-type-integer-to-number",
+    "before": "path parameter groupId: type [integer, string]",
+    "after": "type [number, string]",
+    "rationale": "a generalization of the path parameter: non-breaking (oasdiff: INFO request-parameter-type-generalized)",
+    "annotation": "names the replaced type and the parameter",
+    "sources": [
+      {
+        "tool": "oasdiff",
+        "ref": "data/cases/type/request-path-param-type-integer-to-number",
+        "verdict": "INFO request-parameter-type-generalized"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "paths/~1api~1v1.0~1groups/post/parameters/0/schema/type/0", "action": "replace", "type": { "doc": "N" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-019",
+    "family": "openapi",
+    "area": "security",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "apiKey scheme header name changed only in case",
+    "before": "apiKey scheme k: in header (or query), name X-API-Key, required by GET /a",
+    "after": "name x-api-key",
+    "rationale": "header names are case-insensitive (RFC 9110 §5.1): the credential goes in the same header (annotation); a query parameter name is case-sensitive (breaking)",
+    "annotation": "names the scheme and both names",
+    "sources": [
+      { "tool": "oasdiff", "ref": "data/cases/security/component-security-api-key-header-name-case-changed (reduced)" }
+    ],
+    "covers": [],
+    "variants": ["header DCA", "query DCA"],
+    "expected": [
+      { "at": "components/securitySchemes/k/name", "action": "replace", "type": { "header": "A", "query": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-020",
+    "family": "openapi",
+    "area": "security",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "oasdiff component-security-api-key-header-name-case-changed",
+    "before": "apiKey scheme api_key in header X-API-Key, used by the root security",
+    "after": "name x-api-key",
+    "rationale": "the same header: no API change (oasdiff: no change; asd reports the case change as an annotation)",
+    "annotation": "names the scheme",
+    "sources": [
+      {
+        "tool": "oasdiff",
+        "ref": "data/cases/security/component-security-api-key-header-name-case-changed",
+        "verdict": "no change"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/securitySchemes/api_key/name", "action": "replace", "type": { "doc": "A" } }]
+  },
+  {
+    "id": "OAS-CMX-021",
+    "family": "openapi",
+    "area": "request-body",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "prefixItems equal to items added or removed",
+    "before": "array, items string",
+    "after": "array, items string, prefixItems [string] (or the reverse)",
+    "rationale": "position 0 is validated by the same schema either way: the same arrays are valid (annotation)",
+    "annotation": "names the tuple item schemas",
+    "sources": [{ "tool": "oasdiff", "ref": "data/cases/prefix-items/body-prefix-items-same-as-items (reduced)" }],
+    "covers": [],
+    "variants": ["added DCA", "removed DCA", "response DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/prefixItems",
+        "action": "add",
+        "type": { "added": "A" }
+      },
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/prefixItems",
+        "action": "remove",
+        "type": { "removed": "A" }
+      },
+      {
+        "at": "paths/~1a/get/responses/200/content/application~1json/schema/prefixItems",
+        "action": "add",
+        "type": { "response": "A" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-022",
+    "family": "openapi",
+    "area": "request-body",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "oasdiff body-prefix-items-same-as-items",
+    "before": "request and response arrays with items string",
+    "after": "prefixItems [string] added next to items",
+    "rationale": "the same arrays are valid: no API change (oasdiff: no change; asd: annotation)",
+    "annotation": "names the tuple item schemas",
+    "sources": [
+      { "tool": "oasdiff", "ref": "data/cases/prefix-items/body-prefix-items-same-as-items", "verdict": "no change" }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": [
+          "paths/~1products/post/requestBody/content/application~1json/schema/prefixItems",
+          "paths/~1products/post/responses/200/content/application~1json/schema/prefixItems"
+        ],
+        "action": "add",
+        "type": { "doc": "A" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-023",
+    "family": "openapi",
+    "area": "media-types",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "schema true or {} added to or removed from a media type",
+    "before": "request body application/json without a schema",
+    "after": "schema: {} (or schema: true removed, or added in a response)",
+    "rationale": "a missing schema and `true` / `{}` accept the same payloads: annotation in both directions",
+    "annotation": "names the schema and the media type",
+    "sources": [
+      { "tool": "oasdiff", "ref": "data/cases/media-type/media-type-schema-added-as-true (reduced)" },
+      { "tool": "oasdiff", "ref": "data/cases/media-type/media-type-schema-true-removed (reduced)" }
+    ],
+    "covers": [],
+    "variants": ["empty DCA", "removed DCA", "response DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema",
+        "action": "add",
+        "type": { "empty": "A" }
+      },
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema",
+        "action": "remove",
+        "type": { "removed": "A" }
+      },
+      {
+        "at": "paths/~1a/get/responses/200/content/application~1json/schema",
+        "action": "add",
+        "type": { "response": "A" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-024",
+    "family": "openapi",
+    "area": "media-types",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "oasdiff media-type-schema-added-as-true",
+    "before": "request and response media types without a schema",
+    "after": "schema: true added",
+    "rationale": "the same payloads are accepted: no API change (oasdiff: no change; asd: annotation)",
+    "annotation": "names the schema and the media type",
+    "sources": [
+      { "tool": "oasdiff", "ref": "data/cases/media-type/media-type-schema-added-as-true", "verdict": "no change" }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": [
+          "paths/~1items/post/requestBody/content/application~1json/schema",
+          "paths/~1items/post/responses/200/content/application~1json/schema"
+        ],
+        "action": "add",
+        "type": { "doc": "A" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-025",
+    "family": "openapi",
+    "area": "media-types",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "oasdiff media-type-schema-true-removed",
+    "before": "request and response media types with schema: true",
+    "after": "the schemas removed",
+    "rationale": "the same payloads are accepted: no API change (oasdiff: no change; asd: annotation)",
+    "annotation": "names the schema and the media type",
+    "sources": [
+      { "tool": "oasdiff", "ref": "data/cases/media-type/media-type-schema-true-removed", "verdict": "no change" }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": [
+          "paths/~1items/post/requestBody/content/application~1json/schema",
+          "paths/~1items/post/responses/200/content/application~1json/schema"
+        ],
+        "action": "remove",
+        "type": { "doc": "A" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-CMX-026",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "nullable object type list rewritten as oneOf [$ref, null]",
+    "before": "type [object, null], properties { a: string }",
+    "after": "oneOf [$ref C, { type: null }], C: object { a: string } (or the reverse)",
+    "rationale": "both schemas accept an object with the properties or null: no change at the usage; only the new component is reported (or the removed one, unclassified)",
+    "annotation": "names the component",
+    "sources": [
+      {
+        "tool": "libopenapi",
+        "ref": "what-changed/model/schema_composition_wrap_test.go TestCompareSchemas_InlineObjectWrappedInOneOfRefIsNotBreaking (reduced)"
+      }
+    ],
+    "covers": [],
+    "variants": ["wrapped DCA", "unwrapped DCA"],
+    "expected": [
+      { "at": "components/schemas/C", "action": "add", "type": { "wrapped": "N" } },
+      { "at": "components/schemas/C", "action": "remove", "type": { "unwrapped": "U" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-027",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "libopenapi TestCompareSchemas_InlineObjectWrappedInOneOfRefIsNotBreaking",
+    "before": "Widget.config: type [object, null] with properties, used in a request and a response",
+    "after": "Widget.config: oneOf [$ref Config, { type: null }], Config the same object",
+    "rationale": "the same values are accepted: not breaking (libopenapi: 0 breaking changes); only Config is added",
+    "annotation": "names the component",
+    "sources": [
+      {
+        "tool": "libopenapi",
+        "ref": "what-changed/model/schema_composition_wrap_test.go TestCompareSchemas_InlineObjectWrappedInOneOfRefIsNotBreaking",
+        "verdict": "breaking 0"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/schemas/Config", "action": "add", "type": { "doc": "N" } }]
+  },
+  {
+    "id": "OAS-CMX-028",
+    "family": "openapi",
+    "area": "callbacks-webhooks-links",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "webhook parameter made required, added or removed",
+    "before": "webhook newPet with a path-level query parameter limit (required: false), or a required one",
+    "after": "limit required: true; a required parameter added; a required parameter removed",
+    "rationale": "the API sends the webhook request (POLICY-12): a parameter that is always sent, or a new one, breaks no receiver; a required parameter no longer sent does",
+    "annotation": "names the parameter",
+    "sources": [
+      {
+        "tool": "oasdiff",
+        "ref": "checker/request_parameter_positions_test.go TestRequestParameterWebhookPathLevel (3.1)"
+      }
+    ],
+    "covers": [],
+    "variants": ["required DCA", "added DCA", "removed DCA"],
+    "expected": [
+      { "at": "webhooks/newPet/post/parameters/0/required", "action": "add", "type": { "required": "N" } },
+      { "at": "webhooks/newPet/post/parameters/0", "action": "add", "type": { "added": "N" } },
+      { "at": "webhooks/newPet/post/parameters/0", "action": "remove", "type": { "removed": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-029",
+    "family": "openapi",
+    "area": "callbacks-webhooks-links",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "oasdiff TestRequestParameterWebhookPathLevel",
+    "before": "OpenAPI 3.0.3 document with webhooks.newPet and a path-level query parameter limit, optional",
+    "after": "limit required",
+    "rationale": "`webhooks` is not an OpenAPI 3.0 field: unclassified (oasdiff: INFO request-parameter-became-required)",
+    "annotation": "names the parameter position and the webhook",
+    "sources": [
+      {
+        "tool": "oasdiff",
+        "ref": "checker/request_parameter_positions_test.go TestRequestParameterWebhookPathLevel",
+        "verdict": "INFO request-parameter-became-required"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "webhooks/newPet/parameters/0/required", "action": "replace", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-CMX-030",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "example changed in a oneOf branch that contradicts the parent type",
+    "before": "SomePayload: type object, oneOf [{ type array, items string, example { oh: my } }], used by a request body",
+    "after": "example { oh: why }",
+    "rationale": "the schema accepts no value either way (an array is no object): the example is documentation only, an annotation, reported at the component (POLICY-60)",
+    "annotation": "names the example key and the component",
+    "sources": [
+      {
+        "tool": "libopenapi",
+        "ref": "what-changed/model/schema_test.go TestCompareSchemas_Schema_AddExamplesMap (used by an operation)"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "components/schemas/SomePayload/oneOf/0/example/oh", "action": "replace", "type": { "doc": "A" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-031",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "libopenapi TestCompareSchemas_Schema_AddExamplesMap",
+    "before": "SomePayload: type object with a contradicting array subschema carrying an example (no operation uses it)",
+    "after": "the example changed",
+    "rationale": "a documentation change of an unused component: unclassified (libopenapi: 1 non-breaking change); before, two unsatisfiable schemas were equal and nothing was reported",
+    "annotation": "names the example and the component",
+    "sources": [
+      {
+        "tool": "libopenapi",
+        "ref": "what-changed/model/schema_test.go TestCompareSchemas_Schema_AddExamplesMap",
+        "verdict": "non-breaking"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "components/schemas/SomePayload/oneOf/0/example/oh", "action": "replace", "type": { "doc": "U" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-032",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "libopenapi TestCompareSchemas_Schema_AddExamplesArray",
+    "before": "SomePayload: type object with a contradicting array subschema carrying an example (no operation uses it)",
+    "after": "the example changed",
+    "rationale": "a documentation change of an unused component: unclassified (libopenapi: 1 non-breaking change); before, two unsatisfiable schemas were equal and nothing was reported",
+    "annotation": "names the example and the component",
+    "sources": [
+      {
+        "tool": "libopenapi",
+        "ref": "what-changed/model/schema_test.go TestCompareSchemas_Schema_AddExamplesArray",
+        "verdict": "non-breaking"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/schemas/SomePayload/oneOf/0/example/*", "action": "add", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-CMX-033",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "libopenapi TestCompareSchemas_Schema_AddExamplesArray_AllOf",
+    "before": "SomePayload: type object with a contradicting array subschema carrying an example (no operation uses it)",
+    "after": "the example changed",
+    "rationale": "a documentation change of an unused component: unclassified (libopenapi: 1 non-breaking change); before, two unsatisfiable schemas were equal and nothing was reported",
+    "annotation": "names the example and the component",
+    "sources": [
+      {
+        "tool": "libopenapi",
+        "ref": "what-changed/model/schema_test.go TestCompareSchemas_Schema_AddExamplesArray_AllOf",
+        "verdict": "non-breaking"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/schemas/SomePayload/allOf/0/example/*", "action": "add", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-CMX-034",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "property changes inside a renamed component",
+    "before": "TypeB { a, b, fieldB } used by a request body",
+    "after": "TypeC { a, b, fieldC }, the request body referencing TypeC",
+    "rationale": "TypeB is renamed to TypeC (more than half of the fields equal, the reference repointed); fieldB removed (risky) and fieldC added (non-breaking) at the usage and in the component",
+    "annotation": "names the component as `TypeC` (renamed from `TypeB`)",
+    "sources": [
+      {
+        "tool": "openapi-diff",
+        "ref": "core/src/test/java/org/openapitools/openapidiff/core/SchemaDiffTest.java testAnyOfDiff (reduced)"
+      }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/properties/fieldB",
+        "action": "remove",
+        "type": { "doc": "R" }
+      },
+      {
+        "at": "paths/~1a/post/requestBody/content/application~1json/schema/properties/fieldC",
+        "action": "add",
+        "type": { "doc": "N" }
+      },
+      { "at": "components/schemas", "action": "rename", "type": { "doc": "A" } },
+      { "at": "components/schemas/TypeB/properties/fieldB", "action": "remove", "type": { "doc": "R" } },
+      { "at": "components/schemas/TypeB/properties/fieldC", "action": "add", "type": { "doc": "N" } }
+    ]
+  },
+  {
     "id": "OAS-DEP-001",
     "family": "openapi",
     "area": "deprecation",
@@ -12030,7 +12955,7 @@
     "title": "two explicit responses replaced by the range that covers both",
     "before": "responses 200 and 201 (or 400 and 404 next to 200)",
     "after": "2XX only (or 4XX next to 200)",
-    "rationale": "both codes are still described by the range: each is classified like an explicit code replaced by its range (POLICY-14: breaking, the server may answer codes clients do not expect)",
+    "rationale": "both codes are still described by the range: the paired one is classified like an explicit code replaced by its range (POLICY-14: breaking, the server may answer codes clients do not expect), the other one the same way but never more severely than its plain removal (a non-success response removed: non-breaking, POLICY-13)",
     "annotation": "names the codes and the range",
     "sources": [{ "tool": "asd", "ref": "temp/logic-audit P02k" }],
     "covers": [],
@@ -12038,7 +12963,7 @@
     "expected": [
       { "at": "paths/~1a/get/responses", "action": "rename", "type": { "success": "B", "errors": "B" } },
       { "at": "paths/~1a/get/responses/201", "action": "remove", "type": { "success": "B" } },
-      { "at": "paths/~1a/get/responses/404", "action": "remove", "type": { "errors": "B" } }
+      { "at": "paths/~1a/get/responses/404", "action": "remove", "type": { "errors": "N" } }
     ]
   },
   {

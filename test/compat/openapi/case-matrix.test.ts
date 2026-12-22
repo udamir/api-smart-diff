@@ -6,9 +6,13 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
+import YAML from "js-yaml"
+
 import { annotation, breaking, nonBreaking, unclassified } from "../../../src"
 import { type CaseSource, type CompatCase, risky, runCases } from "../../helpers/compat"
-import { yaml } from "../../helpers"
+
+/** A YAML document written inline (the test helpers' `yaml`, which the case report cannot load). */
+const yaml = (strings: TemplateStringsArray): object => YAML.load(strings[0]) as object
 
 const RESOURCES = join(import.meta.dirname, "../../resources/compat/case-matrix")
 
