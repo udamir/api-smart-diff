@@ -2891,7 +2891,13 @@ export const cases: AdoptedCase[] = [
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestOverlappingEnumMemberAtEachUse#30",
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestOverlappingEnumMemberAtEachUse#9",
     ],
-    notes: ["RC-conv-enum-added-response-risky", "RC-harness-empty-expectation", "ISSUE-460", "POLICY-160"],
+    notes: [
+      "RC-conv-enum-added-response-risky",
+      "RC-harness-empty-expectation",
+      "ISSUE-460",
+      "POLICY-160",
+      "ISSUE-476",
+    ],
     docs: [
       {
         openapi: "3.1.0",
@@ -3535,8 +3541,6 @@ export const cases: AdoptedCase[] = [
       ["paths/~1mango/post/responses/200/content/application~1json/schema/properties/olive/enum/1", "remove", "N", 1],
       ["paths/~1radish/post/requestBody/content/application~1json/schema/anyOf/0/type", "replace", "B", 1],
       ["paths/~1radish/post/responses/200/content/application~1json/schema/anyOf/0/type", "replace", "B", 1],
-      ["paths/~1tulip/post/requestBody/content/application~1json/schema/oneOf/0/type", "replace", "B", 1],
-      ["paths/~1tulip/post/responses/200/content/application~1json/schema/oneOf/0/type", "replace", "B", 1],
       [
         "paths/~1fern/post/requestBody/content/application~1json/schema/oneOf/0/properties/heath/enum/1",
         "remove",
@@ -3584,7 +3588,7 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Iris/properties/juniper/enum/1", "add", "R", 1],
       ["components/schemas/Nutmeg/properties/olive/enum/1", "remove", "B", 1],
       ["components/schemas/Sage/anyOf/0/type", "replace", "B", 1],
-      ["components/schemas/Vanilla/oneOf/0/type", "replace", "B", 1],
+      ["components/schemas/Vanilla/oneOf/0/type", "replace", "A", 1],
       ["components/schemas/Yucca/oneOf/0/enum/1", "add", "A", 1],
       ["components/schemas/Bramble/properties/clover/enum/1", "remove", "A", 1],
       ["components/schemas/Grove/properties/heath/enum/1", "remove", "B", 1],
@@ -5372,7 +5376,7 @@ export const cases: AdoptedCase[] = [
     id: "AD-COMBINATORS-089",
     title: "minLength validator of `payload` from `0` to `1` in Request Body content (application/json) (+2 more)",
     covers: ["cmx:libopenapi:what-changed/model/contract_union_test.go::TestWideUnionTracesOnlyEditedRoutes#4"],
-    notes: ["RC-harness-empty-expectation"],
+    notes: ["RC-harness-empty-expectation", "ISSUE-476"],
     docs: [
       {
         openapi: "3.1.0",
@@ -5501,21 +5505,7 @@ export const cases: AdoptedCase[] = [
         },
       },
     ],
-    expect: [
-      [
-        "paths/~1amber/post/requestBody/content/application~1json/schema/properties/payload/oneOf/32/minLength",
-        "replace",
-        "B",
-        1,
-      ],
-      [
-        "paths/~1amber/post/responses/200/content/application~1json/schema/properties/payload/oneOf/32/minLength",
-        "replace",
-        "N",
-        1,
-      ],
-      ["components/schemas/Name/minLength", "replace", "B", 1],
-    ],
+    expect: [["components/schemas/Name/minLength", "replace", "A", 1]],
   },
   {
     id: "AD-COMBINATORS-090",
@@ -7303,7 +7293,7 @@ export const cases: AdoptedCase[] = [
     covers: [
       "cmx:libopenapi:what-changed/model/schema_test.go::TestCompareSchemas_OneOfAddReferencedBranchAppendIsNonBreaking",
     ],
-    notes: ["RC-harness-wrapper-dual-usage"],
+    notes: ["RC-harness-wrapper-dual-usage", "ISSUE-476"],
     docs: [
       {
         openapi: 3,
@@ -7358,11 +7348,7 @@ export const cases: AdoptedCase[] = [
         },
       },
     ],
-    expect: [
-      ["components/schemas/Amber/oneOf/2", "add", "B", 1],
-      ["paths/~1x/post/requestBody/content/application~1json/schema/oneOf/2", "add", "N", 1],
-      ["paths/~1x/get/responses/200/content/application~1json/schema/oneOf/2", "add", "B", 1],
-    ],
+    expect: [["components/schemas/Amber/oneOf/2", "add", "A", 1]],
   },
   {
     id: "AD-COMBINATORS-126",
@@ -7370,7 +7356,7 @@ export const cases: AdoptedCase[] = [
     covers: [
       "cmx:libopenapi:what-changed/model/schema_test.go::TestCompareSchemas_OneOfAddReferencedBranchPrependIsNonBreaking",
     ],
-    notes: ["RC-harness-wrapper-dual-usage"],
+    notes: ["RC-harness-wrapper-dual-usage", "ISSUE-476"],
     docs: [
       {
         openapi: 3,
@@ -7425,11 +7411,7 @@ export const cases: AdoptedCase[] = [
         },
       },
     ],
-    expect: [
-      ["components/schemas/Amber/oneOf/0", "add", "B", 1],
-      ["paths/~1x/post/requestBody/content/application~1json/schema/oneOf/0", "add", "N", 1],
-      ["paths/~1x/get/responses/200/content/application~1json/schema/oneOf/0", "add", "B", 1],
-    ],
+    expect: [["components/schemas/Amber/oneOf/0", "add", "A", 1]],
   },
   {
     id: "AD-COMBINATORS-127",
@@ -11071,6 +11053,7 @@ export const cases: AdoptedCase[] = [
     covers: [
       "cmx:optic:opticdev_optic/projects/standard-rulesets/src/breaking-changes/helpers/__tests__/unions.test.ts::computeUnionTransition > narrowing > transitions > oneOf to oneOf > invalid overlap with objects and arrays#1/request",
     ],
+    notes: ["ISSUE-476"],
     docs: [
       {
         openapi: "3.1.0",
@@ -11125,7 +11108,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/post/requestBody/content/application~1json/schema/properties/amber/oneOf/1/properties/address/required/0",
         "remove",
-        "N",
+        "A",
         1,
       ],
     ],
@@ -11136,7 +11119,7 @@ export const cases: AdoptedCase[] = [
     covers: [
       "cmx:optic:opticdev_optic/projects/standard-rulesets/src/breaking-changes/helpers/__tests__/unions.test.ts::computeUnionTransition > narrowing > transitions > oneOf to oneOf > invalid overlap with objects and arrays#1/response",
     ],
-    notes: ["TE-optic-union-variance-inverted"],
+    notes: ["TE-optic-union-variance-inverted", "ISSUE-476"],
     docs: [
       {
         openapi: "3.1.0",
@@ -11203,7 +11186,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/get/responses/200/content/application~1json/schema/properties/amber/oneOf/1/properties/address/required/0",
         "remove",
-        "R",
+        "A",
         1,
       ],
     ],
@@ -11221,7 +11204,7 @@ export const cases: AdoptedCase[] = [
       "cmx:optic:opticdev_optic/projects/standard-rulesets/src/breaking-changes/helpers/__tests__/unions.test.ts::computeUnionTransition > request > transitions > type array to oneOf > invalid overlap with objects and arrays#2/request",
       "cmx:optic:opticdev_optic/projects/standard-rulesets/src/breaking-changes/helpers/__tests__/unions.test.ts::computeUnionTransition > request > transitions > type array to type array > invalid overlap with object and arrays#2/request",
     ],
-    notes: ["TE-optic-union-variance-inverted"],
+    notes: ["TE-optic-union-variance-inverted", "ISSUE-476"],
     docs: [
       {
         openapi: "3.1.0",
@@ -11345,7 +11328,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/post/requestBody/content/application~1json/schema/properties/amber/oneOf/2/items/oneOf/2",
         "remove",
-        "B",
+        "A",
         1,
       ],
       ["paths/~1x/post/requestBody/content/application~1json/schema/properties/id/oneOf/1", "remove", "B", 1],
@@ -11361,7 +11344,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/post/requestBody/content/application~1json/schema/properties/fable/oneOf/2/items/oneOf/2",
         "add",
-        "N",
+        "A",
         1,
       ],
       [
@@ -11393,7 +11376,7 @@ export const cases: AdoptedCase[] = [
       "cmx:optic:opticdev_optic/projects/standard-rulesets/src/breaking-changes/helpers/__tests__/unions.test.ts::computeUnionTransition > request > transitions > type array to oneOf > invalid overlap with objects and arrays#2/response",
       "cmx:optic:opticdev_optic/projects/standard-rulesets/src/breaking-changes/helpers/__tests__/unions.test.ts::computeUnionTransition > request > transitions > type array to type array > invalid overlap with object and arrays#2/response",
     ],
-    notes: ["TE-optic-union-variance-inverted", "CONV-response-bound-loosened-risky"],
+    notes: ["TE-optic-union-variance-inverted", "CONV-response-bound-loosened-risky", "ISSUE-476"],
     docs: [
       {
         openapi: "3.1.0",
@@ -11526,7 +11509,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/get/responses/200/content/application~1json/schema/properties/amber/oneOf/2/items/oneOf/2",
         "remove",
-        "N",
+        "A",
         1,
       ],
       ["paths/~1x/get/responses/200/content/application~1json/schema/properties/id/oneOf/1", "remove", "N", 1],
@@ -11542,7 +11525,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/get/responses/200/content/application~1json/schema/properties/fable/oneOf/2/items/oneOf/2",
         "add",
-        "B",
+        "A",
         1,
       ],
       [
@@ -13483,6 +13466,7 @@ export const cases: AdoptedCase[] = [
     covers: [
       "cmx:optic:opticdev_optic/projects/standard-rulesets/src/breaking-changes/helpers/__tests__/unions.test.ts::computeUnionTransition > request > transitions > oneOf to oneOf > invalid overlap with objects and arrays#1/request",
     ],
+    notes: ["ISSUE-476"],
     docs: [
       {
         openapi: "3.1.0",
@@ -13537,7 +13521,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/post/requestBody/content/application~1json/schema/properties/amber/oneOf/1/properties/address/required/0",
         "add",
-        "B",
+        "A",
         1,
       ],
     ],
@@ -13548,6 +13532,7 @@ export const cases: AdoptedCase[] = [
     covers: [
       "cmx:optic:opticdev_optic/projects/standard-rulesets/src/breaking-changes/helpers/__tests__/unions.test.ts::computeUnionTransition > request > transitions > oneOf to oneOf > invalid overlap with objects and arrays#1/response",
     ],
+    notes: ["ISSUE-476"],
     docs: [
       {
         openapi: "3.1.0",
@@ -13608,7 +13593,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/get/responses/200/content/application~1json/schema/properties/amber/oneOf/1/properties/address/required/0",
         "add",
-        "N",
+        "A",
         1,
       ],
     ],
@@ -14932,7 +14917,7 @@ export const cases: AdoptedCase[] = [
       "cmx:compat-suites:test/compatibility-suites/asyncapi/operation-send-message-headers-schema.test.ts::AsyncAPI Operation Send Message Headers General JSON Schema Keywords remove-one-of",
       "cmx:compat-suites:test/compatibility-suites/asyncapi/operation-send-message-headers-schema.test.ts::AsyncAPI Operation Send Message Headers General JSON Schema Keywords remove-one-of-option",
     ],
-    notes: ["RC-fork-asyncapi-direction-inverted", "RC-conv-allof-merged-path"],
+    notes: ["RC-fork-asyncapi-direction-inverted", "RC-conv-allof-merged-path", "ISSUE-476"],
     docs: [
       {
         asyncapi: "3.0.0",
@@ -15766,7 +15751,7 @@ export const cases: AdoptedCase[] = [
       ["channels/ginger/messages/hazel/headers/properties/sage/anyOf/1", "remove", "N", 1],
       ["channels/ginger/messages/hazel/headers/properties/walnut/anyOf/2", "remove", "N", 1],
       ["channels/ginger/messages/hazel/headers/properties/bramble/oneOf/1", "remove", "N", 1],
-      ["channels/ginger/messages/hazel/headers/properties/elm/oneOf/2", "remove", "N", 1],
+      ["channels/ginger/messages/hazel/headers/properties/elm/oneOf/2", "remove", "A", 1],
       ["channels/moss/messages/nettle/headers/properties/oak/anyOf/1", "add", "N", 1],
       ["channels/moss/messages/nettle/headers/properties/reed/anyOf/2", "add", "N", 1],
       ["channels/moss/messages/nettle/headers/properties/vine/oneOf/1", "add", "N", 1],
@@ -15782,7 +15767,7 @@ export const cases: AdoptedCase[] = [
       ["channels/walrus/messages/yak/headers/properties/lantern/anyOf/1", "remove", "N", 1],
       ["channels/walrus/messages/yak/headers/properties/oar/anyOf/2", "remove", "N", 1],
       ["channels/walrus/messages/yak/headers/properties/sickle/oneOf/1", "remove", "N", 1],
-      ["channels/walrus/messages/yak/headers/properties/vase/oneOf/2", "remove", "N", 1],
+      ["channels/walrus/messages/yak/headers/properties/vase/oneOf/2", "remove", "A", 1],
       ["channels/fort/messages/gate/headers/properties/hall/properties/keep", "add", "N", 1],
       ["channels/mill/messages/port/headers/properties/quay/properties/ridge", "add", "N", 1],
       ["channels/tower/messages/vault/headers/properties/wharf/properties/banner", "remove", "R", 1],
@@ -15836,7 +15821,7 @@ export const cases: AdoptedCase[] = [
       "cmx:compat-suites:test/compatibility-suites/asyncapi/operation-reply-send-message-payload-schema.test.ts::AsyncAPI Operation Reply Send Message Payload General JSON Schema Keywords remove-any-of",
       "cmx:compat-suites:test/compatibility-suites/asyncapi/operation-reply-send-message-payload-schema.test.ts::AsyncAPI Operation Reply Send Message Payload General JSON Schema Keywords remove-any-of-option",
     ],
-    notes: ["RC-fork-asyncapi-direction-inverted", "RC-conv-allof-merged-path"],
+    notes: ["RC-fork-asyncapi-direction-inverted", "RC-conv-allof-merged-path", "ISSUE-476"],
     docs: [
       {
         asyncapi: "3.0.0",
@@ -16505,7 +16490,7 @@ export const cases: AdoptedCase[] = [
       ["channels/sage/messages/tulip/payload/anyOf/1", "remove", "N", 1],
       ["channels/alder/messages/bramble/payload/anyOf/2", "remove", "N", 1],
       ["channels/heath/messages/islet/payload/oneOf/1", "remove", "N", 1],
-      ["channels/nettle/messages/oak/payload/oneOf/2", "remove", "N", 1],
+      ["channels/nettle/messages/oak/payload/oneOf/2", "remove", "A", 1],
       ["channels/thistle/messages/vine/headers/properties/wren/properties/badger", "add", "N", 1],
       ["channels/falcon/messages/gecko/headers/properties/heron/properties/ibis", "add", "N", 1],
       ["channels/lemur/messages/marten/headers/properties/newt/properties/panda", "remove", "R", 1],
@@ -16545,7 +16530,7 @@ export const cases: AdoptedCase[] = [
       "cmx:compat-suites:test/compatibility-suites/asyncapi/operation-send-message-payload-schema.test.ts::AsyncAPI Operation Send Message Payload General JSON Schema Keywords remove-one-of",
       "cmx:compat-suites:test/compatibility-suites/asyncapi/operation-send-message-payload-schema.test.ts::AsyncAPI Operation Send Message Payload General JSON Schema Keywords remove-one-of-option",
     ],
-    notes: ["RC-fork-asyncapi-direction-inverted", "RC-conv-allof-merged-path"],
+    notes: ["RC-fork-asyncapi-direction-inverted", "RC-conv-allof-merged-path", "ISSUE-476"],
     docs: [
       {
         asyncapi: "3.0.0",
@@ -16898,7 +16883,7 @@ export const cases: AdoptedCase[] = [
       ["channels/gecko/messages/heron/payload/anyOf/1", "remove", "N", 1],
       ["channels/lemur/messages/marten/payload/anyOf/2", "remove", "N", 1],
       ["channels/robin/messages/stork/payload/oneOf/1", "remove", "N", 1],
-      ["channels/walrus/messages/yak/payload/oneOf/2", "remove", "N", 1],
+      ["channels/walrus/messages/yak/payload/oneOf/2", "remove", "A", 1],
     ],
   },
   {
@@ -17669,7 +17654,7 @@ export const cases: AdoptedCase[] = [
       "cmx:compat-suites:test/compatibility-suites/openapi/response-headers-schema.test.ts::Response Headers Schema General JSON Schema Keywords remove-one-of",
       "cmx:compat-suites:test/compatibility-suites/openapi/response-headers-schema.test.ts::Response Headers Schema General JSON Schema Keywords remove-one-of-option",
     ],
-    notes: ["RC-conv-oneof-exclusivity-not-modelled"],
+    notes: ["RC-conv-oneof-exclusivity-not-modelled", "ISSUE-476"],
     docs: [
       {
         openapi: "3.0.4",
@@ -18378,7 +18363,7 @@ export const cases: AdoptedCase[] = [
       ["paths/~1velvet/post/responses/200/content/application~1json/schema/anyOf/1", "remove", "N", 1],
       ["paths/~1zephyr/post/responses/200/content/application~1json/schema/anyOf/2", "remove", "N", 1],
       ["paths/~1dahlia/post/responses/200/content/application~1json/schema/oneOf/1", "remove", "N", 1],
-      ["paths/~1ginger/post/responses/200/content/application~1json/schema/oneOf/2", "remove", "N", 1],
+      ["paths/~1ginger/post/responses/200/content/application~1json/schema/oneOf/2", "remove", "A", 1],
       ["paths/~1iris/post/responses/200/headers/X-Header-1/schema/properties/kelp", "add", "N", 1],
       ["paths/~1lilac/post/responses/200/headers/X-Header-1/schema/properties/mango", "add", "N", 1],
       ["paths/~1nutmeg/post/responses/200/headers/X-Header-1/schema/anyOf/1", "add", "B", 1],
@@ -18390,7 +18375,7 @@ export const cases: AdoptedCase[] = [
       ["paths/~1islet/post/responses/200/headers/X-Header-1/schema/anyOf/1", "remove", "N", 1],
       ["paths/~1larch/post/responses/200/headers/X-Header-1/schema/anyOf/2", "remove", "N", 1],
       ["paths/~1pine/post/responses/200/headers/X-Header-1/schema/oneOf/1", "remove", "N", 1],
-      ["paths/~1thistle/post/responses/200/headers/X-Header-1/schema/oneOf/2", "remove", "N", 1],
+      ["paths/~1thistle/post/responses/200/headers/X-Header-1/schema/oneOf/2", "remove", "A", 1],
     ],
   },
 ]

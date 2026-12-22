@@ -225,6 +225,12 @@ export const mergeRefSibling = (value: Record<string, unknown>, allowedSibling: 
  * no value matches, so every branch read as a widening). Keys that are no schema keywords stay at the node, as next to
  * the other side's combinator (ISSUE-424).
  */
+/**
+ * The branch lists `createEmptyCombiner` wrote: copies of one schema, which match a value together. Read as a union
+ * they are an `anyOf` whatever combinator they stand for (ISSUE-476).
+ */
+export const liftedCombinerLists = new WeakSet<object>()
+
 export const createEmptyCombiner = (
   value: Record<string, unknown>,
   combiner: string,
@@ -238,6 +244,7 @@ export const createEmptyCombiner = (
   for (let i = 0; i < count; i++) {
     list.push(i ? { ...sibling } : sibling)
   }
+  liftedCombinerLists.add(list)
   return {
     ...kept,
     [combiner]: list,

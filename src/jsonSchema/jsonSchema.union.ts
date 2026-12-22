@@ -6,7 +6,8 @@ import { followRefs } from "../core/ref"
 import { documentReferences, findComponentRoot } from "../core/usage"
 import type { CompareContext, CompareSession, CompareSide } from "../types"
 import { getKeyValue, isArray, isObject, isPlainObject, isString } from "../utils"
-import { disjointByType, isSubschema, isUnsatisfiable, schemaTypes } from "./jsonSchema.semantics"
+import { isSubschema, isUnsatisfiable, schemaTypes } from "./jsonSchema.semantics"
+import { liftedCombinerLists } from "./jsonSchema.utils"
 
 type Schema = Record<string, unknown>
 type Resolve = (value: unknown) => unknown
@@ -180,13 +181,45 @@ const restrict = (schema: unknown, type: string): unknown => {
   return isUnsatisfiable(restricted) ? undefined : restricted
 }
 
-// every value of every branch of `inner` is accepted by a branch of `outer` (type by type)
-const branchesContained = (inner: unknown[], outer: unknown[]): boolean => {
+// the values of a union per JSON type (in `TYPES` order), as the branch parts that admit them; undefined when not
+// decided. An `anyOf` accepts a value one of its parts accepts. A `oneOf` accepts a value exactly one branch accepts: a
+// type with a single admitting branch keeps that part; a type that at least two branches admit as a whole (every value
+// of the type matches both) has no value left (ISSUE-476); any other overlap is not decided.
+const typeParts = (combiner: string, branches: unknown[]): unknown[][] | undefined => {
+  const result: unknown[][] = []
   for (const type of TYPES) {
-    const outerParts = outer.map((branch) => restrict(branch, type)).filter((part) => part !== undefined)
-    for (const branch of inner) {
+    const parts: unknown[] = []
+    for (const branch of branches) {
       const part = restrict(branch, type)
-      if (part !== undefined && !outerParts.some((other) => isSubschema(part, other))) {
+      if (part !== undefined) {
+        parts.push(part)
+      }
+    }
+    if (combiner === "oneOf" && parts.length > 1) {
+      const whole = { type }
+      let wholeParts = 0
+      for (const part of parts) {
+        if (isSubschema(whole, part)) {
+          wholeParts++
+        }
+      }
+      if (wholeParts < 2) {
+        return
+      }
+      result.push([])
+    } else {
+      result.push(parts)
+    }
+  }
+  return result
+}
+
+// every value of every inner part is accepted by an outer part, type by type
+const partsContained = (inner: unknown[][], outer: unknown[][]): boolean => {
+  for (let t = 0; t < inner.length; t++) {
+    const outerParts = outer[t]
+    for (const part of inner[t]) {
+      if (!outerParts.some((other) => isSubschema(part, other))) {
         return false
       }
     }
@@ -195,12 +228,61 @@ const branchesContained = (inner: unknown[], outer: unknown[]): boolean => {
 }
 
 /**
- * The union of `before` branches accepts the same values as the union of `after` branches, as far as structurally
- * provable: every branch of each side is contained, type by type, in a branch of the other side. A `oneOf` must have
- * branches that no value matches twice (by type) on both sides, so that it reads as an `anyOf`.
+ * How the values a union accepts after relate to the values it accepted before, as far as structurally provable:
+ * `same`, `wider` (a strict superset: every old value kept, and a JSON type gains its first values), `narrower` (the
+ * reverse), `unrelated` (none of these proven), or undefined (not decided).
  */
+export type UnionRelation = "same" | "wider" | "narrower" | "unrelated" | undefined
+
 const UNION_CACHE_KEY = "same-union-lists"
 
+export const unionRelation = (
+  session: CompareSession,
+  combiner: string | [string, string],
+  before: unknown,
+  after: unknown,
+  resolveBefore: Resolve,
+  resolveAfter: Resolve,
+  nullable: boolean,
+): UnionRelation => {
+  if (!isArray(before) || !isArray(after) || !before.length || !after.length) {
+    return
+  }
+  if (before.length > MAX_BRANCHES || after.length > MAX_BRANCHES) {
+    return
+  }
+  // per pair of branch lists in a session (a union shared by several usages or components is decided once)
+  const [beforeCombiner, afterCombiner] = isString(combiner) ? [combiner, combiner] : combiner
+  const cacheKey = `${UNION_CACHE_KEY}|${beforeCombiner}|${afterCombiner}`
+  let byBefore = session.caches.get(cacheKey) as WeakMap<object, WeakMap<object, UnionRelation | null>> | undefined
+  if (!byBefore) {
+    byBefore = new WeakMap()
+    session.caches.set(cacheKey, byBefore)
+  }
+  let byAfter = byBefore.get(before)
+  if (!byAfter) {
+    byAfter = new WeakMap()
+    byBefore.set(before, byAfter)
+  }
+  let relation = byAfter.get(after)
+  if (relation === undefined) {
+    relation =
+      decideUnion(
+        inlineCaches(session, nullable),
+        beforeCombiner,
+        afterCombiner,
+        before,
+        after,
+        resolveBefore,
+        resolveAfter,
+        nullable,
+      ) ?? null
+    byAfter.set(after, relation)
+  }
+  return relation ?? undefined
+}
+
+/** The union of `before` branches accepts the same values as the union of `after` branches (see `unionRelation`). */
 export const sameUnion = (
   session: CompareSession,
   combiner: string,
@@ -209,55 +291,7 @@ export const sameUnion = (
   resolveBefore: Resolve,
   resolveAfter: Resolve,
   nullable: boolean,
-): boolean => {
-  if (!isArray(before) || !isArray(after) || !before.length || !after.length) {
-    return false
-  }
-  if (before.length > MAX_BRANCHES || after.length > MAX_BRANCHES) {
-    return false
-  }
-  // per pair of branch lists in a session (a union shared by several usages or components is decided once)
-  let byBefore = session.caches.get(UNION_CACHE_KEY) as WeakMap<object, WeakMap<object, boolean>> | undefined
-  if (!byBefore) {
-    byBefore = new WeakMap()
-    session.caches.set(UNION_CACHE_KEY, byBefore)
-  }
-  let byAfter = byBefore.get(before)
-  if (!byAfter) {
-    byAfter = new WeakMap()
-    byBefore.set(before, byAfter)
-  }
-  let same = byAfter.get(after)
-  if (same === undefined) {
-    same = decideUnion(inlineCaches(session, nullable), combiner, before, after, resolveBefore, resolveAfter, nullable)
-    byAfter.set(after, same)
-  }
-  return same
-}
-
-// the top level of a branch (its `$ref` chain followed) with OpenAPI 3.0 `nullable` as a `null` type: enough for the
-// type check of a `oneOf`, which reads only the top-level `type`; undefined when not decided
-const branchTop = (branch: unknown, resolve: Resolve, nullable: boolean): unknown => {
-  let node = branch
-  for (let hops = 0; isPlainObject(node) && isString(node.$ref); hops++) {
-    if (hops > 32 || Object.keys(node).length > 1) {
-      return
-    }
-    node = resolve(node)
-  }
-  if (!isPlainObject(node)) {
-    return
-  }
-  if (nullable && node.nullable === true && isString(node.type)) {
-    return { type: [node.type, "null"] }
-  }
-  return node
-}
-
-// a `oneOf` reads as an `anyOf` only when no value matches two of its branches (by type): checked on the top levels
-// first, before the branches are inlined
-const disjointTops = (branches: unknown[], resolve: Resolve, nullable: boolean): boolean =>
-  disjointByType(branches.map((branch) => branchTop(branch, resolve, nullable)))
+): boolean => unionRelation(session, combiner, before, after, resolveBefore, resolveAfter, nullable) === "same"
 
 interface InlineCache {
   // per branch object (UNDECIDED included)
@@ -305,29 +339,44 @@ const inlineCaches = (session: CompareSession, nullable: boolean): { before: Inl
 
 const decideUnion = (
   inlined: { before: InlineCache; after: InlineCache },
-  combiner: string,
+  beforeCombiner: string,
+  afterCombiner: string,
   before: unknown[],
   after: unknown[],
   resolveBefore: Resolve,
   resolveAfter: Resolve,
   nullable: boolean,
-): boolean => {
-  if (
-    combiner === "oneOf" &&
-    (!disjointTops(before, resolveBefore, nullable) || !disjointTops(after, resolveAfter, nullable))
-  ) {
-    return false
-  }
+): UnionRelation => {
   try {
-    const b = before.map((branch) => inlineCached(inlined.before, branch, resolveBefore, nullable))
-    const a = after.map((branch) => inlineCached(inlined.after, branch, resolveAfter, nullable))
-    if (combiner === "oneOf" && (!disjointByType(b) || !disjointByType(a))) {
-      return false
+    const b = typeParts(
+      beforeCombiner,
+      before.map((branch) => inlineCached(inlined.before, branch, resolveBefore, nullable)),
+    )
+    const a =
+      b &&
+      typeParts(
+        afterCombiner,
+        after.map((branch) => inlineCached(inlined.after, branch, resolveAfter, nullable)),
+      )
+    if (!b || !a) {
+      return
     }
-    return branchesContained(b, a) && branchesContained(a, b)
+    const kept = partsContained(b, a)
+    const noneNew = partsContained(a, b)
+    if (kept && noneNew) {
+      return "same"
+    }
+    // a strict change needs a witness: a JSON type one side has no value of and the other side has
+    if (kept && b.some((parts, t) => !parts.length && a[t].length > 0)) {
+      return "wider"
+    }
+    if (noneNew && a.some((parts, t) => !parts.length && b[t].length > 0)) {
+      return "narrower"
+    }
+    return "unrelated"
   } catch (error) {
     if (error === UNDECIDED) {
-      return false
+      return
     }
     throw error
   }
@@ -338,16 +387,19 @@ const resolverOf =
   (value) =>
     followRefs(value, session, side, root, session.base[side])
 
-/** The union at a combinator node of the comparison accepts the same values on both sides. */
-export const sameUnionAt = (ctx: CompareContext): boolean => {
+/** How the union at a combinator node of the comparison changes (see `unionRelation`). */
+export const unionRelationAt = (ctx: CompareContext): UnionRelation => {
   const { before, after, session } = ctx
   const combiner = before.key
   if ((combiner !== "anyOf" && combiner !== "oneOf") || after.key !== combiner) {
-    return false
+    return
   }
-  return sameUnion(
+  // a side without the combinator in its document was lifted into copies of its schema for the comparison: the copies
+  // read as an `anyOf` (one value matches all of them; read as a `oneOf` they would reject everything)
+  const sideCombiner = (value: unknown) => (isObject(value) && liftedCombinerLists.has(value) ? "anyOf" : combiner)
+  return unionRelation(
     session,
-    combiner,
+    [sideCombiner(before.value), sideCombiner(after.value)],
     before.value,
     after.value,
     resolverOf(session, "before", before.root),
@@ -355,6 +407,9 @@ export const sameUnionAt = (ctx: CompareContext): boolean => {
     isOpenApi30(before.root) && isOpenApi30(after.root),
   )
 }
+
+/** The union at a combinator node of the comparison accepts the same values on both sides. */
+export const sameUnionAt = (ctx: CompareContext): boolean => unionRelationAt(ctx) === "same"
 
 // ---------------------------------------------------------------------------------------------------------------
 // a change inside a component used only as union branches

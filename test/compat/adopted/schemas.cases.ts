@@ -1,4 +1,4 @@
-// Adopted cases, schemas: 374 asd-authored cases covering 1328 original tests of other diff tools
+// Adopted cases, schemas: 375 asd-authored cases covering 1328 original tests of other diff tools
 // (compat-suites 500, criteo-comparator 30, fork 53, libopenapi 226, oasdiff 443, openapi-changes 3, openapitools 48, optic 25); see test/helpers/adopted.ts.
 /* oxlint-disable unicorn/no-thenable -- documents with the JSON Schema keyword `then` */
 
@@ -7929,7 +7929,7 @@ export const cases: AdoptedCase[] = [
       "oasdiff:response-property-became-not-nullable",
       "oasdiff:response-property-became-nullable",
     ],
-    notes: ["RC-harness-empty-expectation", "RC-harness-wrapper-shape", "POLICY-161"],
+    notes: ["RC-harness-empty-expectation", "RC-harness-wrapper-shape", "POLICY-161", "ISSUE-476"],
     docs: [
       {
         openapi: "3.1.0",
@@ -8321,25 +8321,25 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1juniper/post/requestBody/content/application~1json/schema/properties/address/oneOf/1/type/1",
         "add",
-        "N",
+        "B",
         1,
       ],
       [
         "paths/~1juniper/post/responses/200/content/application~1json/schema/properties/address/oneOf/1/type/1",
         "add",
-        "B",
+        "N",
         1,
       ],
       [
         "paths/~1mango/post/requestBody/content/application~1json/schema/properties/address/oneOf/1/type/1",
         "remove",
-        "B",
+        "N",
         1,
       ],
       [
         "paths/~1mango/post/responses/200/content/application~1json/schema/properties/address/oneOf/1/type/1",
         "remove",
-        "N",
+        "B",
         1,
       ],
       ["components/schemas/Birch/enum/0", "replace", "B", 1],
@@ -24448,7 +24448,7 @@ export const cases: AdoptedCase[] = [
       "oasdiff:request-property-became-nullable",
       "oasdiff:response-property-became-nullable",
     ],
-    notes: ["RC-tool-oasdiff-unsatisfiable-or-equivalent"],
+    notes: ["RC-tool-oasdiff-unsatisfiable-or-equivalent", "ISSUE-476"],
     docs: [
       {
         components: {
@@ -24587,13 +24587,13 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1delta/post/requestBody/content/application~1json/schema/properties/address/oneOf/1/type/1",
         "add",
-        "N",
+        "B",
         1,
       ],
       [
         "paths/~1delta/post/responses/200/content/application~1json/schema/properties/address/oneOf/1/type/1",
         "add",
-        "B",
+        "N",
         1,
       ],
     ],
@@ -29611,7 +29611,7 @@ export const cases: AdoptedCase[] = [
       "cmx:optic:opticdev_optic/projects/standard-rulesets/src/breaking-changes/__tests__/__tests__/breaking-changes.test.ts::breaking changes ruleset valid changes",
       "cmx:optic:opticdev_optic/projects/standard-rulesets/src/breaking-changes/__tests__/__tests__/breaking-changes.test.ts::breaking changes ruleset valid union type refactor",
     ],
-    notes: ["CONV-response-bound-loosened-risky"],
+    notes: ["CONV-response-bound-loosened-risky", "ISSUE-476"],
     docs: [
       {
         openapi: "3.1.0",
@@ -29739,7 +29739,7 @@ export const cases: AdoptedCase[] = [
       ["paths/~1cedar~1delta/get/responses/200/content/application~1json/schema/properties/indigo", "add", "N", 1],
       ["paths/~1cedar~1delta/get/responses/200/content/application~1json/schema/required/1", "add", "N", 1],
       ["paths/~1cedar~1delta/get/responses/200/content/application~1json/schema/required/2", "add", "N", 1],
-      ["paths/~1jasper~1kestrel/get/responses/200/content/application~1json/schema/oneOf/1", "remove", "N", 1],
+      ["paths/~1jasper~1kestrel/get/responses/200/content/application~1json/schema/oneOf/1", "remove", "A", 1],
     ],
   },
   {
@@ -38789,6 +38789,170 @@ export const cases: AdoptedCase[] = [
     expect: [
       ["openapi", "replace", "A", 1],
       ["paths/~1amber/post/responses/200/headers/X-Header-1/schema/maxLength", "replace", "B", 1],
+    ],
+  },
+  {
+    id: "AD-SCHEMAS-375",
+    title: "nullable from `birch` in Request Body content (application/json) (+1 more)",
+    covers: ["cmx:oasdiff:data/cases::nullable/one-of-nullable-branch-open-api30-untyped-branch-accepts-null"],
+    notes: ["ISSUE-476"],
+    docs: [
+      {
+        openapi: "3.0.3",
+        info: {
+          title: "Text 1",
+          version: "1.0.0",
+        },
+        paths: {
+          "/amber": {
+            post: {
+              requestBody: {
+                required: true,
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        birch: {
+                          oneOf: [
+                            {
+                              type: "string",
+                              nullable: true,
+                            },
+                            {
+                              $ref: "#/components/schemas/Cedar",
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              responses: {
+                "200": {
+                  description: "Text 2",
+                  content: {
+                    "application/json": {
+                      schema: {
+                        type: "object",
+                        properties: {
+                          birch: {
+                            oneOf: [
+                              {
+                                type: "string",
+                                nullable: true,
+                              },
+                              {
+                                $ref: "#/components/schemas/Cedar",
+                              },
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        components: {
+          schemas: {
+            Cedar: {
+              properties: {
+                delta: {
+                  type: "string",
+                },
+              },
+            },
+          },
+        },
+      },
+      {
+        openapi: "3.0.3",
+        info: {
+          title: "Text 1",
+          version: "1.0.0",
+        },
+        paths: {
+          "/amber": {
+            post: {
+              requestBody: {
+                required: true,
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        birch: {
+                          oneOf: [
+                            {
+                              type: "string",
+                            },
+                            {
+                              $ref: "#/components/schemas/Cedar",
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              responses: {
+                "200": {
+                  description: "Text 2",
+                  content: {
+                    "application/json": {
+                      schema: {
+                        type: "object",
+                        properties: {
+                          birch: {
+                            oneOf: [
+                              {
+                                type: "string",
+                              },
+                              {
+                                $ref: "#/components/schemas/Cedar",
+                              },
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        components: {
+          schemas: {
+            Cedar: {
+              properties: {
+                delta: {
+                  type: "string",
+                },
+              },
+            },
+          },
+        },
+      },
+    ],
+    expect: [
+      [
+        "paths/~1amber/post/requestBody/content/application~1json/schema/properties/birch/oneOf/0/nullable",
+        "remove",
+        "N",
+        1,
+      ],
+      [
+        "paths/~1amber/post/responses/200/content/application~1json/schema/properties/birch/oneOf/0/nullable",
+        "remove",
+        "B",
+        1,
+      ],
     ],
   },
 ]

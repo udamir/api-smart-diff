@@ -13,6 +13,7 @@
 
 ### Fixes
 
+- A `oneOf` whose branches accept a whole JSON type twice is judged by the values it really accepts: a value matching two branches is rejected, so `nullable` removed from `{ type: string, nullable: true }` next to an untyped branch lets `null` through (non-breaking in a request, breaking in a response; it was the reverse), and a change inside `oneOf: [A, {}, {}]` (which accepts nothing) is an annotation.
 - A `pattern` changed to the empty pattern `""` (which matches every string) is a generalization like `.*`: non-breaking in a request (it was breaking).
 - A schema change that leaves the accepted values the same is an annotation: an `enum` listing every value of a `boolean` or `null` type, an `enum` value the `type`, `maxLength`, `pattern` or bounds of the same schema reject, or a bound every `enum` value satisfies (it was breaking, non-breaking or risky).
 - An inline schema replaced by a `$ref` to the schema that contains it (or the reverse) is compared by content: `items: { type: object }` → `items: { $ref: Node }` inside `Node` reports the properties the items gain, not a removed `type` and an added `$ref`.

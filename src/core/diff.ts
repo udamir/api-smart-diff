@@ -28,7 +28,7 @@ import {
   oppositeScopes,
 } from "./constants"
 import { getKeyValue, joinPath, isFunc, isObject } from "../utils"
-import { resolveClassifyTuple, ruleView } from "./rules"
+import { isInvertedScope, resolveClassifyTuple, ruleView } from "./rules"
 import { componentUsageScopes, findComponentRoot } from "./usage"
 import { mergedDeclarationPaths } from "./provenance"
 import { inRenamedEntry } from "./renames"
@@ -107,6 +107,27 @@ export const classifyDiff = (action: ActionType, ctx: CompareContext): DiffType 
   return type
 }
 
+/**
+ * The class of a change inside the branches of a union whose values provably grew (`direction` 1) or shrank (-1) as a
+ * whole (POLICY-165, ISSUE-476): a change whose own class reads the opposite direction in `scope` takes the class of
+ * the union's effect (more values: non-breaking in a request, breaking in a response; fewer values: the reverse).
+ */
+const unionDirected = (type: DiffType, scope: string, direction: number): DiffType => {
+  if (direction === 0 || (type !== breaking && type !== risky && type !== nonBreaking)) {
+    return type
+  }
+  const inverted = isInvertedScope(scope as CompareScope)
+  // the change's own class says the accepted values shrink
+  const narrowing = inverted ? type === nonBreaking : type !== nonBreaking
+  if (direction > 0 && narrowing) {
+    return inverted ? breaking : nonBreaking
+  }
+  if (direction < 0 && !narrowing) {
+    return inverted ? nonBreaking : breaking
+  }
+  return type
+}
+
 const classifyByRule = (action: ActionType, ctx: CompareContext): DiffType => {
   if (!ctx.rules || !ruleView(ctx.rules).classify) {
     return unclassified
@@ -124,11 +145,11 @@ const classifyByRule = (action: ActionType, ctx: CompareContext): DiffType => {
       }
       const types: DiffType[] = []
       for (const scope of scopes) {
-        types.push(classifyInScope(action, ctx, scope))
+        types.push(unionDirected(classifyInScope(action, ctx, scope), scope, ctx.session.unionDirection))
       }
       return mostSevere(types)
     }
-    return classifyInScope(action, ctx, ctx.scope)
+    return unionDirected(classifyInScope(action, ctx, ctx.scope), ctx.scope, ctx.session.unionDirection)
   } catch (error) {
     ctx.session.report({
       kind: "classify",

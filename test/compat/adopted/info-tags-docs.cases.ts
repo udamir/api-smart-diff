@@ -157,7 +157,7 @@ export const cases: AdoptedCase[] = [
       "cmx:criteo-comparator:OpenApiSpecificationsCompareTests.cs::CompareOAS(oneof_remove_ref)",
       "cmx:criteo-comparator:OpenApiSpecificationsCompareTests.cs::CompareOAS(oneof_reorder_refs)",
     ],
-    notes: ["TE-single-branch-oneof-wrap", "HA-criteo-version-only"],
+    notes: ["TE-single-branch-oneof-wrap", "HA-criteo-version-only", "ISSUE-476"],
     docs: [
       {
         openapi: "3.0.0",
@@ -478,8 +478,8 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Ember/properties/harbor", "add", "B", 1],
       ["components/schemas/Ember/required/0", "add", "N", 1],
       ["components/schemas/Quartz/properties/saffron/oneOf/1", "add", "B", 1],
-      ["components/schemas/Velvet/required/1", "add", "B", 1],
-      ["components/schemas/Velvet/properties/yarrow", "add", "N", 1],
+      ["components/schemas/Velvet/required/1", "add", "A", 1],
+      ["components/schemas/Velvet/properties/yarrow", "add", "A", 1],
       ["components/schemas/Iris/properties/juniper/oneOf/1", "remove", "N", 1],
     ],
   },

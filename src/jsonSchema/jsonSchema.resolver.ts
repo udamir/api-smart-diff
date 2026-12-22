@@ -25,7 +25,7 @@ import {
   nonBreaking,
 } from "../core"
 import { getCompareId } from "./jsonSchema.utils"
-import { sameUnionAt } from "./jsonSchema.union"
+import { sameUnionAt, unionRelationAt } from "./jsonSchema.union"
 import { booleanSchemaClassifyRule } from "./jsonSchema.classify"
 import { booleanSchemaChange, equivalentSchemaChange } from "./jsonSchema.annotate"
 import {
@@ -335,10 +335,12 @@ const pairBranches = (
 export const combinaryCompareResolver: CompareResolver = (ctx) => {
   const { session } = ctx
   const depth = session.unionNeutral
+  const direction = session.unionDirection
   try {
     return compareCombinator(ctx)
   } finally {
     session.unionNeutral = depth
+    session.unionDirection = direction
   }
 }
 
@@ -423,14 +425,28 @@ const compareCombinator = (ctx: CompareContext): CompareResult | undefined => {
     session.unionNeutral === 0 &&
     (comparedItems.length < unmatched ||
       before.value.length !== after.value.length ||
-      comparedItems.some(holdsSubstantive)) &&
-    sameUnionAt(ctx)
+      comparedItems.some(holdsSubstantive))
   ) {
-    // the chosen pairs compared again: their changes do not alter what the union accepts
-    session.unionNeutral++
-    comparedItems = comparedItems.map(
-      (item) => compareBranchPair(ctx, rules, item.before, item.after, Infinity) as ComparedItem,
-    )
+    const relation = unionRelationAt(ctx)
+    if (relation === "same") {
+      // the chosen pairs compared again: their changes do not alter what the union accepts
+      session.unionNeutral++
+      comparedItems = comparedItems.map(
+        (item) => compareBranchPair(ctx, rules, item.before, item.after, Infinity) as ComparedItem,
+      )
+    } else if (
+      session.unionDirection === 0 &&
+      (relation === "wider" || relation === "narrower") &&
+      comparedItems.some(holdsSubstantive)
+    ) {
+      // the chosen pairs compared again with the direction of the union's change (POLICY-165, ISSUE-476); an added or
+      // removed branch keeps its own class (POLICY-24)
+      session.unionDirection = relation === "wider" ? 1 : -1
+      comparedItems = comparedItems.map(
+        (item) => compareBranchPair(ctx, rules, item.before, item.after, Infinity) as ComparedItem,
+      )
+      session.unionDirection = 0
+    }
   }
 
   // keywords placed next to the combinator were lifted into every branch for comparison: a change to such a
@@ -1153,7 +1169,7 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
   // a re-entered cycle depends on the references being compared higher up: not cached (ISSUE-441)
   let cacheKey =
     bRef && aRef && !reentered
-      ? `${scope}|${ruleTreeId(rules)}|${getCompareId(bRef, aRef)}${declarationOnly ? "|d" : ""}${session.unionNeutral > 0 ? "|u" : ""}`
+      ? `${scope}|${ruleTreeId(rules)}|${getCompareId(bRef, aRef)}${declarationOnly ? "|d" : ""}${session.unionNeutral > 0 ? "|u" : ""}${session.unionDirection ? `|u${session.unionDirection}` : ""}`
       : ""
   let cached = cacheKey ? session.refResults.get(cacheKey) : undefined
   // a result without diffs does not depend on the direction; one with diffs is reused in the same direction only

@@ -89,6 +89,10 @@ export interface CompareSession {
   // > 0 while the branches of an `anyOf` / `oneOf` whose union accepts the same values on both sides are compared: a
   // change inside them has no effect on the union and is an annotation (POLICY-160, ISSUE-474)
   unionNeutral: number
+  // 1 (-1) while the paired branches of an `anyOf` / `oneOf` whose union provably accepts more (fewer) values after
+  // are compared: a change whose own class reads the other direction takes the class of the union's effect
+  // (POLICY-165, ISSUE-476); 0 otherwise
+  unionDirection: number
   // the diffs not emitted at a usage location because of `declarationOnly` (POLICY-57), with their contexts: checked
   // against the declaration's diffs at the end of the call (POLICY-60)
   suppressedDiffs: Diff[]

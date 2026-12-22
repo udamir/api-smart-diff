@@ -2293,7 +2293,8 @@
     "AD-SCHEMAS-371 doc DCA",
     "AD-SCHEMAS-372 doc DCA",
     "AD-SCHEMAS-373 doc DCA",
-    "AD-SCHEMAS-374 doc DCA"
+    "AD-SCHEMAS-374 doc DCA",
+    "AD-SCHEMAS-375 doc DCA"
   ],
   "test/compat/adopted/security.test.ts": [
     "AD-SECURITY-001 doc DCA",

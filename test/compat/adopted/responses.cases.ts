@@ -866,7 +866,7 @@ export const cases: AdoptedCase[] = [
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestPartialOneOfRivalCannotProveAnUnchangedResponse#2",
       "cmx:libopenapi:what-changed/model/schema_usage_test.go::TestRequiredNewReadOnlyResponseProperty",
     ],
-    notes: ["POLICY-160"],
+    notes: ["POLICY-160", "ISSUE-476"],
     docs: [
       {
         openapi: "3.1.0",
@@ -948,21 +948,9 @@ export const cases: AdoptedCase[] = [
       },
     ],
     expect: [
-      [
-        "paths/~1amber/post/requestBody/content/application~1json/schema/oneOf/0/properties/cedar/enum/1",
-        "remove",
-        "B",
-        1,
-      ],
-      [
-        "paths/~1amber/post/responses/200/content/application~1json/schema/oneOf/0/properties/cedar/enum/1",
-        "remove",
-        "N",
-        1,
-      ],
       ["paths/~1fable/post/responses/200/content/application~1json/schema/required/1", "add", "N", 1],
       ["paths/~1fable/post/responses/200/content/application~1json/schema/properties/id", "add", "N", 1],
-      ["components/schemas/Birch/properties/cedar/enum/1", "remove", "B", 1],
+      ["components/schemas/Birch/properties/cedar/enum/1", "remove", "A", 1],
       ["components/schemas/Garnet/required/1", "add", "N", 1],
       ["components/schemas/Garnet/properties/id", "add", "N", 1],
     ],
