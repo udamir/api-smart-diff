@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { annotation, breaking, nonBreaking, unclassified } from "../../../src"
-import { type CaseSource, type CompatCase, runCases } from "../../helpers/compat"
+import { type CaseSource, type CompatCase, risky, runCases } from "../../helpers/compat"
 import { yaml } from "../../helpers"
 
 const RESOURCES = join(import.meta.dirname, "../../resources/compat/case-matrix")
@@ -1009,6 +1009,64 @@ const cases: CompatCase[] = [
       { at: `components/schemas/SomePayload/${at}`, action, type: unclassified, count, mentions: ["SomePayload"] },
     ],
   })),
+  // ISSUE-439 (fixed) re-checked for the case matrix: inside a renamed component the inner diffs name the new
+  // component and the old one; they sit at the before path (the after path is in `origin`), as every mapped node
+  {
+    kind: "doc",
+    id: "OAS-CMX-034",
+    area: "refs-components",
+    title: "property changes inside a renamed component",
+    before: "TypeB { a, b, fieldB } used by a request body",
+    after: "TypeC { a, b, fieldC }, the request body referencing TypeC",
+    rationale:
+      "TypeB is renamed to TypeC (more than half of the fields equal, the reference repointed); fieldB removed (risky) and fieldC added (non-breaking) at the usage and in the component",
+    annotation: "names the component as `TypeC` (renamed from `TypeB`)",
+    sources: [
+      openapitools("core/src/test/java/org/openapitools/openapidiff/core/SchemaDiffTest.java testAnyOfDiff (reduced)"),
+    ],
+    docs: (
+      [
+        ["TypeB", "fieldB"],
+        ["TypeC", "fieldC"],
+      ] as const
+    ).map(([name, field]) => ({
+      openapi: "3.0.3",
+      info,
+      paths: {
+        "/a": {
+          post: {
+            requestBody: { content: { "application/json": { schema: { $ref: `#/components/schemas/${name}` } } } },
+            responses: ok,
+          },
+        },
+      },
+      components: {
+        schemas: {
+          [name]: {
+            type: "object",
+            properties: { a: { type: "string" }, b: { type: "string" }, [field]: { type: "string" } },
+          },
+        },
+      },
+    })) as [unknown, unknown],
+    expect: [
+      { at: `${BODY}/properties/fieldB`, action: "remove", type: risky, mentions: ["fieldB"] },
+      { at: `${BODY}/properties/fieldC`, action: "add", type: nonBreaking, mentions: ["fieldC"] },
+      { at: "components/schemas", action: "rename", type: annotation, mentions: ["TypeB", "TypeC"] },
+      {
+        at: "components/schemas/TypeB/properties/fieldB",
+        action: "remove",
+        type: risky,
+        mentions: ["`TypeC` (renamed from `TypeB`)"],
+      },
+      {
+        at: "components/schemas/TypeB/properties/fieldC",
+        action: "add",
+        type: nonBreaking,
+        mentions: ["`TypeC` (renamed from `TypeB`)"],
+      },
+    ],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)
