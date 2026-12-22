@@ -67,6 +67,8 @@ Documentation and metadata only: descriptions, summaries, titles, examples, exte
 
 A schema change that leaves the accepted values the same is an annotation as well: where a schema admits a finite set of values (its `enum` or `const`, or every value of a `boolean` or `null` type) and the other keywords of the same schema decide them, a change that keeps that set is no change for clients. `{ type: boolean }` → `{ type: boolean, enum: [true, false] }`, an `enum` value of another type than the schema's `type`, an `enum` value longer than `maxLength`, or a `maxLength` lowered where every `enum` value still fits are annotations.
 
+A change inside one `anyOf` / `oneOf` branch is judged by its effect on the whole union. When the union accepts the same values before and after (another branch already accepts what the changed branch gains or loses, or the types of two `$ref` branches are swapped), the change is an annotation, also inside a component that is used only as such a branch. A `oneOf` is judged this way only when its branches cannot overlap (each accepts other JSON types). When the effect cannot be decided from the schemas alone (a branch split into several narrower ones, overlapping `oneOf` branches, a different `format`), the change keeps the class of the branch on its own.
+
 ## Unclassified
 
 No rule classifies the change: a change inside a component that nothing references (with `components: "usage"`, the default), a keyword the rules do not know, a payload in a schema format other than JSON Schema (Avro, RAML, Protobuf are compared as opaque values: a change is one unclassified diff). Unclassified diffs are always described.

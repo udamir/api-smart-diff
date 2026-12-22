@@ -198,6 +198,7 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
     refResults: new Map(),
     diffCount: 0,
     declarationOnly: 0,
+    unionNeutral: 0,
     suppressedDiffs: [],
     suppressedContexts: [],
     keepAtUsage: undefined,

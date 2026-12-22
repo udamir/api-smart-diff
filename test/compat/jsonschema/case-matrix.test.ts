@@ -105,8 +105,9 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "anyOf/1/title", action: "add", type: annotation, mentions: ["title"] },
-      { at: "anyOf/1/type", action: "add", type: { request: breaking, response: nonBreaking }, mentions: ["object"] },
-      { at: "anyOf/0", action: "add", type: nonBreaking, mentions: ["anyOf"] },
+      // POLICY-160 (owner decision Q1): the third branch accepts every value on both sides, so the union is unchanged
+      { at: "anyOf/1/type", action: "add", type: annotation, mentions: ["object"] },
+      { at: "anyOf/0", action: "add", type: annotation, mentions: ["anyOf"] },
     ],
   },
   {
@@ -132,8 +133,9 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "anyOf/1/title", action: "add", type: annotation, mentions: ["replay_recording"] },
-      { at: "anyOf/1/type", action: "add", type: { request: breaking, response: nonBreaking }, mentions: ["object"] },
-      { at: "anyOf/0", action: "add", type: nonBreaking, mentions: ["anyOf"] },
+      // POLICY-160 (owner decision Q1): the third branch accepts every value on both sides, so the union is unchanged
+      { at: "anyOf/1/type", action: "add", type: annotation, mentions: ["object"] },
+      { at: "anyOf/0", action: "add", type: annotation, mentions: ["anyOf"] },
     ],
   },
   // ISSUE-453 (follow-up): the reverse of JS-CMX-002, found by the mutation oracle (the forward change was an
@@ -150,6 +152,98 @@ const cases: CompatCase[] = [
     sources: [{ tool: "asd", ref: "temp/logic-audit mutate.cjs (type removed next to an enum)" }],
     schema: [{ type: "string", enum: ["a", "b"] }, { enum: ["a", "b"] }],
     expect: [{ at: "type", action: "remove", type: annotation, mentions: ["type"] }],
+  },
+  // ISSUE-474 (fixed; POLICY-160, owner decision Q1): a change inside one anyOf / oneOf branch is judged by its effect on the
+  // whole union: when the union accepts the same values it is an annotation; when that cannot be decided structurally
+  // the branch-local class is kept
+  {
+    kind: "schema",
+    id: "JS-CMX-008",
+    area: "combinators",
+    title: "anyOf branch gaining a title and a type while a sibling branch accepts every value",
+    before: "anyOf [{ properties { foo } }, { properties { type: const bar } }]",
+    after: "anyOf [{ title, type object, properties { foo } }, { properties { type: const bar } }]",
+    rationale:
+      "the second branch accepts every non-object and every object whose `type` is absent or `bar`, the first every object: both unions accept every value",
+    annotation: "names the title and the type",
+    sources: [sentry("any_of/objects_1.json (reduced)", "no breaking change")],
+    schema: [
+      { anyOf: [{ properties: { foo: {} } }, { properties: { type: { const: "bar" } } }] },
+      { anyOf: [{ title: "t", type: "object", properties: { foo: {} } }, { properties: { type: { const: "bar" } } }] },
+    ],
+    expect: [
+      { at: "anyOf/0/title", action: "add", type: annotation, mentions: ["title"] },
+      { at: "anyOf/0/type", action: "add", type: annotation, mentions: ["object"] },
+    ],
+  },
+  {
+    kind: "schema",
+    id: "JS-CMX-012",
+    area: "combinators",
+    title: "a branch split in two whose union equals it (not decided structurally)",
+    before: "anyOf [string, integer]",
+    after: "anyOf [string, { integer, minimum 0 }, { integer, maximum 0 }]",
+    rationale:
+      "the union accepts the same values, but no single branch covers the old one: the effect is not decided structurally and the branch-local classes stay",
+    annotation: "names the added minimum and the added branch",
+    sources: [{ tool: "asd", ref: "POLICY-160 control" }],
+    schema: [
+      { anyOf: [{ type: "string" }, { type: "integer" }] },
+      { anyOf: [{ type: "string" }, { type: "integer", minimum: 0 }, { type: "integer", maximum: 0 }] },
+    ],
+    expect: [
+      { at: "anyOf/1/minimum", action: "add", type: { request: breaking, response: nonBreaking }, mentions: ["0"] },
+      { at: "anyOf/2", action: "add", type: { request: nonBreaking, response: breaking }, mentions: ["anyOf"] },
+    ],
+  },
+  {
+    kind: "schema",
+    id: "JS-CMX-009",
+    area: "combinators",
+    title: "a branch type changed so that the union accepts other values (control)",
+    before: "anyOf [string, integer]",
+    after: "anyOf [string, boolean]",
+    rationale: "integers are no longer accepted and booleans are: the branch-local class stays",
+    annotation: "names the changed type",
+    sources: [{ tool: "asd", ref: "POLICY-160 control" }],
+    schema: [
+      { anyOf: [{ type: "string" }, { type: "integer" }] },
+      { anyOf: [{ type: "string" }, { type: "boolean" }] },
+    ],
+    expect: [{ at: "anyOf/1/type", action: "replace", type: breaking, mentions: ["boolean"] }],
+  },
+  {
+    kind: "schema",
+    id: "JS-CMX-010",
+    area: "combinators",
+    title: "a change in an overlapping oneOf branch (control)",
+    before: "oneOf [{ type object }, { type object, properties { memo: string } }]",
+    after: "oneOf [{ type object }, { type object, properties { memo: integer } }]",
+    rationale:
+      "the oneOf branches overlap, so a value valid in both is rejected: the effect on the union is not decided structurally and the branch-local class stays",
+    annotation: "names the changed type",
+    sources: [{ tool: "asd", ref: "POLICY-160 control" }],
+    schema: [
+      { oneOf: [{ type: "object" }, { type: "object", properties: { memo: { type: "string" } } }] },
+      { oneOf: [{ type: "object" }, { type: "object", properties: { memo: { type: "integer" } } }] },
+    ],
+    expect: [{ at: "oneOf/1/properties/memo/type", action: "replace", type: breaking, mentions: ["integer"] }],
+  },
+  {
+    kind: "schema",
+    id: "JS-CMX-011",
+    area: "combinators",
+    title: "a format changed in a branch that no sibling covers (control)",
+    before: "anyOf [{ type string, format date }, integer]",
+    after: "anyOf [{ type string, format date-time }, integer]",
+    rationale: "the strings the union accepts change: the branch-local class of the format change stays",
+    annotation: "names the changed format",
+    sources: [{ tool: "asd", ref: "POLICY-160 control" }],
+    schema: [
+      { anyOf: [{ type: "string", format: "date" }, { type: "integer" }] },
+      { anyOf: [{ type: "string", format: "date-time" }, { type: "integer" }] },
+    ],
+    expect: [{ at: "anyOf/0/format", action: "replace", type: breaking, mentions: ["date-time"] }],
   },
 ]
 

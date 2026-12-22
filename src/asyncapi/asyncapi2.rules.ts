@@ -1,3 +1,4 @@
+import { unionNeutralComponent } from "../jsonSchema/jsonSchema.union"
 import {
   addNonBreaking,
   allBreaking,
@@ -282,6 +283,8 @@ export const asyncApi2Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     ...ext,
     // components renamed with every reference repointed (ISSUE-78, POLICY-100 / 101)
     referenceRenames: documentRenames,
+    // a change inside a component used only as branches of unions that accept the same values (POLICY-160)
+    neutralComponentChange: unionNeutralComponent,
     transform: [createFields("channels", "components", "tags", "servers")],
     "/asyncapi": { $: allAnnotation },
     "/id": { $: allAnnotation },

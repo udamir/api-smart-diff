@@ -1666,6 +1666,73 @@ const cases: CompatCase[] = [
       },
     ]
   }),
+  // ISSUE-474 (fixed; POLICY-160, owner decision Q1): a change inside a component used only as anyOf / oneOf branches
+  // is judged by its effect on each union; when every union accepts the same values it is an annotation
+  (() => {
+    const W = "/w"
+    const wBoth = (schema: unknown) => ({
+      post: { requestBody: json(schema), responses: { 200: { description: "ok", ...json(schema) } } },
+    })
+    const mixed = { type: "object", properties: { mixed: { anyOf: [ref("Item"), { type: "object" }] } } }
+    const item = (memo: unknown) => ({ Item: { type: "object", properties: { memo } } })
+    const direct = { get: { responses: { 200: { description: "ok", ...json(ref("Item")) } } } }
+    return {
+      kind: "doc",
+      id: "OAS-REF-075",
+      title: "a component used as a union branch changed without changing what the union accepts",
+      before: "oneOf [$ref A, $ref B] with A string, B integer; anyOf [$ref Item, { type object }]",
+      after: "A integer, B string; Item.memo nullable",
+      rationale:
+        "every union that names the component accepts the same values before and after: nothing changes for a client or a server; a component also used outside a union keeps its class",
+      annotation: "names the changed keyword in the component",
+      sources: [
+        { tool: "fork", ref: "test/openapi.diff.test.ts combiner matching by ref origin detects type swap in oneOf" },
+        { tool: "libopenapi", ref: "what-changed/model/contract_union_test.go TestTaggedUnionEffect" },
+      ],
+      docs: {
+        "oneOf-swap": [
+          oas({ [W]: wBoth({ oneOf: [ref("A"), ref("B")] }) }, { A: str, B: { type: "integer" } }),
+          oas({ [W]: wBoth({ oneOf: [ref("A"), ref("B")] }) }, { A: { type: "integer" }, B: str }),
+        ],
+        "anyOf-covered-3.0": [
+          oas({ [W]: wBoth(mixed) }, item(str), "3.0.3"),
+          oas({ [W]: wBoth(mixed) }, item({ ...str, nullable: true }), "3.0.3"),
+        ],
+        "also-used-directly": [
+          oas({ [W]: wBoth(mixed), "/d": direct }, item(str)),
+          oas({ [W]: wBoth(mixed), "/d": direct }, item({ type: "integer" })),
+        ],
+      },
+      expect: {
+        "oneOf-swap": [
+          { at: "components/schemas/A/type", action: "replace", type: annotation, mentions: ["`A`"] },
+          { at: "components/schemas/B/type", action: "replace", type: annotation, mentions: ["`B`"] },
+        ],
+        "anyOf-covered-3.0": [
+          {
+            at: "components/schemas/Item/properties/memo/nullable",
+            action: "add",
+            type: annotation,
+            mentions: ["`Item`"],
+          },
+        ],
+        "also-used-directly": [
+          {
+            at: "paths/~1d/get/responses/200/content/application~1json/schema/properties/memo/type",
+            action: "replace",
+            type: breaking,
+            mentions: ["memo"],
+          },
+          {
+            at: "components/schemas/Item/properties/memo/type",
+            action: "replace",
+            type: breaking,
+            mentions: ["`Item`"],
+          },
+        ],
+      },
+    } satisfies CompatCase
+  })(),
 ]
 
 runCases("openapi", "refs-components", cases, import.meta.filename)

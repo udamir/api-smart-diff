@@ -13,6 +13,7 @@ import type {
   ActionType,
   CompareSession,
   CompareScope,
+  CompareRule,
 } from "../types"
 import {
   DiffAction,
@@ -85,8 +86,28 @@ const inComponentsSection = (ctx: CompareContext): boolean => {
   return !root || (root.origin ?? root.path)[0] === "components"
 }
 
-/** Classifies a change: by the node rule in the current scope, or by the usage scopes of the enclosing component. */
+/**
+ * Classifies a change: by the node rule in the current scope, or by the usage scopes of the enclosing component; a
+ * change that does not alter what a union accepts is an annotation (POLICY-160).
+ */
 export const classifyDiff = (action: ActionType, ctx: CompareContext): DiffType => {
+  const type = classifyByRule(action, ctx)
+  if (type !== breaking && type !== risky && type !== nonBreaking) {
+    return type
+  }
+  if (ctx.session.unionNeutral > 0) {
+    return annotation
+  }
+  if (isComponentsScope(ctx.scope)) {
+    const neutral = (ctx.options?.rules as CompareRule | undefined)?.neutralComponentChange
+    if (typeof neutral === "function" && neutral(ctx)) {
+      return annotation
+    }
+  }
+  return type
+}
+
+const classifyByRule = (action: ActionType, ctx: CompareContext): DiffType => {
   if (!ctx.rules || !ruleView(ctx.rules).classify) {
     return unclassified
   }

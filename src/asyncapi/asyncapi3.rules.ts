@@ -1,3 +1,4 @@
+import { unionNeutralComponent } from "../jsonSchema/jsonSchema.union"
 import {
   allAnnotation,
   allBreaking,
@@ -352,6 +353,8 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     ...ext,
     // channels, channel messages and components renamed with every reference repointed (ISSUE-78, POLICY-100 / 101)
     referenceRenames: documentRenames,
+    // a change inside a component used only as branches of unions that accept the same values (POLICY-160)
+    neutralComponentChange: unionNeutralComponent,
     // an operation without a `messages` list uses every message of its channel (POLICY-120)
     impliedReferences: operationChannelMessages,
     transform: [createFields("channels", "operations", "components", "servers")],

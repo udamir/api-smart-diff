@@ -1,3 +1,4 @@
+import { unionNeutralComponent } from "../jsonSchema/jsonSchema.union"
 import {
   apiKeyNameClassifier,
   caseInsensitiveValue,
@@ -569,6 +570,8 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
     ...ext,
     // components and security schemes renamed with every reference repointed (ISSUE-78, POLICY-101)
     referenceRenames: openApiRenames,
+    // a change inside a component used only as branches of unions that accept the same values (POLICY-160)
+    neutralComponentChange: unionNeutralComponent,
     // `paths`, `webhooks` and `components` present on one side only are compared entry by entry (ISSUE-160, ISSUE-68)
     transform: [
       createContainerAlignTransform(profile.webhooks ? ["paths", "webhooks", "components"] : ["paths", "components"]),
