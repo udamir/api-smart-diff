@@ -2694,7 +2694,7 @@ export const cases: AdoptedCase[] = [
       "cmx:openapitools:backcompat/NumericRangeBCTest.java::requestExclusiveMinSet",
     ],
     notes: ["TE-oas30-exclusive-without-bound"],
-    docs: [0, 1].map((flag) => ({
+    docs: ([false, true] as const).map((flag) => ({
       openapi: "3.0.0",
       info: { title: "Text 1", version: "1.0.0" },
       paths: {
@@ -2705,7 +2705,7 @@ export const cases: AdoptedCase[] = [
                 "application/json": {
                   schema: {
                     type: "object",
-                    properties: { n: { type: "number", exclusiveMaximum: !!flag, exclusiveMinimum: !!flag } },
+                    properties: { n: { type: "number", exclusiveMaximum: flag, exclusiveMinimum: flag } },
                   },
                 },
               },
@@ -2714,7 +2714,7 @@ export const cases: AdoptedCase[] = [
           },
         },
       },
-    })),
+    })) as [unknown, unknown],
     expect: [],
   },
 ]
