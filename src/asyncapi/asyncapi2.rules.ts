@@ -37,7 +37,7 @@ import {
 } from "./asyncapi.classify"
 import { tagMappingResolver } from "./asyncapi.mapping"
 import {
-  asyncApiSchemaBaseRules,
+  asyncApiSchemaObjectRules,
   createPayloadDialectResolver,
   createSchemaDialects,
   schemaFormatRule,
@@ -65,7 +65,7 @@ export const asyncApi2Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     notMergeAllOf,
     version: "draft-07",
     extensions,
-    baseRules: asyncApiSchemaBaseRules,
+    baseRules: asyncApiSchemaObjectRules(extensions),
   })
   const dialects = createSchemaDialects(schemaRules, { notMergeAllOf, extensions })
   // specification extensions (`x-*`) of every object that allows them (POLICY-06 / POLICY-07, ISSUE-131)

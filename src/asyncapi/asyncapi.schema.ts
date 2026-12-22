@@ -7,6 +7,7 @@ import {
   breaking,
   compareNested,
   deepEqual,
+  extensionRules,
   staticRules,
   unclassified,
 } from "../core"
@@ -14,6 +15,7 @@ import {
   jsonSchemaRules,
   schemaAnnotationChange,
   schemaCompareResolver,
+  schemaExtensionChange,
   valueCompareResolver,
   type JsonSchemaDraft,
   SCHEMA_KIND,
@@ -213,6 +215,20 @@ export interface SchemaDialectOptions {
 export const asyncApiSchemaBaseRules: CompareRules = {
   "/nullable": { $: allAnnotation, annotate: schemaAnnotationChange },
 }
+
+/**
+ * The AsyncAPI Schema Object: the JSON Schema keywords and `externalDocs`, documentation that allows specification
+ * extensions (an annotation at any depth, POLICY-06; ISSUE-457: a change inside it was unclassified).
+ */
+export const asyncApiSchemaObjectRules = (extensions?: CompareExtensionRules): CompareRules => ({
+  ...asyncApiSchemaBaseRules,
+  "/externalDocs": {
+    $: allAnnotation,
+    annotate: schemaAnnotationChange,
+    "/*": { $: allAnnotation, annotate: schemaAnnotationChange },
+    ...extensionRules(schemaExtensionChange, extensions),
+  },
+})
 
 /** Rule sets per schema dialect, built once per AsyncAPI rule tree (`asyncapi` is the profile's own schema rules). */
 export const createSchemaDialects = (

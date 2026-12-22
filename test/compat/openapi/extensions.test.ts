@@ -658,6 +658,65 @@ const cases: CompatCase[] = [
       },
     ],
   },
+  {
+    // ISSUE-457 (fixed): the discriminator, external documentation and xml objects of a schema allow extensions; a
+    // property inside the value of one was unclassified
+    kind: "doc",
+    id: "OAS-EXT-020",
+    title: "property inside an extension value of a schema's discriminator, externalDocs or xml",
+    before: "response schema discriminator / externalDocs / xml with x-meta: { nested: {} }",
+    after: "x-meta: { nested: { property: value } }",
+    rationale: "an extension is documentation at any depth (POLICY-06), also inside an xml object of an XML body",
+    annotation: "names the extension and the schema location",
+    sources: [{ tool: "fork", ref: "openapi.specificationExtensions.test.ts (complex extension values)" }],
+    docs: (() => {
+      const pair = (keyword: string, value: Record<string, unknown>, media = "application/json") =>
+        [false, true].map((changed) =>
+          doc({
+            "/pets": {
+              get: {
+                responses: {
+                  200: {
+                    description: "ok",
+                    content: {
+                      [media]: {
+                        schema: {
+                          type: "object",
+                          properties: { kind: str },
+                          [keyword]: { ...value, "x-meta": { nested: changed ? { property: "value" } : {} } },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          }),
+        ) as [unknown, unknown]
+      return {
+        discriminator: pair("discriminator", { propertyName: "kind" }),
+        externalDocs: pair("externalDocs", { url: "https://docs" }),
+        xml: pair("xml", { name: "pet" }, "application/xml"),
+      } as Record<string, [unknown, unknown]>
+    })(),
+    expect: Object.fromEntries(
+      [
+        ["discriminator", "application~1json"],
+        ["externalDocs", "application~1json"],
+        ["xml", "application~1xml"],
+      ].map(([keyword, media]) => [
+        keyword,
+        [
+          {
+            at: `paths/~1pets/get/responses/200/content/${media}/schema/${keyword}/x-meta/nested/property`,
+            action: "add",
+            type: annotation,
+            mentions: ["x-meta"],
+          },
+        ],
+      ]),
+    ),
+  },
 ]
 
 runCases("openapi", "extensions", cases, import.meta.filename)

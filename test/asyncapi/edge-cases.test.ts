@@ -707,6 +707,35 @@ describe("AsyncApi 2.x edge cases", () => {
       expect(() => compare(before, after)).toThrow(/Unsupported version/)
     })
 
+    // ISSUE-457 (fixed): the external documentation of an AsyncAPI Schema Object is documentation that allows
+    // specification extensions; a change in it, also inside an extension value, was unclassified
+    it("a change in the externalDocs of a payload schema, also inside an extension, is an annotation", () => {
+      const schema = (url: string, a: number) => ({ type: "object", externalDocs: { url, "x-e": { a } } })
+      for (const version of ["2.6.0", "3.0.0"]) {
+        const doc = (url: string, a: number) =>
+          version === "2.6.0"
+            ? subPayload(schema(url, a))
+            : {
+                asyncapi: version,
+                channels: { ch: { address: "ch", messages: { m: { payload: schema(url, a) } } } },
+                operations: {
+                  op: {
+                    action: "receive",
+                    channel: { $ref: "#/channels/ch" },
+                    messages: [{ $ref: "#/channels/ch/messages/m" }],
+                  },
+                },
+              }
+        const { diffs } = compare(doc("http://a", 1), doc("http://b", 2))
+        const prefix = version === "2.6.0" ? "channels/ch/subscribe/message/payload" : "channels/ch/messages/m/payload"
+        expect(diffs.map((d) => [pathOf(d), d.type])).toEqual([
+          [`${prefix}/externalDocs/url`, annotation],
+          [`${prefix}/externalDocs/x-e/a`, annotation],
+        ])
+        expect(diffs[1].description).toContain("x-e")
+      }
+    })
+
     // ISSUE-29 (fixed, DESIGN_PROPOSALS §11.3): AsyncAPI 3.x documents are routed to the AsyncAPI engine
     it("discoverCompareEngine routes AsyncAPI 3.x to the AsyncAPI engine", () => {
       const before = { asyncapi: "3.0.0", channels: {} }
