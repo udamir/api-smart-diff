@@ -93,9 +93,9 @@ import {
   componentMappingResolver,
   responsesMappingResolver,
 } from "./openapi3.mapping"
-import { refsCompareResolver, SCHEMA_KIND, valueCompareResolver } from "../jsonSchema"
+import { acceptsEverything, refsCompareResolver, SCHEMA_KIND, valueCompareResolver } from "../jsonSchema"
 import type { OpenApi3RulesOptions } from "./openapi3.types"
-import type { ClassifyRule, CompareRules, CompareScope, DiffTypeClassifier, MappingResolver } from "../types"
+import type { ClassifyRule, CompareRules, CompareScope, DiffType, DiffTypeClassifier, MappingResolver } from "../types"
 import { openApiSchemaRules } from "./openapi3.schema"
 import { enumMappingResolver } from "../jsonSchema"
 import { openApiProfile } from "./openapi3.profile"
@@ -691,8 +691,21 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
   return rules
 }
 
+// a schema accepting every value (`true`, `{}`) added or removed: a missing schema accepts any value too (ISSUE-450)
+const unlessAny =
+  (side: "before" | "after", type: DiffType): DiffTypeClassifier =>
+  (ctx) =>
+    acceptsEverything(ctx[side].value) ? annotation : type
+
 // a whole schema added or removed: narrowing a request, a guarantee for a response (6-tuple: replace stays breaking)
-const schemaPresenceRule: ClassifyRule = [breaking, nonBreaking, breaking, nonBreaking, breaking, breaking]
+const schemaPresenceRule: ClassifyRule = [
+  unlessAny("after", breaking),
+  unlessAny("before", nonBreaking),
+  breaking,
+  unlessAny("after", nonBreaking),
+  unlessAny("before", breaking),
+  breaking,
+]
 
 // `allowEmptyValue` / `allowReserved`: turning the permission off rejects values that were accepted before
 const breakingIfAfterTrueInverse: DiffTypeClassifier = (ctx) => (ctx.after.value ? nonBreaking : breaking)

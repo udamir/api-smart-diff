@@ -861,7 +861,8 @@ export const contentChangeAnnotation: ChangeAnnotationResolver = (diff, ctx) => 
   if (location.contentType && location.contentType !== key) {
     const examples = key === "examples" ? entriesText(diff, ctx, key) : undefined
     return t(action, {
-      text: examples ?? t("annotation", { key }),
+      // the schema is no annotation keyword, also where its change is classified as one (ISSUE-450)
+      text: examples ?? t(key === "schema" ? "keyword" : "annotation", { key }),
       target: contentTarget(location),
       ...(examples ? {} : valuesOf(diff, ctx, key)),
     })

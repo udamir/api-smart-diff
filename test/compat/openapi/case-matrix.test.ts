@@ -770,6 +770,77 @@ const cases: CompatCase[] = [
       },
     ],
   },
+  // ISSUE-450: a media type without a schema accepts any payload, as `schema: true` or `schema: {}` does
+  {
+    kind: "doc",
+    id: "OAS-CMX-023",
+    area: "media-types",
+    title: "schema true or {} added to or removed from a media type",
+    before: "request body application/json without a schema",
+    after: "schema: {} (or schema: true removed, or added in a response)",
+    rationale: "a missing schema and `true` / `{}` accept the same payloads: annotation in both directions",
+    annotation: "names the schema and the media type",
+    sources: [
+      oasdiff("data/cases/media-type/media-type-schema-added-as-true (reduced)"),
+      oasdiff("data/cases/media-type/media-type-schema-true-removed (reduced)"),
+    ],
+    docs: {
+      empty: [
+        {
+          openapi: "3.1.0",
+          info,
+          paths: { "/a": { post: { requestBody: { content: { "application/json": {} } }, responses: ok } } },
+        },
+        body({}),
+      ],
+      removed: [
+        body(true),
+        {
+          openapi: "3.1.0",
+          info,
+          paths: { "/a": { post: { requestBody: { content: { "application/json": {} } }, responses: ok } } },
+        },
+      ],
+      response: [
+        {
+          openapi: "3.1.0",
+          info,
+          paths: { "/a": { get: { responses: { 200: { description: "ok", content: { "application/json": {} } } } } } },
+        },
+        response(true),
+      ],
+    },
+    expect: {
+      empty: [{ at: BODY, action: "add", type: annotation, mentions: ["schema"] }],
+      removed: [{ at: BODY, action: "remove", type: annotation, mentions: ["schema"] }],
+      response: [{ at: RESPONSE, action: "add", type: annotation, mentions: ["schema"] }],
+    },
+  },
+  ...(["media-type-schema-added-as-true", "media-type-schema-true-removed"] as const).map((name, i): CompatCase => ({
+    kind: "doc",
+    id: `OAS-CMX-0${24 + i}`,
+    area: "media-types",
+    title: `oasdiff ${name}`,
+    before: i
+      ? "request and response media types with schema: true"
+      : "request and response media types without a schema",
+    after: i ? "the schemas removed" : "schema: true added",
+    rationale: "the same payloads are accepted: no API change (oasdiff: no change; asd: annotation)",
+    annotation: "names the schema and the media type",
+    sources: [oasdiff(`data/cases/media-type/${name}`, "no change")],
+    docs: original(`oasdiff/media-type.${name}`),
+    expect: [
+      {
+        at: [
+          "paths/~1items/post/requestBody/content/application~1json/schema",
+          "paths/~1items/post/responses/200/content/application~1json/schema",
+        ],
+        action: i ? "remove" : "add",
+        type: annotation,
+        count: 2,
+      },
+    ],
+  })),
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)
