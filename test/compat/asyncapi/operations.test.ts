@@ -1305,6 +1305,107 @@ const cases: CompatCase[] = [
       },
     ],
   },
+  // ISSUE-430 (fixed): a 3.0 requirement `$ref` and an inline scheme were compared as written (the `$ref` removed, every
+  // scheme field added and classified breaking); the reference is resolved and the schemes are compared by content
+  {
+    kind: "doc",
+    id: "AA-OP-043",
+    title: "AsyncAPI 3 operation security reference replaced with an identical inline scheme",
+    before: "security [$ref user (userPassword)]",
+    after: "security [{ type: userPassword }] inline; the user scheme kept or removed from components",
+    rationale:
+      "clients authenticate with the same scheme; a removed component has no effect of its own (POLICY-150: unclassified)",
+    annotation: "no diff at the operation",
+    sources: [asd("src/asyncapi/asyncapi.security.ts schemeReferenceResolver")],
+    docs: (() => {
+      const doc = (security: unknown, extra: Record<string, unknown>) =>
+        aa3({ onUserEvent: op3("receive", ["signup"], { security: [security] }) }, extra)
+      const ref = { $ref: "#/components/securitySchemes/user" }
+      const inline = { type: "userPassword" }
+      return {
+        kept: [doc(ref, secSchemes), doc(inline, secSchemes)] as [unknown, unknown],
+        removed: [
+          doc(ref, { components: { securitySchemes: { user: { type: "userPassword" } } } }),
+          doc(inline, {}),
+        ] as [unknown, unknown],
+      }
+    })(),
+    expect: {
+      kept: [],
+      removed: [{ at: "components/securitySchemes", action: "remove", type: unclassified }],
+    },
+  },
+  {
+    kind: "doc",
+    id: "AA-OP-044",
+    title: "AsyncAPI 3 operation security reference replaced with a different inline scheme",
+    before: "security [$ref user (userPassword)]",
+    after: "security [{ type: X509 }] inline",
+    rationale: "clients authenticating with a password are rejected",
+    annotation: "names the scheme type and the operation",
+    sources: [asd("src/asyncapi/asyncapi.security.ts schemeReferenceResolver")],
+    docs: [
+      aa3(
+        { onUserEvent: op3("receive", ["signup"], { security: [{ $ref: "#/components/securitySchemes/user" }] }) },
+        secSchemes,
+      ),
+      aa3({ onUserEvent: op3("receive", ["signup"], { security: [{ type: "X509" }] }) }, secSchemes),
+    ],
+    expect: [
+      {
+        at: "operations/onUserEvent/security/0/type",
+        action: "replace",
+        type: breaking,
+        mentions: ["type", "onUserEvent"],
+      },
+    ],
+    // ISSUE-430 (fixed)
+  },
+  {
+    kind: "doc",
+    id: "AA-OP-045",
+    title: "AsyncAPI 3 operation inline security scheme replaced with a reference to an identical scheme",
+    before: "security [{ type: userPassword }] inline",
+    after: "security [$ref user (userPassword)]",
+    rationale: "clients authenticate with the same scheme",
+    annotation: "no diff",
+    sources: [asd("src/asyncapi/asyncapi.security.ts schemeReferenceResolver")],
+    docs: [
+      aa3({ onUserEvent: op3("receive", ["signup"], { security: [{ type: "userPassword" }] }) }, secSchemes),
+      aa3(
+        { onUserEvent: op3("receive", ["signup"], { security: [{ $ref: "#/components/securitySchemes/user" }] }) },
+        secSchemes,
+      ),
+    ],
+    expect: [],
+    // ISSUE-430 (fixed)
+  },
+  {
+    kind: "doc",
+    id: "AA-OP-046",
+    title: "AsyncAPI 3 operation security references replaced with identical inline schemes in another order",
+    before: "security [$ref user (userPassword), $ref cert (X509)]",
+    after: "security [{ type: X509 }, { type: userPassword }] inline",
+    rationale: "the same alternatives are offered; their order carries no meaning",
+    annotation: "no diff",
+    sources: [asd("src/asyncapi/asyncapi.classify.ts securityMappingResolver")],
+    docs: [
+      aa3(
+        {
+          onUserEvent: op3("receive", ["signup"], {
+            security: [{ $ref: "#/components/securitySchemes/user" }, { $ref: "#/components/securitySchemes/cert" }],
+          }),
+        },
+        secSchemes,
+      ),
+      aa3(
+        { onUserEvent: op3("receive", ["signup"], { security: [{ type: "X509" }, { type: "userPassword" }] }) },
+        secSchemes,
+      ),
+    ],
+    expect: [],
+    // ISSUE-430 (fixed)
+  },
 ]
 
 runCases("asyncapi", "operations", cases, import.meta.filename)

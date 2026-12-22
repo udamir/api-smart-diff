@@ -10,10 +10,13 @@ import {
   repointedReferenceResolver,
   withRenamedKeys,
 } from "../core"
+import { refsCompareResolver } from "../jsonSchema"
+import { isRefNode } from "../own"
 import type {
   ClassifyRule,
   ClassifyTuple,
   CompareContext,
+  CompareResolver,
   CompareRules,
   DiffType,
   DiffTypeClassifier,
@@ -31,6 +34,15 @@ import {
   securityMappingResolver,
   securityReferenceRule,
 } from "./asyncapi.classify"
+
+/**
+ * A 3.0 requirement: a reference on one side and an inline scheme on the other compare the referenced scheme with the
+ * inline one (ISSUE-430); two references are nominal (the scheme's own changes are reported at its declaration).
+ */
+const schemeReferenceResolver: CompareResolver = (ctx) =>
+  isRefNode(ctx.before.value) !== isRefNode(ctx.after.value)
+    ? refsCompareResolver(ctx)
+    : repointedReferenceResolver(ctx)
 
 // a scheme or a scope inside a 2.x requirement (AND): adding one demands more of the client, removing one less
 const requirementEntryRule = fixed([breaking, nonBreaking, breaking])
@@ -67,8 +79,9 @@ export const securityRequirementsRules = (version: "2.x" | "3.x", schemeRules: C
           ...schemeRules,
           $: securityAlternativeRule,
           annotate: securityRequirementAnnotation,
-          // a reference repointed to a renamed scheme is unchanged (POLICY-100 / 101)
-          compare: repointedReferenceResolver,
+          // a reference repointed to a renamed scheme is unchanged (POLICY-100 / 101); a reference replaced with an
+          // inline scheme (or the reverse) is compared by the referenced scheme's content (ISSUE-430)
+          compare: schemeReferenceResolver,
           "/$ref": { $: securityReferenceRule },
         },
 })

@@ -28,6 +28,7 @@ import type {
   CompareSide,
   DiffType,
   DiffTypeClassifier,
+  MappingArrayResolver,
   NodeContext,
   RuleDiffType,
 } from "../types"
@@ -385,11 +386,24 @@ export const securityReferenceRule: ClassifyRule = fixed([
   },
 ])
 
-/** Alternatives are matched by identity first, the remaining ones pairwise by position (a switched scheme). */
-export const securityMappingResolver = createUniqueItemsMappingResolver(
-  (a, b) => alternativeKey(a) === alternativeKey(b),
-  true,
-)
+const sameAlternative = (a: unknown, b: unknown) => alternativeKey(a) === alternativeKey(b)
+const securityMappingByKey = createUniqueItemsMappingResolver(sameAlternative, true)
+
+/**
+ * Alternatives are matched by identity first, the remaining ones pairwise by position (a switched scheme); a 3.0
+ * scheme reference and an inline scheme equal to its target are the same alternative (ISSUE-430).
+ */
+export const securityMappingResolver: MappingArrayResolver = (before, after, ctx) => {
+  if (!before.some(isRefNode) && !after.some(isRefNode)) {
+    return securityMappingByKey(before, after, ctx)
+  }
+  return createUniqueItemsMappingResolver(
+    (b, a) =>
+      sameAlternative(b, a) ||
+      (isRefNode(b) !== isRefNode(a) && deepEqual(resolveValue(ctx, "before", b), resolveValue(ctx, "after", a))),
+    true,
+  )(before, after, ctx)
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // structural fields
