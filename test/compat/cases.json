@@ -1,6 +1,6 @@
 {
   "generated": "vpx test/compat/report.ts --write",
-  "format": "cases/<family>.json: one record per case; expected[].type maps variant -> B/N/R/D/A/U; variants[] = '<name> <D|-><C|-><A|-> [ISSUE-NN|POLICY-NN]' (2.0.0 detection / classification / annotation)",
+  "format": "cases/<family>.json: one record per case; expected[].type maps variant -> B/N/R/D/A/U; variants[] = '<name> <D|-><C|-><A|-> [ISSUE-NN|POLICY-NN]' (2.0.0 detection / classification / annotation); cases/originals.json: per table file, one '<id> <name> <D|-><C|-><A|-> [ISSUE-NN]' line per case (documents, source test and expected diffs in test/resources/compat/originals/<tool>.json)",
   "families": {
     "asyncapi": {
       "cases": 356,
@@ -50,6 +50,14 @@
       "annotated": 945,
       "passing": 945
     },
+    "originals": {
+      "cases": 9460,
+      "variants": 9460,
+      "detected": 9457,
+      "classified": 9072,
+      "annotated": 9455,
+      "passing": 9064
+    },
     "protoapi": {
       "cases": 101,
       "variants": 416,
@@ -65,6 +73,7 @@
     "graphql": "cases/graphql.json",
     "jsonschema": "cases/jsonschema.json",
     "openapi": "cases/openapi.json",
+    "originals": "cases/originals.json",
     "protoapi": "cases/protoapi.json"
   },
   "coverage": {
@@ -139,6 +148,12 @@
       "total": 754,
       "covered": 754,
       "notApplicable": 0
+    },
+    "cmx": {
+      "file": "coverage/case-matrix-originals.json",
+      "total": 9835,
+      "covered": 9481,
+      "notApplicable": 354
     },
     "buf": {
       "file": "coverage/buf-breaking-rules.json",
