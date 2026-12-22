@@ -73,7 +73,7 @@ compareAsyncApi(before, after, options?: AsyncApiCompareOptions)
 
 Separate profiles for 2.x and 3.0 (`asyncApi2Rules`, `asyncApi3Rules`); a 2.x document cannot be compared with a 3.0 document. Messages are classified from the client's point of view: messages the application consumes (2.x `publish`, 3.0 `receive`) like requests, messages it produces (2.x `subscribe`, 3.0 `send`) like responses; a 3.0 reply takes the opposite direction of its operation, and the 2.x and 3.0 spellings of one API get the same verdicts (see [Direction and scopes](./scopes)).
 
-Payload schemas are read in the dialect their `schemaFormat` names — AsyncAPI schema, JSON Schema drafts, OpenAPI 3.0 / 3.1 schema objects; other formats (Avro, RAML, Protobuf, …) are compared as opaque values. A trait is classified by what it changes in the effective (merged) message or operation, while its diffs stay at the trait. Channels, channel messages and components can be [renamed](./renames). Extra option: `notMergeAllOf`.
+Payload schemas are read in the dialect their `schemaFormat` names — AsyncAPI schema, JSON Schema drafts, OpenAPI 3.0 / 3.1 schema objects; other formats (Avro, RAML, Protobuf, …) are compared as opaque values. A trait is classified by what it changes in the effective (merged) message or operation, while its diffs stay at the trait: in 2.x a trait's value overrides the object's, in 3.0 the object's own value wins. A change in a trait component is classified by its effect on the objects that apply it, so a trait field the object overrides, or a field moved between an object and its trait, is an annotation. Channels, channel messages and components can be [renamed](./renames). Extra option: `notMergeAllOf`.
 
 ## JSON Schema
 

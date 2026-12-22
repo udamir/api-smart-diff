@@ -31,6 +31,7 @@ import {
   removedComponent,
   renameAware,
   securityListRule,
+  traitComponentRules,
   traitItemRules,
   traitRule,
 } from "./asyncapi.classify"
@@ -292,8 +293,8 @@ export const asyncApi2Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
       ...ext,
       "/schemas": componentMap(staticRules(() => ({ ...componentRule(schemaRules), kind: SCHEMA_KIND }))),
       "/messages": componentMap(componentRule(messageRules)),
-      "/messageTraits": componentMap(componentRule(messageTraitRules)),
-      "/operationTraits": componentMap(componentRule(operationTraitRules)),
+      "/messageTraits": componentMap(componentRule(traitComponentRules(messageTraitRules))),
+      "/operationTraits": componentMap(componentRule(traitComponentRules(operationTraitRules))),
       "/parameters": componentMap(componentRule(parameterRules)),
       "/correlationIds": componentMap(componentRule(correlationIdRules)),
       // a removed component server or map is unclassified (POLICY-150)

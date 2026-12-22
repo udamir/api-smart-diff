@@ -25,6 +25,7 @@
 - A schema `$ref` used in several kinds of places (a query parameter, a header, a request body) is classified at each place by that place's rules: `string` → `array` is no longer non-breaking in a request body because a query parameter using the same schema came first.
 - A local reference (`#/...`) inside an `externalSources` document is resolved against that document: a change behind it is reported, and a valid reference is no longer reported as unresolvable.
 - A JSON Schema anchor reference (`$ref: "#item"` to `$anchor: item`, also `$dynamicAnchor` and a draft-07 `$id: "#item"`) is followed: a change behind it is reported where it is used; a reference to an unknown or ambiguous anchor is reported in `errors`.
+- AsyncAPI traits are classified by the merged message or operation (2.x: the trait wins, 3.0: the object wins): a trait field the object overrides, an object field a 2.x trait overrides, or a field moved between a message and its trait component is an annotation instead of breaking.
 
 ## 2.0.2
 

@@ -36,6 +36,7 @@ import {
   removedComponent,
   renameAware,
   securityListRule,
+  traitComponentRules,
   traitItemRules,
   traitRule,
 } from "./asyncapi.classify"
@@ -369,7 +370,7 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
       ...ext,
       "/schemas": componentMap(staticRules(() => componentRule(payloadRules()))),
       "/messages": componentMap(componentRule(messageRules)),
-      "/messageTraits": componentMap(componentRule(messageTraitRules)),
+      "/messageTraits": componentMap(componentRule(traitComponentRules(messageTraitRules))),
       // a removed component channel or map is unclassified (POLICY-150)
       "/channels": {
         $: removedComponent(fixed([nonBreaking, breaking, breaking])),
@@ -379,7 +380,7 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
       // a component operation is classified by the operations that reference it (decision §11.4, ISSUE-143); its
       // reply opens the opposite of their scopes
       "/operations": componentMap(componentRule(operationRules)),
-      "/operationTraits": componentMap(componentRule(operationTraitRules)),
+      "/operationTraits": componentMap(componentRule(traitComponentRules(operationTraitRules))),
       "/parameters": componentMap(componentRule(parameterRules)),
       "/correlationIds": componentMap(componentRule(correlationIdRules)),
       "/replies": componentMap(componentRule(replyRules)),
