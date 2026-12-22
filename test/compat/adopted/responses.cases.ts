@@ -1,4 +1,4 @@
-// Adopted cases, responses: 41 asd-authored cases covering 98 original tests of other diff tools
+// Adopted cases, responses: 42 asd-authored cases covering 98 original tests of other diff tools
 // (compat-suites 11, criteo-comparator 15, fork 2, libopenapi 20, oasdiff 5, openapitools 38, optic 7); see test/helpers/adopted.ts.
 /* oxlint-disable unicorn/no-thenable -- documents with the JSON Schema keyword `then` */
 
@@ -1727,8 +1727,6 @@ export const cases: AdoptedCase[] = [
       "cmx:openapitools:backcompat/HeadersBCTest.java::unchanged",
       "cmx:openapitools:backcompat/MaxLengthBCTest.java::maxLengthUnchanged",
       "cmx:openapitools:backcompat/MinLengthBCTest.java::minLengthUnchanged",
-      "cmx:openapitools:backcompat/NumericRangeBCTest.java::requestExclusiveMaxSet",
-      "cmx:openapitools:backcompat/NumericRangeBCTest.java::requestExclusiveMinSet",
       "cmx:openapitools:backcompat/NumericRangeBCTest.java::unchanged",
       "cmx:openapitools:backcompat/OpenApiBCTest.java::unchanged",
       "cmx:openapitools:backcompat/OperationBCTest.java::unchanged",
@@ -1739,7 +1737,6 @@ export const cases: AdoptedCase[] = [
       "cmx:openapitools:backcompat/RequiredBCTest.java::unchanged",
       "cmx:oasdiff:data/cases::api-version/api-version-changed-same-version-is-silent",
     ],
-    notes: ["TE-oas30-exclusive-without-bound"],
     docs: [
       { openapi: "3.0.0", info: { title: "Text 1", version: "1.0.0" }, paths: {} },
       { openapi: "3.0.0", info: { title: "Text 1", version: "1.0.0" }, paths: {} },
@@ -2688,5 +2685,36 @@ export const cases: AdoptedCase[] = [
       ["openapi", "replace", "A", 1],
       ["paths/~1amber/post/responses/200/description", "replace", "A", 1],
     ],
+  },
+  {
+    id: "AD-RESPONSES-042",
+    title: "OpenAPI 3.0 exclusiveMaximum / exclusiveMinimum set to true without a bound",
+    covers: [
+      "cmx:openapitools:backcompat/NumericRangeBCTest.java::requestExclusiveMaxSet",
+      "cmx:openapitools:backcompat/NumericRangeBCTest.java::requestExclusiveMinSet",
+    ],
+    notes: ["TE-oas30-exclusive-without-bound"],
+    docs: [0, 1].map((flag) => ({
+      openapi: "3.0.0",
+      info: { title: "Text 1", version: "1.0.0" },
+      paths: {
+        "/amber": {
+          post: {
+            requestBody: {
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: { n: { type: "number", exclusiveMaximum: !!flag, exclusiveMinimum: !!flag } },
+                  },
+                },
+              },
+            },
+            responses: { "200": { description: "ok" } },
+          },
+        },
+      },
+    })),
+    expect: [],
   },
 ]

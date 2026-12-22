@@ -1917,7 +1917,8 @@
     "AD-RESPONSES-038 doc DCA",
     "AD-RESPONSES-039 doc DCA",
     "AD-RESPONSES-040 doc DCA",
-    "AD-RESPONSES-041 doc DCA"
+    "AD-RESPONSES-041 doc DCA",
+    "AD-RESPONSES-042 doc DCA"
   ],
   "test/compat/adopted/schemas.test.ts": [
     "AD-SCHEMAS-001 doc DCA",
