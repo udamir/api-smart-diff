@@ -1,7 +1,10 @@
 import { parseRef, resolvePointer } from "allof-merge"
 
+import type { JsonPath } from "json-crawl"
+
 import type { CompareSession, CompareSide } from "../types"
-import { isRefNode } from "../own"
+import { isRefNode, ownValue } from "../own"
+import { getKeyValue } from "../utils"
 
 type ParsedRef = ReturnType<typeof parseRef>
 
@@ -51,6 +54,11 @@ export const followRefs = (
       if (filePath || base) {
         return
       }
+      if (isAnchorFragment(pointer)) {
+        const path = buildAnchorIndex(root).get(decodeURIComponent(pointer))
+        current = path ? getKeyValue(root, ...path) : undefined
+        continue
+      }
       current = resolvePointer(root, pointer)
       continue
     }
@@ -63,3 +71,54 @@ export const followRefs = (
   }
   return
 }
+
+// keywords whose values are data, not schemas: an `$anchor` key inside them names nothing
+const DATA_KEYWORDS = new Set(["const", "enum", "default", "example", "examples"])
+
+/**
+ * The plain-name fragments of a document (`$anchor`, `$dynamicAnchor`, a draft-06/07 `$id: "#name"`) and the path of the
+ * schema each names; `null` for a name declared more than once (an ambiguous reference does not resolve). ISSUE-434:
+ * `#name` was read as a JSON pointer to the document root.
+ */
+export const buildAnchorIndex = (document: unknown): Map<string, JsonPath | null> => {
+  const index = new Map<string, JsonPath | null>()
+  const add = (name: unknown, path: JsonPath) => {
+    if (typeof name === "string" && name) {
+      index.set(name, index.has(name) ? null : path)
+    }
+  }
+  const stack: [unknown, JsonPath][] = [[document, []]]
+  const seen = new Set<object>()
+  while (stack.length) {
+    const [value, path] = stack.pop() as [unknown, JsonPath]
+    if (typeof value !== "object" || value === null || seen.has(value)) {
+      continue
+    }
+    seen.add(value)
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        stack.push([value[i], [...path, i]])
+      }
+      continue
+    }
+    const record = value as Record<string, unknown>
+    add(ownValue(record, "$anchor"), path)
+    const dynamic = ownValue(record, "$dynamicAnchor")
+    if (dynamic !== ownValue(record, "$anchor")) {
+      add(dynamic, path)
+    }
+    const id = ownValue(record, "$id")
+    if (typeof id === "string" && id.charAt(0) === "#" && id.length > 1) {
+      add(id.slice(1), path)
+    }
+    for (const key of Object.keys(record)) {
+      if (!DATA_KEYWORDS.has(key)) {
+        stack.push([record[key], [...path, key]])
+      }
+    }
+  }
+  return index
+}
+
+/** A fragment that is a plain name (`#item`), not a JSON pointer (`#/a/b`) and not empty. */
+export const isAnchorFragment = (pointer: string): boolean => pointer !== "" && pointer.charAt(0) !== "/"

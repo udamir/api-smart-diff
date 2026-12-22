@@ -24,6 +24,7 @@
 - An OpenAPI parameter, request body or header declared through a chain of `$ref`s or in an external document is identified by its own `in` and `name`: a path-level parameter is no longer dropped, reordered parameters report nothing, and a required one is classified as required.
 - A schema `$ref` used in several kinds of places (a query parameter, a header, a request body) is classified at each place by that place's rules: `string` → `array` is no longer non-breaking in a request body because a query parameter using the same schema came first.
 - A local reference (`#/...`) inside an `externalSources` document is resolved against that document: a change behind it is reported, and a valid reference is no longer reported as unresolvable.
+- A JSON Schema anchor reference (`$ref: "#item"` to `$anchor: item`, also `$dynamicAnchor` and a draft-07 `$id: "#item"`) is followed: a change behind it is reported where it is used; a reference to an unknown or ambiguous anchor is reported in `errors`.
 
 ## 2.0.2
 

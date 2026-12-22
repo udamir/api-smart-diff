@@ -4,6 +4,7 @@ Known limits of api-smart-diff 2.x:
 
 - **No cross-version comparison** for AsyncAPI 2.x ↔ 3.0 (`UnsupportedSpecError`). OpenAPI 3.0 ↔ 3.1 ↔ 3.2 is supported.
 - **External references** are resolved only from [`externalSources`](./options#externalsources), synchronously; nothing is fetched. Bundle multi-file documents with [api-ref-bundler](https://github.com/udamir/api-ref-bundler) or pass the referenced documents.
+- **Schema identifiers**: a `$ref` to a plain-name anchor (`#item` for `$anchor: item`, `$dynamicAnchor`, a draft-07 `$id: "#item"`) is resolved within its document; a `$ref` to a schema resource embedded under its own `$id` (`item.json` for `$id: item.json`) is not, and is reported in `errors`.
 - **Non-JSON schema formats** in AsyncAPI payloads (Avro, RAML, Protobuf, …) are compared as opaque values: a change is one `unclassified` diff.
 - **GraphQL** is compared in its GraphApi 1.0 encoding; SDL must be converted with gqlapi 0.6 or later first (GraphApi 0.1.2 documents, written by gqlapi 0.5 and earlier, throw `UnsupportedSpecError`), and executable documents (operations) are not compared.
 - **Protocol Buffers** are compared in their ProtoApi encoding: build both sides with the same protoapi version and options first. Type renames are a removal plus an addition, fields are paired by number only, there is no `CSR` category, imports are not resolved over the network or from the Buf Schema Registry, and additions to responses assume tolerant ProtoJSON readers (see [Protocol Buffers](./protoapi#tolerant-readers)).

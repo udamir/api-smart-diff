@@ -1,9 +1,9 @@
 import { type ResolutionIndex, createResolutionIndex } from "allof-merge"
 
-import { parseRefCached as parseRef } from "./ref"
+import { buildAnchorIndex, isAnchorFragment, parseRefCached as parseRef } from "./ref"
 
 import type { CompareOptions, CompareError, CompareSession, CompareSide, RefTarget } from "../types"
-import { isObject } from "../utils"
+import { getKeyValue, isObject } from "../utils"
 import { DIFF_META_KEY } from "./constants"
 
 // rule trees whose merged document holds the original input values instead of the compared ones: the ProtoApi rules,
@@ -110,6 +110,9 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
     return index
   }
 
+  // the anchors of each document (`$anchor`, `$dynamicAnchor`, `$id: "#name"`), built on the first anchor reference
+  const anchors = new WeakMap<object, Map<string, (string | number)[] | null>>()
+
   const resolveRefUncached = (side: CompareSide, root: unknown, $ref: string): RefTarget | undefined => {
     const { filePath, pointer, normalized } = parseRef($ref)
 
@@ -131,6 +134,24 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
 
     if (!isObject(document)) {
       return
+    }
+    // a plain-name fragment names the schema with that anchor (ISSUE-434)
+    if (isAnchorFragment(pointer)) {
+      let index = anchors.get(document)
+      if (!index) {
+        index = buildAnchorIndex(document)
+        anchors.set(document, index)
+      }
+      let name = pointer
+      try {
+        name = decodeURIComponent(pointer)
+      } catch {
+        // not percent-encoded
+      }
+      const anchorPath = index.get(name)
+      return anchorPath
+        ? { value: getKeyValue(document, ...anchorPath), document, path: anchorPath, ref: normalized }
+        : undefined
     }
     const path = pointerToPath(pointer)
     // fast path: a pointer without percent-encoding that walks plain containers (the common case); anything else
