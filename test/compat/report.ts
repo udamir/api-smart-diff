@@ -21,8 +21,9 @@ const coverageOnly = args.includes("--coverage")
 const filter = args.find((a) => !a.startsWith("-"))
 
 const root = path.join(import.meta.dirname, "..", "..")
-// the family of the original cases of other tools (test/compat/originals), listed by status only
-const ORIGINALS = "originals"
+// the family of the adopted cases (the tests of other tools rewritten as asd's own, test/compat/adopted), listed by
+// status only
+const ADOPTED = "adopted"
 const compatDir = import.meta.dirname
 
 const findTests = (dir: string): string[] =>
@@ -101,7 +102,7 @@ const main = async () => {
       key: "cmx",
       file: "case-matrix-originals.json",
       title:
-        "Original cases of the cross-tool case matrix (`<tool>:<test>`; run on their documents by test/compat/originals)",
+        "Original cases of the cross-tool case matrix (`<tool>:<test>`; rewritten as asd's own cases in test/compat/adopted)",
     },
     {
       key: "buf",
@@ -339,9 +340,9 @@ const main = async () => {
     const file = `cases/${family}.json`
     familyFiles[family] = file
     const family_ = (caseRecords as any[]).filter((r) => r.family === family)
-    if (family === ORIGINALS) {
-      // the original cases are data (test/resources/compat/originals/<tool>.json holds the documents, the source test
-      // and the expected diffs): only their status is listed here, one line per case, grouped by table
+    if (family === ADOPTED) {
+      // the adopted cases are data (test/compat/adopted/<category>.cases.ts holds the documents, the covered original
+      // tests and the expected diffs): only their status is listed here, one line per case, grouped by table
       const byFile: Record<string, string[]> = {}
       for (const r of family_) {
         const status = r.variants.map((v: any) => [v.name, v.asd200, v.issue ?? v.policy ?? ""].join(" ").trim())
@@ -359,7 +360,7 @@ const main = async () => {
       {
         generated: "vpx test/compat/report.ts --write",
         format:
-          "cases/<family>.json: one record per case; expected[].type maps variant -> B/N/R/D/A/U; variants[] = '<name> <D|-><C|-><A|-> [ISSUE-NN|POLICY-NN]' (2.0.0 detection / classification / annotation); cases/originals.json: per table file, one '<id> <name> <D|-><C|-><A|-> [ISSUE-NN]' line per case (documents, source test and expected diffs in test/resources/compat/originals/<tool>.json)",
+          "cases/<family>.json: one record per case; expected[].type maps variant -> B/N/R/D/A/U; variants[] = '<name> <D|-><C|-><A|-> [ISSUE-NN|POLICY-NN]' (2.0.0 detection / classification / annotation); cases/adopted.json: per table file, one '<id> <name> <D|-><C|-><A|-> [ISSUE-NN]' line per case (documents, covered original tests and expected diffs in test/compat/adopted/<category>.cases.ts)",
         families: Object.fromEntries(
           [...families].map(([k, f]) => [
             k,
@@ -432,11 +433,11 @@ const main = async () => {
   for (const [family, areas] of [...byFamily].sort()) {
     out.push(`## ${family}`)
     out.push("")
-    if (family === ORIGINALS) {
+    if (family === ADOPTED) {
       const perFile = new Map<string, number>()
       for (const recs of areas.values()) for (const rec of recs) perFile.set(rec.file, (perFile.get(rec.file) ?? 0) + 1)
       out.push(
-        "Every comparing test of another diff tool, run on its original documents (`test/resources/compat/originals/<tool>.json`; status per case in `test/compat/cases/originals.json`).",
+        "Every comparing test of another diff tool, rewritten as asd's own case (`test/compat/adopted/<category>.cases.ts`; status per case in `test/compat/cases/adopted.json`).",
       )
       out.push("")
       for (const [file, n] of [...perFile].sort(([a], [b]) => a.localeCompare(b))) out.push(`- \`${file}\`: ${n} cases`)

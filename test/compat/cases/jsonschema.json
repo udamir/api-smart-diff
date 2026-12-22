@@ -2896,9 +2896,9 @@
     "file": "test/compat/jsonschema/case-matrix.test.ts",
     "kind": "schema",
     "title": "getsentry json-schema-diff type/extend_from_const.json",
-    "before": "const hello",
+    "before": "const amber",
     "after": "type [string]",
-    "rationale": "hello is a string: every string is accepted now, a widening (getsentry: TypeAdd string, TypeRemove of the other types, ConstRemove; non-breaking)",
+    "rationale": "amber is a string: every string is accepted now, a widening (getsentry: TypeAdd string, TypeRemove of the other types, ConstRemove; non-breaking)",
     "annotation": "names the removed constant and the added type",
     "sources": [
       {
@@ -2946,8 +2946,8 @@
     "file": "test/compat/jsonschema/case-matrix.test.ts",
     "kind": "schema",
     "title": "getsentry json-schema-diff any_of/objects_2.json",
-    "before": "anyOf [{ properties { foo } }, { properties { type: const bar } }]",
-    "after": "anyOf [boolean, { title replay_recording, type object, properties { foo } }, the second branch]",
+    "before": "anyOf [{ properties { amber } }, { properties { type: const birch } }]",
+    "after": "anyOf [boolean, { title event record, type object, properties { amber } }, the second branch]",
     "rationale": "the union only widens (getsentry: no breaking change); asd pairs the edited branch with its new position and reports the inserted boolean branch",
     "annotation": "names the title, the type and the added anyOf branch",
     "sources": [

@@ -753,8 +753,8 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "OpenAPITools testDiffSameWithOneOf: a oneOf branch component renamed, every child allOf-references Pet",
-    "before": "Pet: oneOf [Cat, Dog, Lizard] with a discriminator; each child allOf [Pet]",
-    "after": "Dog renamed to MyDog with every reference",
+    "before": "Amber: oneOf [Cat, Garnet, Lizard] with a discriminator; each child allOf [Amber]",
+    "after": "Garnet renamed to Jasper with every reference",
     "rationale": "the same schemas under a new name: the comparison ends and reports the rename only",
     "annotation": "names both component keys",
     "sources": [
@@ -775,9 +775,9 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "OpenAPITools testDiffDifferentMapping: a discriminator mapping added to a recursive polymorphic schema",
-    "before": "Pet: oneOf [Cat, Dog, Lizard], discriminator { propertyName }; each child allOf [Pet]",
-    "after": "discriminator mapping { dog: Dog } added",
-    "rationale": "the comparison ends; a mapping is added (non-breaking in the response): at Pet, at the response that uses it, and in every child that inlines Pet through its allOf",
+    "before": "Amber: oneOf [Garnet, Harbor, Indigo], discriminator { propertyName }; each child allOf [Amber]",
+    "after": "discriminator mapping { harbor: Harbor } added",
+    "rationale": "the comparison ends; a mapping is added (non-breaking in the response): at Amber, at the response that uses it, and in every child that inlines Amber through its allOf",
     "annotation": "names the discriminator mapping",
     "sources": [
       {
@@ -790,11 +790,11 @@
     "variants": ["doc DCA"],
     "expected": [
       {
-        "at": "paths/~1pet~1findByStatus/get/responses/200/content/application~1json/schema/properties/pets/items/discriminator/mapping",
+        "at": "paths/~1amber~1birch/get/responses/200/content/application~1json/schema/properties/ember/items/discriminator/mapping",
         "action": "add",
         "type": { "doc": "N" }
       },
-      { "at": "components/schemas/Pet/discriminator/mapping", "action": "add", "type": { "doc": "N" } },
+      { "at": "components/schemas/Amber/discriminator/mapping", "action": "add", "type": { "doc": "N" } },
       {
         "at": ["**/oneOf/*/discriminator/mapping", "components/schemas/*/discriminator/mapping"],
         "action": "add",
@@ -809,8 +809,8 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "OpenAPITools testComposedSchema: a response schema gains oneOf of children that allOf-reference it",
-    "before": "Pet: object with pet_type; Cat, Dog, Lizard: allOf [Pet] + own property",
-    "after": "Pet gains oneOf [Cat, Dog, Lizard] and a discriminator",
+    "before": "Amber: object with fable; Garnet, Harbor, Jasper: allOf [Amber] + own property",
+    "after": "Amber gains oneOf [Garnet, Harbor, Jasper] and a discriminator",
     "rationale": "the comparison ends; the response may now take the shapes of the new branches (breaking in the response, as the originating test asserts incompatible)",
     "annotation": "names the oneOf schema",
     "sources": [
@@ -825,8 +825,8 @@
     "expected": [
       {
         "at": [
-          "paths/~1pet~1findByStatus/get/responses/200/content/application~1json/schema/oneOf/1",
-          "paths/~1pet~1findByStatus/get/responses/200/content/application~1json/schema/oneOf/2"
+          "paths/~1amber~1birch/get/responses/200/content/application~1json/schema/oneOf/1",
+          "paths/~1amber~1birch/get/responses/200/content/application~1json/schema/oneOf/2"
         ],
         "action": "add",
         "type": { "doc": "B" }
@@ -878,16 +878,16 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "fork: a recursive component behind a $ref chain inlined into the referencing component",
-    "before": "DictionaryItem: $ref DictionaryItem1; DictionaryItem1 { item: [$ref DictionaryItem1] }",
-    "after": "DictionaryItem { x-entity, item: [$ref DictionaryItem] }, DictionaryItem1 removed",
+    "before": "DictionaryItem: $ref Garnet; Garnet { ember: [$ref Garnet] }",
+    "after": "DictionaryItem { x-harbor, ember: [$ref DictionaryItem] }, Garnet removed",
     "rationale": "the same recursive structure: only the extension is added (an annotation, reported at the declaration) and the component that is no longer used is removed (unclassified, POLICY-150)",
     "annotation": "names the extension and the component",
     "sources": [{ "tool": "fork", "ref": "test/bugs.test.ts Real Data Ref with array to self - cycled path" }],
     "covers": [],
     "variants": ["doc DCA"],
     "expected": [
-      { "at": "components/schemas/DictionaryItem/x-entity", "action": "add", "type": { "doc": "A" } },
-      { "at": "components/schemas/DictionaryItem1", "action": "remove", "type": { "doc": "U" } }
+      { "at": "components/schemas/DictionaryItem/x-harbor", "action": "add", "type": { "doc": "A" } },
+      { "at": "components/schemas/Garnet", "action": "remove", "type": { "doc": "U" } }
     ]
   },
   {
@@ -930,8 +930,8 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "oasdiff request-query-param-scalar-to-constrained-array-breaking",
-    "before": "query parameter token: string",
-    "after": "token: array of strings matching ^[a-z]+$",
+    "before": "query parameter delta: string",
+    "after": "delta: array of strings matching ^[a-z]+$",
     "rationale": "a value the pattern rejects (ABC) was valid before: breaking",
     "annotation": "names the parameter and both types",
     "sources": [
@@ -944,8 +944,12 @@
     "covers": [],
     "variants": ["doc DCA"],
     "expected": [
-      { "at": "paths/~1api~1v1.0~1groups/post/parameters/0/schema/type", "action": "replace", "type": { "doc": "B" } },
-      { "at": "paths/~1api~1v1.0~1groups/post/parameters/0/schema/items", "action": "add", "type": { "doc": "N" } }
+      {
+        "at": "paths/~1amber~1birch.0~1cedar/post/parameters/0/schema/type",
+        "action": "replace",
+        "type": { "doc": "B" }
+      },
+      { "at": "paths/~1amber~1birch.0~1cedar/post/parameters/0/schema/items", "action": "add", "type": { "doc": "N" } }
     ]
   },
   {
@@ -989,9 +993,9 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "oasdiff TestOpenAPI31_UnevaluatedPropertiesBool: unevaluatedProperties: false next to additionalProperties: true",
-    "before": "object, additionalProperties: true, allOf [$ref Base] (request and response)",
+    "before": "object, additionalProperties: true, allOf [$ref Birch] (request and response)",
     "after": "unevaluatedProperties: false added",
-    "rationale": "additionalProperties already evaluates every property Base does not name, so unevaluatedProperties applies to none: an annotation (oasdiff's test asserts the keyword diff only)",
+    "rationale": "additionalProperties already evaluates every property Birch does not name, so unevaluatedProperties applies to none: an annotation (oasdiff's test asserts the keyword diff only)",
     "annotation": "names unevaluated properties",
     "sources": [
       {
@@ -1005,8 +1009,8 @@
     "expected": [
       {
         "at": [
-          "paths/~1test/post/requestBody/content/application~1json/schema/unevaluatedProperties",
-          "paths/~1test/post/responses/200/content/application~1json/schema/unevaluatedProperties"
+          "paths/~1amber/post/requestBody/content/application~1json/schema/unevaluatedProperties",
+          "paths/~1amber/post/responses/200/content/application~1json/schema/unevaluatedProperties"
         ],
         "action": "add",
         "type": { "doc": "A" }
@@ -1069,7 +1073,7 @@
     "kind": "doc",
     "title": "libopenapi TestComparePathItem_V3_AddParamRequired",
     "before": "path item /x without operations, with a summary only",
-    "after": "parameters with a required parameter burgerId (in: head) added",
+    "after": "parameters with a required parameter amber (in: head) added",
     "rationale": "a required path-level request parameter added: breaking (libopenapi: 1 breaking change)",
     "annotation": "names the parameter",
     "sources": [
@@ -1106,19 +1110,19 @@
     "expected": [
       {
         "at": [
-          "paths/~1api~1test1/get/parameters/0",
-          "paths/~1api~1test1/post/parameters/0",
-          "paths/~1api~1test2/get/parameters/0",
-          "paths/~1api~1test4/parameters/0"
+          "paths/~1amber~1birch/get/parameters/0",
+          "paths/~1amber~1birch/post/parameters/0",
+          "paths/~1amber~1delta/get/parameters/0",
+          "paths/~1amber~1garnet/parameters/0"
         ],
         "action": "remove",
         "type": { "doc": "B" }
       },
       {
         "at": [
-          "paths/~1api~1test1/get/parameters/0",
-          "paths/~1api~1test2/get/parameters/0",
-          "paths/~1api~1test3/get/parameters/0"
+          "paths/~1amber~1birch/get/parameters/0",
+          "paths/~1amber~1delta/get/parameters/0",
+          "paths/~1amber~1fable/get/parameters/0"
         ],
         "action": "add",
         "type": { "doc": "N" }
@@ -1161,8 +1165,8 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "oasdiff request-property-one-of-wrapping-is-breaking",
-    "before": "object { foo, bar, baz }, required [foo, bar]",
-    "after": "oneOf [the object with required [foo], the object with required [bar]]",
+    "before": "object { amber, birch, cedar }, required [amber, birch]",
+    "after": "oneOf [the object with required [amber], the object with required [birch]]",
     "rationale": "every payload valid before matches both branches: breaking (oasdiff: request-body-wrapped-in-one-of ERR)",
     "annotation": "names the added oneOf branch",
     "sources": [
@@ -1235,7 +1239,11 @@
     "covers": [],
     "variants": ["doc DCA"],
     "expected": [
-      { "at": "paths/~1api~1v1.0~1groups/post/parameters/0/schema/type/0", "action": "replace", "type": { "doc": "N" } }
+      {
+        "at": "paths/~1cedar~1delta.0~1ember/post/parameters/0/schema/type/0",
+        "action": "replace",
+        "type": { "doc": "N" }
+      }
     ]
   },
   {
@@ -1265,8 +1273,8 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "oasdiff component-security-api-key-header-name-case-changed",
-    "before": "apiKey scheme api_key in header X-API-Key, used by the root security",
-    "after": "name x-api-key",
+    "before": "apiKey scheme amber in header X-BIRCH-Key, used by the root security",
+    "after": "name x-birch-key",
     "rationale": "the same header: no API change (oasdiff: no change; asd reports the case change as an annotation)",
     "annotation": "names the scheme",
     "sources": [
@@ -1278,7 +1286,7 @@
     ],
     "covers": [],
     "variants": ["doc DCA"],
-    "expected": [{ "at": "components/securitySchemes/api_key/name", "action": "replace", "type": { "doc": "A" } }]
+    "expected": [{ "at": "components/securitySchemes/amber/name", "action": "replace", "type": { "doc": "A" } }]
   },
   {
     "id": "OAS-CMX-021",
@@ -1331,8 +1339,8 @@
     "expected": [
       {
         "at": [
-          "paths/~1products/post/requestBody/content/application~1json/schema/prefixItems",
-          "paths/~1products/post/responses/200/content/application~1json/schema/prefixItems"
+          "paths/~1amber/post/requestBody/content/application~1json/schema/prefixItems",
+          "paths/~1amber/post/responses/200/content/application~1json/schema/prefixItems"
         ],
         "action": "add",
         "type": { "doc": "A" }
@@ -1459,9 +1467,9 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "libopenapi TestCompareSchemas_InlineObjectWrappedInOneOfRefIsNotBreaking",
-    "before": "Widget.config: type [object, null] with properties, used in a request and a response",
-    "after": "Widget.config: oneOf [$ref Config, { type: null }], Config the same object",
-    "rationale": "the same values are accepted: not breaking (libopenapi: 0 breaking changes); only Config is added",
+    "before": "Amber.birch: type [object, null] with properties, used in a request and a response",
+    "after": "Amber.birch: oneOf [$ref Birch, { type: null }], Birch the same object",
+    "rationale": "the same values are accepted: not breaking (libopenapi: 0 breaking changes); only Birch is added",
     "annotation": "names the component",
     "sources": [
       {
@@ -1472,7 +1480,7 @@
     ],
     "covers": [],
     "variants": ["doc DCA"],
-    "expected": [{ "at": "components/schemas/Config", "action": "add", "type": { "doc": "N" } }]
+    "expected": [{ "at": "components/schemas/Birch", "action": "add", "type": { "doc": "N" } }]
   },
   {
     "id": "OAS-CMX-028",
@@ -1506,8 +1514,8 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "oasdiff TestRequestParameterWebhookPathLevel",
-    "before": "OpenAPI 3.0.3 document with webhooks.newPet and a path-level query parameter limit, optional",
-    "after": "limit required",
+    "before": "OpenAPI 3.0.3 document with webhooks.amber and a path-level query parameter birch, optional",
+    "after": "birch required",
     "rationale": "`webhooks` is not an OpenAPI 3.0 field: unclassified (oasdiff: INFO request-parameter-became-required)",
     "annotation": "names the parameter position and the webhook",
     "sources": [
@@ -1519,7 +1527,7 @@
     ],
     "covers": [],
     "variants": ["doc DCA"],
-    "expected": [{ "at": "webhooks/newPet/parameters/0/required", "action": "replace", "type": { "doc": "U" } }]
+    "expected": [{ "at": "webhooks/amber/parameters/0/required", "action": "replace", "type": { "doc": "U" } }]
   },
   {
     "id": "OAS-CMX-030",
@@ -1551,7 +1559,7 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "libopenapi TestCompareSchemas_Schema_AddExamplesMap",
-    "before": "SomePayload: type object with a contradicting array subschema carrying an example (no operation uses it)",
+    "before": "Amber: type object with a contradicting array subschema carrying an example (no operation uses it)",
     "after": "the example changed",
     "rationale": "a documentation change of an unused component: unclassified (libopenapi: 1 non-breaking change); before, two unsatisfiable schemas were equal and nothing was reported",
     "annotation": "names the example and the component",
@@ -1565,7 +1573,7 @@
     "covers": [],
     "variants": ["doc DCA"],
     "expected": [
-      { "at": "components/schemas/SomePayload/oneOf/0/example/oh", "action": "replace", "type": { "doc": "U" } }
+      { "at": "components/schemas/Amber/oneOf/0/example/birch", "action": "replace", "type": { "doc": "U" } }
     ]
   },
   {
@@ -1575,7 +1583,7 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "libopenapi TestCompareSchemas_Schema_AddExamplesArray",
-    "before": "SomePayload: type object with a contradicting array subschema carrying an example (no operation uses it)",
+    "before": "Amber: type object with a contradicting array subschema carrying an example (no operation uses it)",
     "after": "the example changed",
     "rationale": "a documentation change of an unused component: unclassified (libopenapi: 1 non-breaking change); before, two unsatisfiable schemas were equal and nothing was reported",
     "annotation": "names the example and the component",
@@ -1588,7 +1596,7 @@
     ],
     "covers": [],
     "variants": ["doc DCA"],
-    "expected": [{ "at": "components/schemas/SomePayload/oneOf/0/example/*", "action": "add", "type": { "doc": "U" } }]
+    "expected": [{ "at": "components/schemas/Amber/oneOf/0/example/*", "action": "add", "type": { "doc": "U" } }]
   },
   {
     "id": "OAS-CMX-033",
@@ -1597,7 +1605,7 @@
     "file": "test/compat/openapi/case-matrix.test.ts",
     "kind": "doc",
     "title": "libopenapi TestCompareSchemas_Schema_AddExamplesArray_AllOf",
-    "before": "SomePayload: type object with a contradicting array subschema carrying an example (no operation uses it)",
+    "before": "Amber: type object with a contradicting array subschema carrying an example (no operation uses it)",
     "after": "the example changed",
     "rationale": "a documentation change of an unused component: unclassified (libopenapi: 1 non-breaking change); before, two unsatisfiable schemas were equal and nothing was reported",
     "annotation": "names the example and the component",
@@ -1610,7 +1618,7 @@
     ],
     "covers": [],
     "variants": ["doc DCA"],
-    "expected": [{ "at": "components/schemas/SomePayload/allOf/0/example/*", "action": "add", "type": { "doc": "U" } }]
+    "expected": [{ "at": "components/schemas/Amber/allOf/0/example/*", "action": "add", "type": { "doc": "U" } }]
   },
   {
     "id": "OAS-CMX-034",
@@ -1677,7 +1685,7 @@
     "kind": "doc",
     "title": "libopenapi TestCompareSchemas_CheckRefChangeCircular_Left",
     "before": "OK: { $ref: OK } (a reference to itself), used by a request and a response",
-    "after": "OK: { $ref: Yo }, Yo: { type: int }",
+    "after": "OK: { $ref: Amber }, Amber: { type: int }",
     "rationale": "the before schema is no schema (a reference loop): the reference is replaced, unclassified, at the component and at each usage",
     "annotation": "names the reference",
     "sources": [
@@ -1768,7 +1776,12 @@
     "after": "Entry.first: { $ref: First }",
     "rationale": "only the description is removed: the recursion behind the reference is the same on both sides and unrolls to the same depth",
     "annotation": "names the property and the component",
-    "sources": [{ "tool": "asd", "ref": "temp/originals-fixes/i456b (OpenAPI 3.1 form of ORIG-OAT-0068)" }],
+    "sources": [
+      {
+        "tool": "asd",
+        "ref": "temp/originals-fixes/i456b (OpenAPI 3.1 form of AD-COMBINATORS-143 (openapitools RecursiveSchemaTest testDiffAllOfWrappedAgainstBareCycle))"
+      }
+    ],
     "covers": [],
     "variants": ["doc DCA"],
     "expected": [

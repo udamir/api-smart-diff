@@ -1,7 +1,15 @@
 {
   "generated": "vpx test/compat/report.ts --write",
-  "format": "cases/<family>.json: one record per case; expected[].type maps variant -> B/N/R/D/A/U; variants[] = '<name> <D|-><C|-><A|-> [ISSUE-NN|POLICY-NN]' (2.0.0 detection / classification / annotation); cases/originals.json: per table file, one '<id> <name> <D|-><C|-><A|-> [ISSUE-NN]' line per case (documents, source test and expected diffs in test/resources/compat/originals/<tool>.json)",
+  "format": "cases/<family>.json: one record per case; expected[].type maps variant -> B/N/R/D/A/U; variants[] = '<name> <D|-><C|-><A|-> [ISSUE-NN|POLICY-NN]' (2.0.0 detection / classification / annotation); cases/adopted.json: per table file, one '<id> <name> <D|-><C|-><A|-> [ISSUE-NN]' line per case (documents, covered original tests and expected diffs in test/compat/adopted/<category>.cases.ts)",
   "families": {
+    "adopted": {
+      "cases": 2349,
+      "variants": 2349,
+      "detected": 2349,
+      "classified": 2349,
+      "annotated": 2349,
+      "passing": 2349
+    },
     "asyncapi": {
       "cases": 356,
       "variants": 772,
@@ -50,14 +58,6 @@
       "annotated": 950,
       "passing": 950
     },
-    "originals": {
-      "cases": 9460,
-      "variants": 9460,
-      "detected": 9460,
-      "classified": 9460,
-      "annotated": 9460,
-      "passing": 9460
-    },
     "protoapi": {
       "cases": 101,
       "variants": 416,
@@ -68,12 +68,12 @@
     }
   },
   "files": {
+    "adopted": "cases/adopted.json",
     "asyncapi": "cases/asyncapi.json",
     "core": "cases/core.json",
     "graphql": "cases/graphql.json",
     "jsonschema": "cases/jsonschema.json",
     "openapi": "cases/openapi.json",
-    "originals": "cases/originals.json",
     "protoapi": "cases/protoapi.json"
   },
   "coverage": {
