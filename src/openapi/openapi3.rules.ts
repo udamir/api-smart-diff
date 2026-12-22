@@ -1,4 +1,5 @@
 import {
+  apiKeyNameClassifier,
   caseInsensitiveValue,
   componentOf,
   mediaTypeRemoveClassifier,
@@ -530,7 +531,7 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
     transform: referenceOverride,
     "/type": { $: scheme([breaking, nonBreaking, breaking]) },
     "/description": { $: allAnnotation },
-    "/name": { $: scheme([breaking, nonBreaking, breaking]) },
+    "/name": { $: scheme([breaking, nonBreaking, apiKeyNameClassifier(breaking)]) },
     "/in": { $: scheme([breaking, nonBreaking, breaking]) },
     // HTTP authentication scheme names are case-insensitive (RFC 9110 §11.1; ISSUE-77)
     "/scheme": { $: scheme([breaking, nonBreaking, caseInsensitiveValue(breaking)]) },

@@ -673,6 +673,49 @@ const cases: CompatCase[] = [
       },
     ],
   },
+  // ISSUE-448: the name of an apiKey header scheme is an HTTP header name, compared case-insensitively
+  {
+    kind: "doc",
+    id: "OAS-CMX-019",
+    area: "security",
+    title: "apiKey scheme header name changed only in case",
+    before: "apiKey scheme k: in header (or query), name X-API-Key, required by GET /a",
+    after: "name x-api-key",
+    rationale:
+      "header names are case-insensitive (RFC 9110 §5.1): the credential goes in the same header (annotation); a query parameter name is case-sensitive (breaking)",
+    annotation: "names the scheme and both names",
+    sources: [oasdiff("data/cases/security/component-security-api-key-header-name-case-changed (reduced)")],
+    docs: Object.fromEntries(
+      (["header", "query"] as const).map((where) => [
+        where,
+        ["X-API-Key", "x-api-key"].map((name) => ({
+          openapi: "3.1.0",
+          info,
+          paths: { "/a": { get: { security: [{ k: [] }], responses: ok } } },
+          components: { securitySchemes: { k: { type: "apiKey", in: where, name } } },
+        })),
+      ]),
+    ),
+    expect: {
+      header: [{ at: "components/securitySchemes/k/name", action: "replace", type: annotation, mentions: ["k"] }],
+      query: [{ at: "components/securitySchemes/k/name", action: "replace", type: breaking, mentions: ["k"] }],
+    },
+  },
+  {
+    kind: "doc",
+    id: "OAS-CMX-020",
+    area: "security",
+    title: "oasdiff component-security-api-key-header-name-case-changed",
+    before: "apiKey scheme api_key in header X-API-Key, used by the root security",
+    after: "name x-api-key",
+    rationale: "the same header: no API change (oasdiff: no change; asd reports the case change as an annotation)",
+    annotation: "names the scheme",
+    sources: [oasdiff("data/cases/security/component-security-api-key-header-name-case-changed", "no change")],
+    docs: original("oasdiff/security.component-security-api-key-header-name-case-changed"),
+    expect: [
+      { at: "components/securitySchemes/api_key/name", action: "replace", type: annotation, mentions: ["api_key"] },
+    ],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)

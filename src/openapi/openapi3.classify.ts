@@ -450,6 +450,17 @@ export const caseInsensitiveValue =
       : otherwise
 
 /**
+ * The `name` of an apiKey security scheme: a header name is case-insensitive (RFC 9110 §5.1), so a case-only change in
+ * a header scheme sends the credential in the same header (ISSUE-448).
+ */
+export const apiKeyNameClassifier =
+  (otherwise: DiffType): DiffTypeClassifier =>
+  (ctx) =>
+    getKeyValue(ctx.before.parent, "in") === "header" && getKeyValue(ctx.after.parent, "in") === "header"
+      ? caseInsensitiveValue(otherwise)(ctx)
+      : otherwise
+
+/**
  * A removed component (`components.<kind>.<name>`) is unclassified: a component has no effect of its own, the effects
  * of the change are reported at its usages, e.g. a removed operation or a difference between the component and an
  * inline copy (POLICY-150, replacing POLICY-18 (b)).

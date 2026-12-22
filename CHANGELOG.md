@@ -38,6 +38,7 @@
 - Path-level `parameters` added or removed as a whole on a path without operations are classified as request parameters: a new required parameter is breaking, a new optional one non-breaking. An `additionalOperations` key in an OpenAPI 3.0 / 3.1 path item is no longer read as an operation.
 - A request body rewritten as a `oneOf` whose branches each accept every previously valid payload (so every such payload now matches two branches) is breaking.
 - A type list is compared as a set: `type: [integer, string]` → `[number, string]` is non-breaking in a request (every integer is a number) instead of a breaking replacement.
+- The `name` of an apiKey security scheme sent in a header is compared case-insensitively: `X-API-Key` → `x-api-key` is an annotation, not a breaking change.
 
 ## 2.0.2
 
