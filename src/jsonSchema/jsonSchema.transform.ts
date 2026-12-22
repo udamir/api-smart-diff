@@ -392,6 +392,7 @@ export const jsonSchemaMergeAllOf =
     if (!bMerge && !aMerge) {
       return [before, after]
     }
+    ctx.session.mergedValues = true
     let _before = bMerge
       ? unsatisfiableAsFalse(
           getSessionMerger(ctx.session, ctx.before.root, rules, siblingOptions).merge(before, {

@@ -170,6 +170,7 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
     annotateHook: options.annotateHook,
     unclassifiedComponents: options.components === "unclassified",
     reportCount: 0,
+    mergedValues: false,
   }
   return session
 }

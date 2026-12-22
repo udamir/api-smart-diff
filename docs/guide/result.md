@@ -28,7 +28,7 @@ type Diff = {
 - **`path`** — always a path in the **before** document, except for added nodes, which only exist in the after document. Keys are matched before they are compared, so a renamed path template or a reordered parameter list still produces diffs at the right place; the item of a reordered array is identified by its before index (and a change inside a reordered `oneOf` / `anyOf` branch by the branch's after index).
 - **`type`** — the [classification](./classification).
 - **`scope`** — the direction of the location (inside `not` too, where the classification reads the opposite direction); see [Direction and scopes](./scopes).
-- **`origin`** — a change inside a `$ref` target is reported at the usage location (`path`) with `origin` pointing at the declaration it comes from. See [Components and $ref](./components).
+- **`origin`** — a change inside a `$ref` target is reported at the usage location (`path`) with `origin` pointing at the declaration it comes from, also when the target is an item of a merged `allOf`. A value that several `allOf` items contribute to (a `required` name listed in two of them) has no `origin`. See [Components and $ref](./components).
 - **`description`** — see [Descriptions](./descriptions).
 
 `diffs` lists removals and renames of a node's children first, then the changes inside the children, then additions, in document order.

@@ -103,4 +103,7 @@ export interface CompareSession {
   unclassifiedComponents: boolean
   // number of errors reported in this session (through `onError` or into `errors`)
   reportCount: number
+  // a node of this session was compared as a value merged from several places (an allOf merge): diffs then look up
+  // the declaration their value comes from (`mergedDeclarationPaths`, ISSUE-427)
+  mergedValues: boolean
 }

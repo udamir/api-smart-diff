@@ -570,3 +570,114 @@ describe("Block B4 — a change of B in a `{ $ref: B, nullable: true }` branch",
     })
   }
 })
+
+// ISSUE-427 (fixed): a change inside a component used through `allOf: [{ $ref: X }, ...]` was reported at the merged
+// usage path without `origin` (the merge inlines the target, so no `$ref` resolution set it), unlike a plain `$ref`
+// usage. `origin` now names the declaration when the value comes from a single `$ref` item; `path` is unchanged.
+describe("Block B4 — origin of a change from an allOf `$ref` item (ISSUE-427)", () => {
+  const C = (name: string) => `#/components/schemas/${name}`
+  const doc = (version: string, response: boolean, schema: unknown, schemas: Record<string, unknown>) => ({
+    openapi: version,
+    info: { title: "t", version: "1" },
+    paths: {
+      "/p": response
+        ? { get: { responses: { 200: { description: "ok", content: { "application/json": { schema } } } } } }
+        : { post: { requestBody: { content: { "application/json": { schema } } }, responses: {} } },
+    },
+    components: { schemas },
+  })
+  const run = (
+    version: string,
+    response: boolean,
+    schema: unknown,
+    [before, after]: [Record<string, unknown>, Record<string, unknown>],
+    afterSchema = schema,
+  ) => apiCompare(doc(version, response, schema, before), doc(version, response, afterSchema, after), { metaKey }).diffs
+  const show = (diffs: { path: unknown[]; action: string; origin?: { before: unknown[]; after: unknown[] } }[]) =>
+    diffs.map((d) => [
+      d.path.slice(d.path.indexOf("schema") + 1).join("/") || d.path.join("/"),
+      d.action,
+      d.origin?.before.join("/"),
+      d.origin?.after.join("/"),
+    ])
+  const obj = (properties: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    type: "object",
+    properties,
+    ...extra,
+  })
+  const Base = obj({ a: s })
+
+  for (const version of ["3.0.3", "3.1.0"]) {
+    for (const response of [false, true]) {
+      const where = `${version} ${response ? "response" : "request"}`
+      const usage = { allOf: [{ $ref: C("Base") }, { $ref: C("Ext") }] }
+
+      it(`B4.40 ${where}: a property added in one of two allOf $ref items has the item's declaration as origin`, () => {
+        const diffs = run(version, response, usage, [
+          { Base, Ext: obj({ x: s }) },
+          { Base, Ext: obj({ x: s, b: s }) },
+        ])
+        const ext = "components/schemas/Ext/properties/b"
+        expect(show(diffs)).toEqual([
+          ["properties/b", "add", ext, ext],
+          [ext, "add", undefined, undefined],
+        ])
+        // and back
+        expect(
+          show(
+            run(version, response, usage, [
+              { Base, Ext: obj({ x: s, b: s }) },
+              { Base, Ext: obj({ x: s }) },
+            ]),
+          ),
+        ).toEqual([
+          ["properties/b", "remove", ext, ext],
+          [ext, "remove", undefined, undefined],
+        ])
+      })
+
+      it(`B4.41 ${where}: a type changed in a single allOf $ref item, as for a plain $ref`, () => {
+        const before = { Base, Ext: obj({ b: s }) }
+        const after = { Base, Ext: obj({ b: n }) }
+        const plain = show(run(version, response, { $ref: C("Ext") }, [before, after]))
+        const single = show(run(version, response, { allOf: [{ $ref: C("Ext") }] }, [before, after]))
+        const type = "components/schemas/Ext/properties/b/type"
+        expect(plain[0]).toEqual(["properties/b/type", "replace", type, type])
+        expect(single[0]).toEqual(plain[0])
+        expect(show(run(version, response, usage, [before, after]))[0]).toEqual(plain[0])
+      })
+
+      it(`B4.42 ${where}: a value contributed by several allOf items or an inline item has no origin`, () => {
+        // `a` is required by both items: the merged `required` item comes from two declarations
+        const both = (required: string[]) => ({
+          Base: obj({ a: s }, { required }),
+          Ext: obj({ x: s }, { required }),
+        })
+        expect(show(run(version, response, usage, [both(["a"]), both([])]))).toEqual([
+          ["required/0", "remove", undefined, undefined],
+          ["components/schemas/Base/required/0", "remove", undefined, undefined],
+          ["components/schemas/Ext/required/0", "remove", undefined, undefined],
+        ])
+        // an inline item of the usage is the usage itself
+        const inline = (properties: Record<string, unknown>) => ({ allOf: [{ $ref: C("Base") }, obj(properties)] })
+        expect(show(run(version, response, inline({}), [{ Base }, { Base }], inline({ c: s })))).toEqual([
+          ["properties/c", "add", undefined, undefined],
+        ])
+      })
+
+      it(`B4.43 ${where}: a component that is an allOf of $refs, used by a plain $ref`, () => {
+        const Pet = { allOf: [{ $ref: C("Base") }, { $ref: C("Ext") }] }
+        const diffs = run(version, response, { $ref: C("Pet") }, [
+          { Base, Ext: obj({ b: s }), Pet },
+          { Base, Ext: obj({ b: n }), Pet },
+        ])
+        const type = "components/schemas/Ext/properties/b/type"
+        expect(show(diffs)).toEqual([
+          ["properties/b/type", "replace", type, type],
+          ["components/schemas/Ext/properties/b/type", "replace", undefined, undefined],
+          ["components/schemas/Pet/properties/b/type", "replace", type, type],
+        ])
+      })
+    }
+  }
+})

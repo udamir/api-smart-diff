@@ -29,6 +29,7 @@ import {
 import { getKeyValue, joinPath, isFunc, isObject } from "../utils"
 import { resolveClassifyTuple, ruleView } from "./rules"
 import { componentUsageScopes, findComponentRoot } from "./usage"
+import { mergedDeclarationPaths } from "./provenance"
 
 const actionIndex = (action: ActionType): 0 | 1 | 2 =>
   action === DiffAction.add ? 0 : action === DiffAction.remove ? 1 : 2
@@ -245,8 +246,17 @@ const completeDiff = (_diff: Diff, ctx: CompareContext): Diff => {
     return _diff
   }
 
-  const bOrigin = ctx.before.origin
-  const aOrigin = ctx.after.origin
+  let bOrigin = ctx.before.origin
+  let aOrigin = ctx.after.origin
+  // a value merged from an allOf `$ref` item (or another merge of the normalization) has that declaration as origin, as
+  // a value inside a plain `$ref` target has (ISSUE-427); only checked in a session that merged something
+  if (ctx.session.mergedValues) {
+    const declared = mergedDeclarationPaths(_diff.action, ctx)
+    if (declared) {
+      bOrigin = declared.before ?? bOrigin
+      aOrigin = declared.after ?? aOrigin
+    }
+  }
   if (bOrigin || aOrigin) {
     const before = bOrigin ?? ctx.before.path
     const after = aOrigin ?? ctx.after.path

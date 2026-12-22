@@ -56,6 +56,7 @@ const usages = diffs.filter((diff) => diff.path[0] !== "components")
 - `$ref`s with sibling keywords are supported (validation siblings apply in OpenAPI 3.0 too); OpenAPI 3.1 Reference Object `summary` / `description` overrides are compared.
 - A `$ref` may point anywhere in the document. In a JSON Schema whose definitions live under a key that is not a schema keyword (`#/defs/A` instead of `#/$defs/A`), a change of a definition is classified at each usage; the definition itself is reported `unclassified`. Keys that are not schema keywords (extensions, such containers) next to `oneOf`, `anyOf`, `allOf` or a `$ref` are compared where they are written.
 - An unchanged `$ref` stays a `$ref` in the merged document; a `$ref` whose target changed is inlined at the usage (see [Result](./result#merged-document)).
+- `allOf` is merged, so a change in a component used as `allOf: [{ $ref: Base }, { $ref: Ext }]` is reported at the merged path (`.../schema/properties/b`) with `origin` naming the component it comes from (`components/schemas/Ext/properties/b`). With [`notMergeAllOf: true`](./options) the path follows the `allOf` items instead.
 - A reference that only follows a [rename](./renames) is no change.
 
 ## Repointed references
