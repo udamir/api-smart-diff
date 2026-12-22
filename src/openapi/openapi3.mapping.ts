@@ -1,7 +1,6 @@
 import type { CompareContext, MapKeysResult, MappingResolver } from "../types"
 import { getStringValue, isObject, objectKeys } from "../utils"
-import { componentRenames, mapPathParams, securitySchemeRenames } from "./openapi3.utils"
-import { resolveRef } from "../jsonSchema"
+import { componentRenames, mapPathParams, refResolver, securitySchemeRenames } from "./openapi3.utils"
 import { equalKeysShortcut, identityOnEqualKeys, objectMappingResolver, withRenamedKeys } from "../core"
 
 const OPERATION_KEYS = ["get", "put", "post", "delete", "options", "head", "patch", "trace", "query"]
@@ -19,8 +18,8 @@ const serverPath = (servers: unknown): string | undefined => {
  * The prefix the servers add to a path: the servers of every operation when they agree, else of the path item, else
  * of the document (ISSUE-80).
  */
-const pathPrefix = (root: unknown, pathItem: unknown): string => {
-  const item = resolveRef(pathItem, root)
+const pathPrefix = (root: unknown, pathItem: unknown, resolve: (value: unknown) => unknown): string => {
+  const item = resolve(pathItem)
   if (isObject(item)) {
     const own = OPERATION_KEYS.filter((method) => isObject(item[method])).map((method) =>
       serverPath((item[method] as Record<string, unknown>).servers),
@@ -88,15 +87,21 @@ export const pathMappingResolver: MappingResolver<string> = identityOnEqualKeys(
     if (unmapped.length && mappedIndex.size) {
       const bRoot = ctx?.before?.root
       const aRoot = ctx?.after?.root
-      const effective = (root: unknown, map: Record<string, unknown>, key: string) =>
-        template(collapse(`${pathPrefix(root, map[key])}/${key}`))
+      const bResolve = refResolver(ctx, "before")
+      const aResolve = refResolver(ctx, "after")
+      const effective = (
+        root: unknown,
+        map: Record<string, unknown>,
+        key: string,
+        resolve: (value: unknown) => unknown,
+      ) => template(collapse(`${pathPrefix(root, map[key], resolve)}/${key}`))
       const afterEffective = new Map<number, string>()
       for (const j of mappedIndex) {
-        afterEffective.set(j, effective(aRoot, after, afterKeys[j]))
+        afterEffective.set(j, effective(aRoot, after, afterKeys[j], aResolve))
       }
       for (let k = 0; k < unmapped.length; k++) {
         const i = unmapped[k]
-        const key = effective(bRoot, before, beforeKeys[i])
+        const key = effective(bRoot, before, beforeKeys[i], bResolve)
         for (const [j, afterKey] of afterEffective) {
           if (afterKey === key) {
             result.mapped[beforeKeys[i]] = afterKeys[j]
@@ -126,8 +131,8 @@ export const paramMappingResolver: MappingResolver<number> = (before, after, ctx
 
   const pathParamMapping = mapPathParams(ctx)
   const mappedIndex = new Set(after.keys())
-  const _before = before.map((b) => resolveRef(b, ctx.before.root))
-  const _after = after.map((a) => resolveRef(a, ctx.after.root))
+  const _before = before.map(refResolver(ctx, "before"))
+  const _after = after.map(refResolver(ctx, "after"))
 
   for (let i = 0; i < _before.length; i++) {
     const beforeIn = getStringValue(_before[i], "in")

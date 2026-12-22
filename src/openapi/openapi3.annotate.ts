@@ -19,6 +19,7 @@ import {
   describePath,
   extensionChangeAnnotation,
   fallbackAnnotation,
+  followRefs,
   FREE_TEXT_LENGTH,
   formatParam,
   isFreeTextKey,
@@ -26,7 +27,7 @@ import {
   renamedEntryOf,
   ruleView,
 } from "../core"
-import { jsonSchemaAnnotations, keywordValues, resolveRef, SCHEMA_KIND, schemaContainer } from "../jsonSchema"
+import { jsonSchemaAnnotations, keywordValues, SCHEMA_KIND, schemaContainer } from "../jsonSchema"
 import { getKeyValue, getStringValue, isArray, isObject, isString } from "../utils"
 
 const openApiAnnotations = {
@@ -237,7 +238,8 @@ const serverName = (root: unknown, path: JsonPath): string | undefined => {
 }
 
 const parameterName = (root: unknown, path: JsonPath): string | undefined => {
-  const parameter = resolveRef(getKeyValue(root, ...path), root)
+  // the document alone: a chain of local references (`followRefs` without a session)
+  const parameter = followRefs(getKeyValue(root, ...path), undefined, "before", root)
   const name = getStringValue(parameter, "name")
   const location = getStringValue(parameter, "in")
   return name === undefined ? undefined : location ? `${location} parameter \`${name}\`` : `parameter \`${name}\``
@@ -375,7 +377,12 @@ const locateFrom = (start: NodeContext | undefined, ctx?: CompareContext): OpenA
         }
         break
       case "parameter": {
-        const param = resolveRef(node.value, node.root)
+        const param = followRefs(
+          node.value,
+          ctx?.session,
+          node.root === ctx?.before.root ? "before" : "after",
+          node.root,
+        )
         location.parameter = { in: getStringValue(param, "in"), name: getStringValue(param, "name") ?? String(key) }
         break
       }

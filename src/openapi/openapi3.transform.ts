@@ -2,14 +2,13 @@ import type { CompareContext, CompareTransformResolver } from "../types"
 import { getStringValue, isObject, isPlainObject, objectKeys, setKeyValue } from "../utils"
 import { pathMappingResolver } from "./openapi3.mapping"
 import { compareTransformationFactory, isExtensionKey } from "../core"
-import { getDefaultStyle } from "./openapi3.utils"
-import { resolveRef } from "../jsonSchema"
+import { getDefaultStyle, refResolver } from "./openapi3.utils"
 import { type OpenApiProfile, openApiProfile } from "./openapi3.profile"
 
 export const httpMethods = ["get", "put", "post", "delete", "options", "head", "patch", "trace", "query"] as const
 
-const paramIdentity = (param: unknown, root: unknown) => {
-  const resolved = resolveRef(param, root)
+const paramIdentity = (param: unknown, resolve: (value: unknown) => unknown) => {
+  const resolved = resolve(param)
   const location = getStringValue(resolved, "in") ?? ""
   const name = getStringValue(resolved, "name") ?? ""
   // header names are case-insensitive (ISSUE-74)
@@ -47,7 +46,7 @@ export const createPathItemsTransform = (profile: OpenApiProfile): CompareTransf
   const keepsParameters = (value: unknown) =>
     isPlainObject(value) && !("$ref" in value) && Array.isArray(value.parameters) && !hasOperations(value)
 
-  const lift = (value: unknown, root: unknown, keep: boolean) => {
+  const lift = (value: unknown, resolve: (value: unknown) => unknown, keep: boolean) => {
     if (!isPlainObject(value) || "$ref" in value) {
       return value
     }
@@ -82,10 +81,10 @@ export const createPathItemsTransform = (profile: OpenApiProfile): CompareTransf
 
     const attribute = (operation: Record<string, unknown>) => {
       const own = Array.isArray(operation.parameters) ? operation.parameters : []
-      const overridden = new Set(own.map((param) => paramIdentity(param, root)))
+      const overridden = new Set(own.map((param) => paramIdentity(param, resolve)))
       return {
         ...operation,
-        parameters: [...own, ...parameters.filter((param) => !overridden.has(paramIdentity(param, root)))],
+        parameters: [...own, ...parameters.filter((param) => !overridden.has(paramIdentity(param, resolve)))],
       }
     }
 
@@ -119,8 +118,8 @@ export const createPathItemsTransform = (profile: OpenApiProfile): CompareTransf
 
   return (before, after, ctx) => {
     const keep = keepsParameters(before) || keepsParameters(after)
-    const b = lift(before, ctx?.before.root, keep)
-    const a = lift(after, ctx?.after.root, keep)
+    const b = lift(before, refResolver(ctx, "before"), keep)
+    const a = lift(after, refResolver(ctx, "after"), keep)
     return [align(b, a), align(a, b)]
   }
 }
@@ -281,10 +280,7 @@ const applyOverride = (value: unknown, side: "before" | "after", ctx: CompareCon
   if (!override || !ctx) {
     return value
   }
-  let target: unknown = value
-  for (let hops = 0; hops < 16 && isPlainObject(target) && typeof target.$ref === "string"; hops++) {
-    target = ctx.session.resolveRef(side, ctx[side].root, target.$ref)?.value
-  }
+  const target = refResolver(ctx, side)(value)
   if (!isPlainObject(target)) {
     return value
   }

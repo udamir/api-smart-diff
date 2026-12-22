@@ -1,6 +1,6 @@
 import type { JsonPath } from "json-crawl"
 
-import type { CompareContext, CompareResolver, NodeContext } from "../types"
+import type { CompareContext, CompareResolver, CompareSide, NodeContext } from "../types"
 import type { JsonSchemaDraft } from "../jsonSchema"
 import type { OpenApiVersion } from "./openapi3.types"
 import { isObject, isString } from "../utils"
@@ -9,6 +9,7 @@ import {
   type RenameableMap,
   type StringReference,
   findRenames,
+  followRefs,
   localReferenceSites,
   pointerOfPath,
   renamesIn,
@@ -150,17 +151,18 @@ export const perDocument = <T>(ctx: CompareContext, name: string, root: unknown,
   return byRoot.get(root) as T
 }
 
-const resolveLocal = (value: unknown, root: unknown, depth = 0): unknown => {
-  if (!isObject(value) || !isString(value.$ref) || !value.$ref.startsWith("#/") || depth > 16) {
-    return value
-  }
-  let target: unknown = root
-  for (const step of value.$ref.slice(2).split("/")) {
-    const key = step.replace(/~1/g, "/").replace(/~0/g, "~")
-    target = isObject(target) ? target[key] : undefined
-  }
-  return target === undefined ? value : resolveLocal(target, root, depth + 1)
-}
+/**
+ * Resolves a value of one side to the object it stands for, following a chain of references (`followRefs`; with the
+ * session of `ctx`, also into `externalSources`): parameters, request bodies, headers and path items are identified
+ * and classified by that object, never by the reference object (ISSUE-431).
+ */
+export const refResolver =
+  (ctx: CompareContext | undefined, side: CompareSide) =>
+  (value: unknown): unknown =>
+    followRefs(value, ctx?.session, side, ctx?.[side].root)
+
+// the document alone (no session): local references only
+const resolveLocal = (value: unknown, root: unknown): unknown => followRefs(value, undefined, "before", root)
 
 /**
  * Every operation of a document (paths, webhooks, `components.pathItems`, callbacks, 3.2 `additionalOperations`)

@@ -21,6 +21,7 @@
 - A change inside `not` reports the scope of its location (`request` in a request body); the classification is unchanged.
 - A path-level parameter of a path without operations is compared as a request parameter: a changed type or a new required parameter there is reported as breaking (before, nothing was reported).
 - An AsyncAPI 3 `$ref` to a security scheme, tag or external documentation replaced with an inline copy (or the reverse) is compared by content: an identical copy reports nothing where it is used.
+- An OpenAPI parameter, request body or header declared through a chain of `$ref`s or in an external document is identified by its own `in` and `name`: a path-level parameter is no longer dropped, reordered parameters report nothing, and a required one is classified as required.
 
 ## 2.0.2
 

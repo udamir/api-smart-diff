@@ -11,9 +11,25 @@ import {
   unclassified,
 } from "../core"
 import { getKeyValue, isNotEmptyArray, isExist, isObject, isString } from "../utils"
-import { emptySecurity, includeSecurity, inheritsGlobalSecurity, referencedSecuritySchemes } from "./openapi3.utils"
-import { breakingIfAfterTrue, nonDirectional, resolveRef } from "../jsonSchema"
-import type { ClassifyRule, ClassifyTuple, DiffType, DiffTypeClassifier, CompareContext, NodeContext } from "../types"
+import {
+  emptySecurity,
+  includeSecurity,
+  inheritsGlobalSecurity,
+  referencedSecuritySchemes,
+  refResolver,
+} from "./openapi3.utils"
+import { breakingIfAfterTrue, nonDirectional } from "../jsonSchema"
+import type {
+  ClassifyRule,
+  ClassifyTuple,
+  CompareSide,
+  DiffType,
+  DiffTypeClassifier,
+  CompareContext,
+  NodeContext,
+} from "../types"
+
+type Resolve = (value: unknown) => unknown
 
 // OpenAPI structural rules keep their literal meaning in every scope (only JSON Schema rules invert in responses)
 const fixed = (tuple: ClassifyTuple): ClassifyRule => nonDirectional(tuple)
@@ -27,8 +43,8 @@ export const parameterStyleClassifyRule: ClassifyRule = fixed([
 const PRIMITIVE_TYPES = new Set(["string", "number", "integer", "boolean", "null"])
 
 // the parameter serializes a primitive value: `explode` has no effect on it (POLICY-10 decided (a), ISSUE-133)
-const isPrimitiveParameter = (node: NodeContext) => {
-  const schema = resolveRef(getKeyValue(node.parent, "schema"), node.root)
+const isPrimitiveParameter = (ctx: CompareContext, side: CompareSide) => {
+  const schema = refResolver(ctx, side)(getKeyValue(ctx[side].parent, "schema"))
   const type = getKeyValue(schema, "type")
   const types = Array.isArray(type) ? type : [type]
   return types.length > 0 && types.every((t) => isString(t) && PRIMITIVE_TYPES.has(t))
@@ -49,8 +65,8 @@ const explodeRule: ClassifyRule = fixed([
 ])
 
 export const parameterExplodeClassifyRule: ClassifyRule = transformClassifyRule(explodeRule, (type, ctx) =>
-  isPrimitiveParameter(ctx.before.parent !== undefined ? ctx.before : ctx.after) &&
-  isPrimitiveParameter(ctx.after.parent !== undefined ? ctx.after : ctx.before)
+  isPrimitiveParameter(ctx, ctx.before.parent !== undefined ? "before" : "after") &&
+  isPrimitiveParameter(ctx, ctx.after.parent !== undefined ? "after" : "before")
     ? annotation
     : type,
 )
@@ -122,24 +138,24 @@ export const paramSchemaTypeClassifyRule: ClassifyRule = fixed([
 ])
 
 // an exploded form-style object query parameter serializes as one query parameter per property (`?a=1&b=2`)
-const explodedProperties = (param: unknown, root: unknown): Record<string, unknown> | undefined => {
+const explodedProperties = (param: unknown, resolve: Resolve): Record<string, unknown> | undefined => {
   if (getKeyValue(param, "in") !== "query") {
     return
   }
   const style = getKeyValue(param, "style") ?? "form"
   const explode = getKeyValue(param, "explode") ?? style === "form"
-  const schema = resolveRef(getKeyValue(param, "schema"), root)
+  const schema = resolve(getKeyValue(param, "schema"))
   const properties = getKeyValue(schema, "properties")
   return style === "form" && explode === true && isObject(properties) && Object.keys(properties).length
     ? properties
     : undefined
 }
 
-const queryParams = (list: unknown, root: unknown) => {
+const queryParams = (list: unknown, resolve: Resolve) => {
   const result = new Map<string, unknown>()
   if (Array.isArray(list)) {
     for (const item of list) {
-      const param = resolveRef(item, root)
+      const param = resolve(item)
       const name = getKeyValue(param, "name")
       if (getKeyValue(param, "in") === "query" && isString(name)) {
         result.set(name, param)
@@ -156,62 +172,74 @@ const queryParams = (list: unknown, root: unknown) => {
  */
 const sameSerialization = (
   object: unknown,
-  objectRoot: unknown,
+  objectResolve: Resolve,
   objectList: unknown,
   list: unknown,
-  root: unknown,
+  resolve: Resolve,
 ): boolean => {
-  const properties = explodedProperties(object, objectRoot)
+  const properties = explodedProperties(object, objectResolve)
   if (!properties) {
     return false
   }
-  const params = queryParams(list, root)
-  const own = queryParams(objectList, objectRoot)
+  const params = queryParams(list, resolve)
+  const own = queryParams(objectList, objectResolve)
   return Object.keys(properties).every(
     (name) =>
       !own.has(name) &&
       params.has(name) &&
-      deepEqual(resolveRef(properties[name], objectRoot), resolveRef(getKeyValue(params.get(name), "schema"), root)),
+      deepEqual(objectResolve(properties[name]), resolve(getKeyValue(params.get(name), "schema"))),
   )
 }
 
 // a query parameter added / removed as a property of an exploded object parameter removed / added on the other side
-const isExplodedProperty = (param: unknown, side: NodeContext, other: NodeContext): boolean => {
+const isExplodedProperty = (
+  param: unknown,
+  side: NodeContext,
+  sideResolve: Resolve,
+  other: NodeContext,
+  otherResolve: Resolve,
+): boolean => {
   const name = getKeyValue(param, "name")
   if (getKeyValue(param, "in") !== "query" || !isString(name) || !Array.isArray(other.parent)) {
     return false
   }
-  const names = queryParams(side.parent, side.root)
+  const names = queryParams(side.parent, sideResolve)
   return other.parent.some((item) => {
-    const object = resolveRef(item, other.root)
-    const properties = explodedProperties(object, other.root)
+    const object = otherResolve(item)
+    const properties = explodedProperties(object, otherResolve)
     return (
       !!properties &&
       name in properties &&
       !names.has(String(getKeyValue(object, "name"))) &&
-      sameSerialization(object, other.root, other.parent, side.parent, side.root)
+      sameSerialization(object, otherResolve, other.parent, side.parent, sideResolve)
     )
   })
 }
 
 export const paramClassifyRule: ClassifyRule = fixed([
-  ({ before, after }) => {
-    const param = resolveRef(after.value, after.root)
+  (ctx) => {
+    const { before, after } = ctx
+    const bResolve = refResolver(ctx, "before")
+    const aResolve = refResolver(ctx, "after")
+    const param = aResolve(after.value)
     if (
       isIgnoredHeaderParameter(param) ||
-      sameSerialization(param, after.root, after.parent, before.parent, before.root) ||
-      isExplodedProperty(param, after, before)
+      sameSerialization(param, aResolve, after.parent, before.parent, bResolve) ||
+      isExplodedProperty(param, after, aResolve, before, bResolve)
     ) {
       return annotation
     }
     return getKeyValue(param, "required") && !isExist(getKeyValue(param, "schema", "default")) ? breaking : nonBreaking
   },
-  ({ before, after }) => {
-    const param = resolveRef(before.value, before.root)
+  (ctx) => {
+    const { before, after } = ctx
+    const bResolve = refResolver(ctx, "before")
+    const aResolve = refResolver(ctx, "after")
+    const param = bResolve(before.value)
     if (
       isIgnoredHeaderParameter(param) ||
-      sameSerialization(param, before.root, before.parent, after.parent, after.root) ||
-      isExplodedProperty(param, before, after)
+      sameSerialization(param, bResolve, before.parent, after.parent, aResolve) ||
+      isExplodedProperty(param, before, bResolve, after, aResolve)
     ) {
       return annotation
     }
@@ -222,7 +250,7 @@ export const paramClassifyRule: ClassifyRule = fixed([
 
 /** A request body that is required from the start rejects every existing call without a body. */
 export const requestBodyClassifyRule: ClassifyRule = fixed([
-  ({ after }) => (getKeyValue(resolveRef(after.value, after.root), "required") === true ? breaking : nonBreaking),
+  (ctx) => (getKeyValue(refResolver(ctx, "after")(ctx.after.value), "required") === true ? breaking : nonBreaking),
   breaking,
   breaking,
 ])
@@ -243,11 +271,13 @@ export const caseOnlyRename = (otherwise: DiffType | DiffTypeClassifier): DiffTy
   }
 }
 
-const headerRequired = (node: NodeContext, value: unknown = node.value) =>
-  getKeyValue(resolveRef(value, node.root), "required") === true
+const headerRequired = (ctx: CompareContext, side: CompareSide, value: unknown = ctx[side].value) =>
+  getKeyValue(refResolver(ctx, side)(value), "required") === true
 
-const anyHeaderRequired = (node: NodeContext) =>
-  isObject(node.value) && Object.values(node.value).some((header) => headerRequired(node, header))
+const anyHeaderRequired = (ctx: CompareContext, side: CompareSide) => {
+  const value = ctx[side].value
+  return isObject(value) && Object.values(value).some((header) => headerRequired(ctx, side, header))
+}
 
 /**
  * A header follows the direction of its message (ISSUE-61 (fixed)). Request side (encoding part headers, callback
@@ -256,21 +286,21 @@ const anyHeaderRequired = (node: NodeContext) =>
  * header do not. A case-only rename is an annotation (header names are case-insensitive).
  */
 export const headerClassifyRule: ClassifyRule = [
-  ({ after }) => (headerRequired(after) ? breaking : nonBreaking),
+  (ctx) => (headerRequired(ctx, "after") ? breaking : nonBreaking),
   nonBreaking,
   caseOnlyRename(breaking),
   nonBreaking,
-  ({ before }) => (headerRequired(before) ? breaking : nonBreaking),
+  (ctx) => (headerRequired(ctx, "before") ? breaking : nonBreaking),
   caseOnlyRename(breaking),
 ]
 
 /** A whole headers map added or removed: as its headers (ISSUE-61 (fixed)). */
 export const headersClassifyRule: ClassifyRule = [
-  ({ after }) => (anyHeaderRequired(after) ? breaking : nonBreaking),
+  (ctx) => (anyHeaderRequired(ctx, "after") ? breaking : nonBreaking),
   nonBreaking,
   breaking,
   nonBreaking,
-  ({ before }) => (anyHeaderRequired(before) ? breaking : nonBreaking),
+  (ctx) => (anyHeaderRequired(ctx, "before") ? breaking : nonBreaking),
   breaking,
 ]
 
