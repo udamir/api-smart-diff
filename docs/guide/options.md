@@ -19,6 +19,7 @@ type CompareOptions = {
   onError?: (error: CompareError) => void   // receives errors; without it they are returned in `errors`
   components?: "usage" | "unclassified"     // classification of components.* (default "usage")
   compareUnchanged?: boolean                // walk structurally equal subtrees too (default false)
+  sourcePaths?: boolean                     // add beforePath / afterPath to every diff (default false)
   engine?: "openapi" | "asyncapi" | "graphapi" | "protoapi" | "jsonschema" // force an engine in apiCompare
 }
 ```
@@ -30,6 +31,7 @@ type CompareOptions = {
 | [`externalSources`](#externalsources) | none | documents for external `$ref`s, keyed by URI, per side |
 | [`components`](#components) | `"usage"` | `"unclassified"` leaves every diff inside `components.*` unclassified |
 | [`compareUnchanged`](#compareunchanged) | `false` | walk structurally equal subtrees too (for custom rules) |
+| [`sourcePaths`](#sourcepaths) | `false` | add to every diff where its values are written in the input documents |
 | [`extensions`](#extensions) | built-in `"/x-*"` rule | custom rules for `x-*` keys |
 | [`rules`](#rules) | spec rule set | a complete custom rule tree |
 | [`annotateHook`](#annotatehook) | spec hook | custom descriptions |
@@ -88,6 +90,19 @@ See the [external sources example](/examples/#external-ref-resolved-from-externa
 ## compareUnchanged
 
 A subtree that is structurally equal in both documents, whose `$ref`s point at unchanged targets, cannot produce a diff with the built-in rules, so the engine copies it into `merged` without walking it — no transform, `compare` resolver or mapping resolver runs inside it. A custom rule set whose resolvers report diffs on equal values (a lint-like rule that flags a missing `operationId` in every operation, for example) sets `compareUnchanged: true` to have such subtrees walked too. The diffs of the built-in rule sets are the same either way, and the option costs time; walked subtrees are written to `merged` with their compared (normalized) values.
+
+## sourcePaths
+
+With `sourcePaths: true` every diff gets `beforePath` and `afterPath`: where the before and the after value are written in the input documents, as URI references that point at the node to highlight in an editor. `path` stays the location in `merged`; `beforePath` follows `$ref`s (into `externalSources` documents too), merged `allOf` items, path-level parameters, renamed components and the keywords the engine normalizes (`const` read as `enum`, `example` as `examples`, `nullable` as a type, keywords lifted into `oneOf` branches).
+
+```ts
+const { diffs } = apiCompare(before, after, { sourcePaths: true })
+// diffs[0].path       ["paths", "/pets", "get", "requestBody", "content", "application/json", "schema", "properties", "id", "type"]
+// diffs[0].beforePath "schemas/pet.yaml#/Base/properties/id/type"
+// diffs[0].afterPath  "schemas/pet.yaml#/Base/properties/id/type"
+```
+
+The locations are computed only for the nodes that produce a diff. Without the option the diffs have no such keys and nothing is computed. See [Result](./result#source-paths) for the format.
 
 ## extensions
 

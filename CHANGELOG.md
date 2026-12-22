@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Features
+
+- `sourcePaths: true` adds `beforePath` and `afterPath` to every diff: where its values are written in the input documents (through `$ref`s, merged `allOf` items and normalized keywords), for highlighting in an editor.
+
 ### Changes
 
 - A removed OpenAPI or AsyncAPI component is `unclassified` instead of breaking; what the removal changes for clients is reported where the component was used (a removed operation, or an inline copy that differs from it). A component replaced by identical inline copies reports nothing else.

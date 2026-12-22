@@ -21,6 +21,8 @@ type Diff = {
   scope: CompareScope           // the direction of the location: "request", "response", "components", ...
   origin?: { before: JsonPath; after: JsonPath } // declaration paths, only when they differ from `path`
   description?: string          // human-readable description (always set by the built-in engines)
+  beforePath?: string           // where the before value is written (only with `sourcePaths: true`)
+  afterPath?: string            // where the after value is written (only with `sourcePaths: true`)
 }
 ```
 
@@ -30,8 +32,18 @@ type Diff = {
 - **`scope`** — the direction of the location (inside `not` too, where the classification reads the opposite direction); see [Direction and scopes](./scopes).
 - **`origin`** — a change inside a `$ref` target is reported at the usage location (`path`) with `origin` pointing at the declaration it comes from, also when the target is an item of a merged `allOf`. A value that several `allOf` items contribute to (a `required` name listed in two of them) has no `origin`. A path-level parameter compared inside an operation has `origin` pointing at the path-level declaration (`paths/~1users~1{id}/parameters/1`), and a change inside a renamed component has the new key in `origin.after`. See [Components and $ref](./components).
 - **`description`** — see [Descriptions](./descriptions).
+- **`beforePath`** / **`afterPath`** — with [`sourcePaths`](./options#sourcepaths), see [Source paths](#source-paths).
 
 `diffs` lists removals and renames of a node's children first, then the changes inside the children, then additions, in document order.
+
+### Source paths
+
+`beforePath` and `afterPath` are URI references: `#` and a JSON pointer for the compared document (`#/paths/~1pets/get/parameters/0/schema/type`), the `externalSources` key and a pointer for an external document (`schemas/pet.yaml#/Base/properties/id/type`). Pointer segments are escaped as in a URI fragment (`~1` for `/`, `%20` for a space).
+
+- A value is located where it is written, not where it is compared: inside the `$ref` target, the `allOf` item that writes it, the path-level parameter, the renamed component (the old key on the before side, the new key on the after side), the `const` read as an `enum`, the `nullable: true` read as a `"null"` type.
+- A value that is not written on a side — an added or removed value, or a default the engine fills in (parameter `style`, `required: false`) — has the location of its nearest written ancestor on that side: removing the property `legacy` from the second `allOf` item of `Pet` gives `beforePath` `#/components/schemas/Pet/allOf/1/properties/legacy` and `afterPath` `#/components/schemas/Pet/allOf/1/properties`.
+- A value several places write (a `required` name listed in two `allOf` items) is located at the place whose value equals the diff value, else at the first in merge order.
+- A change reported at a usage and at its declaration has the same paths in both diffs.
 
 ## Merged document
 
