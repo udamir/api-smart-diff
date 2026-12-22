@@ -19,11 +19,12 @@ import {
   localReferenceSitesOf,
   renamedReference,
 } from "../core"
-import { nonDirectional } from "../jsonSchema"
+import { nonDirectional, refsCompareResolver } from "../jsonSchema"
 import type {
   ClassifyRule,
   ClassifyTuple,
   CompareContext,
+  CompareResolver,
   CompareRules,
   CompareSide,
   DiffType,
@@ -61,6 +62,15 @@ const resolveValue = (ctx: CompareContext, side: CompareSide, value: unknown): u
   const root = ctx[side].root
   return ctx.session.resolveRef(side, root, value.$ref)?.value
 }
+
+/**
+ * A Reference Object on one side and an inline object on the other: compared by the referenced object's content, the
+ * changes reported at the usage (ISSUE-430); any other pair is left to `otherwise` (or the node's rules).
+ */
+export const inlinedReferenceResolver =
+  (otherwise?: CompareResolver): CompareResolver =>
+  (ctx) =>
+    isRefNode(ctx.before.value) !== isRefNode(ctx.after.value) ? refsCompareResolver(ctx) : otherwise?.(ctx)
 
 // ---------------------------------------------------------------------------------------------------------------
 // traits (ISSUE-103): the effective object is the object with its traits merged in

@@ -20,7 +20,7 @@
 - A change in a component used through `allOf: [{ $ref: ... }]` has `origin` pointing at that component.
 - A change inside `not` reports the scope of its location (`request` in a request body); the classification is unchanged.
 - A path-level parameter of a path without operations is compared as a request parameter: a changed type or a new required parameter there is reported as breaking (before, nothing was reported).
-- An AsyncAPI 3 security requirement `$ref` replaced with an inline scheme (or the reverse) is compared by the scheme's content: an identical scheme reports nothing at the operation or server.
+- An AsyncAPI 3 `$ref` to a security scheme, tag or external documentation replaced with an inline copy (or the reverse) is compared by content: an identical copy reports nothing where it is used.
 
 ## 2.0.2
 

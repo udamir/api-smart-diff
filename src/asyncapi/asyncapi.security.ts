@@ -10,13 +10,10 @@ import {
   repointedReferenceResolver,
   withRenamedKeys,
 } from "../core"
-import { refsCompareResolver } from "../jsonSchema"
-import { isRefNode } from "../own"
 import type {
   ClassifyRule,
   ClassifyTuple,
   CompareContext,
-  CompareResolver,
   CompareRules,
   DiffType,
   DiffTypeClassifier,
@@ -26,6 +23,7 @@ import { isObject, isString } from "../utils"
 import { securityRequirementAnnotation, securityScopeChangeAnnotation } from "./asyncapi.annotate"
 import {
   fixed,
+  inlinedReferenceResolver,
   renameAware,
   requirementSchemeRenameAware,
   schemeRenames,
@@ -35,14 +33,9 @@ import {
   securityReferenceRule,
 } from "./asyncapi.classify"
 
-/**
- * A 3.0 requirement: a reference on one side and an inline scheme on the other compare the referenced scheme with the
- * inline one (ISSUE-430); two references are nominal (the scheme's own changes are reported at its declaration).
- */
-const schemeReferenceResolver: CompareResolver = (ctx) =>
-  isRefNode(ctx.before.value) !== isRefNode(ctx.after.value)
-    ? refsCompareResolver(ctx)
-    : repointedReferenceResolver(ctx)
+// a 3.0 requirement: a reference on one side and an inline scheme on the other compare the referenced scheme with the
+// inline one (ISSUE-430); two references are nominal (the scheme's own changes are reported at its declaration)
+const schemeReferenceResolver = inlinedReferenceResolver(repointedReferenceResolver)
 
 // a scheme or a scope inside a 2.x requirement (AND): adding one demands more of the client, removing one less
 const requirementEntryRule = fixed([breaking, nonBreaking, breaking])

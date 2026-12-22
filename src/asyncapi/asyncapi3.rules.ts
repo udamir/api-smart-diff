@@ -30,6 +30,7 @@ import {
   componentMapRule,
   effectiveField,
   fixed,
+  inlinedReferenceResolver,
   documentRenames,
   operationChannelMessages,
   removedComponent,
@@ -89,8 +90,11 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
   // specification extensions (`x-*`) of every object that allows them (POLICY-06 / POLICY-07, ISSUE-131)
   const ext = extensionRules(asyncApiExtensionChangeAnnotation, extensions)
   const annotationTree: CompareRules = { $: allAnnotation, "/**": { $: allAnnotation }, ...ext }
+  // a tag or external documentation reference replaced with an inline copy (or the reverse) is compared by content
+  // (ISSUE-430)
+  const docObjectRules: CompareRules = { ...annotationTree, compare: inlinedReferenceResolver() }
   // tags are matched by name (ISSUE-111)
-  const tagsRules: CompareRules = { ...annotationTree, mapping: tagMappingResolver }
+  const tagsRules: CompareRules = { ...annotationTree, mapping: tagMappingResolver, "/*": docObjectRules }
 
   // a schema site that admits a Multi Format Schema Object (`{ schemaFormat, schema }`) or a plain schema: the
   // default-format wrapper is unwrapped (ISSUE-104) and `schemaFormat` selects the schema dialect (ISSUE-109,
@@ -141,7 +145,7 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     "/summary": { $: allAnnotation },
     "/description": { $: allAnnotation },
     "/tags": tagsRules,
-    "/externalDocs": annotationTree,
+    "/externalDocs": docObjectRules,
     "/bindings": { ...bindingsRules, $: effectiveField("bindings", allUnclassified) },
   }
 
@@ -320,6 +324,7 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     "/bindings": bindingsRules,
     "/security": securityRules,
     "/tags": tagsRules,
+    "/externalDocs": docObjectRules,
     ...ext,
   }
 
@@ -347,7 +352,7 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     "/asyncapi": { $: allAnnotation },
     "/id": { $: allAnnotation },
     "/defaultContentType": { $: fixed(allBreaking as ClassifyTuple) },
-    "/info": { ...annotationTree, "/tags": tagsRules },
+    "/info": { ...annotationTree, "/tags": tagsRules, "/externalDocs": docObjectRules },
     "/servers": { $: allAnnotation, "/*": serverRules },
     "/channels": {
       $: fixed([nonBreaking, breaking, breaking]),

@@ -606,6 +606,52 @@ const cases: CompatCase[] = [
     expect: [{ at: "servers/prod/x-region", action: "replace", type: annotation, mentions: ["x-region", "prod"] }],
     // POLICY-06 decided (d)
   },
+  // ISSUE-430 (fixed): a 3.0 tag or external documentation `$ref` and an inline copy were compared as written (a removed
+  // and an added tag, a removed `$ref` and an added `url`); the reference is resolved and compared by content
+  {
+    kind: "doc",
+    id: "AA-DOC-028",
+    title: "AsyncAPI 3 tag and external documentation references replaced with inline copies",
+    before: "operation tags [$ref audit, { name: users }], externalDocs $ref docs",
+    after:
+      "tags [{ name: users }, { name: audit }] and externalDocs { url } inline: the same (or the reverse), or a different url; or the same references to a tag that gains its name",
+    rationale: "documentation only: an identical copy is no change, a different url is an annotation",
+    annotation: "no diff for identical copies; names the url and the operation otherwise",
+    sources: [{ tool: "asd", ref: "src/asyncapi/asyncapi.classify.ts inlinedReferenceResolver" }],
+    docs: (() => {
+      const components = {
+        components: { tags: { audit: { name: "audit" } }, externalDocs: { docs: { url: "https://docs.example.com" } } },
+      }
+      const refs = ops3({
+        tags: [{ $ref: "#/components/tags/audit" }, { name: "users" }],
+        externalDocs: { $ref: "#/components/externalDocs/docs" },
+      })
+      const inline = (url: string) => ops3({ tags: [{ name: "users" }, { name: "audit" }], externalDocs: { url } })
+      return {
+        same: [aa3(components, ch3(), refs), aa3(components, ch3(), inline("https://docs.example.com"))],
+        reverse: [aa3(components, ch3(), inline("https://docs.example.com")), aa3(components, ch3(), refs)],
+        different: [aa3(components, ch3(), refs), aa3(components, ch3(), inline("https://other.example.com"))],
+        // the same reference on both sides, to a tag that gains its name: the change is at the tag component only
+        named: [
+          aa3({ components: { tags: { audit: { description: "audit" } } } }, ch3(), refs),
+          aa3({ components: { tags: { audit: { name: "audit", description: "audit" } } } }, ch3(), refs),
+        ],
+      }
+    })(),
+    expect: {
+      same: [],
+      reverse: [],
+      different: [
+        {
+          at: "operations/onSignup/externalDocs/url",
+          action: "replace",
+          type: annotation,
+          mentions: ["url", "onSignup"],
+        },
+      ],
+      named: [{ at: "components/tags/audit/name", action: "add", type: annotation, mentions: ["name", "audit"] }],
+    },
+  },
 ]
 
 runCases("asyncapi", "document", cases, import.meta.filename)
