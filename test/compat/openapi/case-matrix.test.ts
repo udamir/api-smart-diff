@@ -693,7 +693,7 @@ const cases: CompatCase[] = [
           info,
           paths: { "/a": { get: { security: [{ k: [] }], responses: ok } } },
           components: { securitySchemes: { k: { type: "apiKey", in: where, name } } },
-        })),
+        })) as [unknown, unknown],
       ]),
     ),
     expect: {
