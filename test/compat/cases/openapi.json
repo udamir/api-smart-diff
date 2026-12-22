@@ -8961,7 +8961,7 @@
     "title": "all schema components removed together with the paths that used them",
     "before": "/pets GET returns $ref Pet; components.schemas { Pet, Unused }",
     "after": "paths emptied; components.schemas {}",
-    "rationale": "the operation removal is breaking; Pet was used by a response in the before document, so its removal takes that usage's semantics, while the never-referenced Unused is unclassified (decision §11.4; oasdiff api-schema-removed INFO)",
+    "rationale": "the operation removal is breaking; the removed components Pet and Unused are unclassified, the removed operation carries the effect (POLICY-150; oasdiff api-schema-removed INFO)",
     "annotation": "names the removed operation and each removed schema component",
     "sources": [
       {
@@ -8974,7 +8974,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "paths/~1pets/get", "action": "remove", "type": { "doc": "B" } },
-      { "at": "components/schemas/Pet", "action": "remove", "type": { "doc": "B" } },
+      { "at": "components/schemas/Pet", "action": "remove", "type": { "doc": "U" } },
       { "at": "components/schemas/Unused", "action": "remove", "type": { "doc": "U" } }
     ]
   },
@@ -9645,13 +9645,13 @@
     "title": "component renamed with only some usages repointed is not a rename",
     "before": "GET /a response and POST /b request body $ref Old { id }",
     "after": "GET /a $ref New { id, name }; POST /b an inline copy of Old (Old removed)",
-    "rationale": "POLICY-101: the references of New are not those of Old (POST /b no longer references a component) and the definitions differ; POLICY-105: exactly 1 of the 2 direct fields is equal (`type`; `properties` differs), which is not more than 50 %, so Old is removed (breaking: the request usage loses its declaration) and New is added; the usages report their own changes",
+    "rationale": "POLICY-101: the references of New are not those of Old (POST /b no longer references a component) and the definitions differ; POLICY-105: exactly 1 of the 2 direct fields is equal (`type`; `properties` differs), which is not more than 50 %, so Old is removed (unclassified, POLICY-150) and New is added; the usages report their own changes",
     "annotation": "names the removed Old and the added New component",
     "sources": [{ "tool": "asd", "ref": "docs/TASK_2.0.0_COMPLETENESS.md §3.0a POLICY-101 / POLICY-105" }],
     "covers": [],
     "variants": ["doc DCA"],
     "expected": [
-      { "at": "components/schemas/Old", "action": "remove", "type": { "doc": "B" } },
+      { "at": "components/schemas/Old", "action": "remove", "type": { "doc": "U" } },
       { "at": "components/schemas/New", "action": "add", "type": { "doc": "N" } },
       {
         "at": "paths/~1a/get/responses/200/content/application~1json/schema/properties/name",
@@ -9717,13 +9717,13 @@
     "title": "component replaced by one that keeps less than half of its direct fields is not a rename",
     "before": "GET /a response and POST /b request body $ref Old { id } (required id)",
     "after": "GET /a $ref New, an array of strings; POST /b an inline copy of Old (Old removed)",
-    "rationale": "POLICY-105: none of the 3 direct fields of Old is equal in New (`type`, `required`, `properties` vs `type`, `items`), so it is no rename: Old is removed (breaking: the request usage loses its declaration) and New is added; the response usage reports its own change",
+    "rationale": "POLICY-105: none of the 3 direct fields of Old is equal in New (`type`, `required`, `properties` vs `type`, `items`), so it is no rename: Old is removed (unclassified, POLICY-150) and New is added; the response usage reports its own change",
     "annotation": "names the removed and the added component",
     "sources": [{ "tool": "asd", "ref": "docs/TASK_2.0.0_COMPLETENESS.md §3.0a POLICY-105" }],
     "covers": [],
     "variants": ["doc DCA"],
     "expected": [
-      { "at": "components/schemas/Old", "action": "remove", "type": { "doc": "B" } },
+      { "at": "components/schemas/Old", "action": "remove", "type": { "doc": "U" } },
       { "at": "components/schemas/New", "action": "add", "type": { "doc": "N" } },
       {
         "at": [
@@ -9937,14 +9937,14 @@
     "title": "cascading rename with two equally similar candidates is no rename",
     "before": "GET /a response and POST /b request body $ref A { next: $ref B }; B { id }",
     "after": "GET /a $ref A2, POST /b $ref A3, both { next: $ref B2 }; B2 an identical copy of B",
-    "rationale": "POLICY-112 with POLICY-113: B was renamed to B2; with that rename applied A2 and A3 are equally similar to A (2 of 2 direct fields), a tie: A is removed (breaking) and A2, A3 are added (non-breaking); the usages read the same schema (no change)",
+    "rationale": "POLICY-112 with POLICY-113: B was renamed to B2; with that rename applied A2 and A3 are equally similar to A (2 of 2 direct fields), a tie: A is removed (unclassified, POLICY-150) and A2, A3 are added (non-breaking); the usages read the same schema (no change)",
     "annotation": "names the renamed, the removed and the added components",
     "sources": [{ "tool": "asd", "ref": "docs/TASK_2.0.0_COMPLETENESS.md §3.0a POLICY-112 / 113" }],
     "covers": [],
     "variants": ["doc DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "doc": "A" } },
-      { "at": "components/schemas/A", "action": "remove", "type": { "doc": "B" } },
+      { "at": "components/schemas/A", "action": "remove", "type": { "doc": "U" } },
       { "at": "components/schemas/A2", "action": "add", "type": { "doc": "N" } },
       { "at": "components/schemas/A3", "action": "add", "type": { "doc": "N" } }
     ]
@@ -10006,13 +10006,13 @@
     "title": "discriminator mapping value retargeted to a component that was not renamed still counts as different",
     "before": "GET /a response and POST /b request body $ref Pet { oneOf [Cat, Dog]; mapping pet: Cat }; Cat, Dog",
     "after": "GET /a $ref Pet2 (mapping pet: Dog), POST /b an inline copy of Pet2; Cat and Dog unchanged",
-    "rationale": "POLICY-116: only a reference repointed through a rename counts as equal; the mapping value now names Dog, which was not renamed, so `discriminator` differs: 1 of 2 direct fields equal, Pet is removed (breaking) and Pet2 added (non-breaking); the usages report the retargeted mapping value",
+    "rationale": "POLICY-116: only a reference repointed through a rename counts as equal; the mapping value now names Dog, which was not renamed, so `discriminator` differs: 1 of 2 direct fields equal, Pet is removed (unclassified, POLICY-150) and Pet2 added (non-breaking); the usages report the retargeted mapping value",
     "annotation": "names the removed and the added component and the retargeted mapping value",
     "sources": [{ "tool": "asd", "ref": "docs/TASK_2.0.0_COMPLETENESS.md §3.0a POLICY-116" }],
     "covers": [],
     "variants": ["doc DCA"],
     "expected": [
-      { "at": "components/schemas/Pet", "action": "remove", "type": { "doc": "B" } },
+      { "at": "components/schemas/Pet", "action": "remove", "type": { "doc": "U" } },
       { "at": "components/schemas/Pet2", "action": "add", "type": { "doc": "N" } },
       {
         "at": [
@@ -10033,14 +10033,14 @@
     "title": "two components equally similar through a repointed mapping value: no rename",
     "before": "GET /a response and POST /b request body $ref Pet { oneOf [Cat]; mapping cat: Cat }; Cat",
     "after": "GET /a $ref Pet2, POST /b $ref Pet3, both { oneOf [Feline]; mapping cat: Feline }; Feline a copy of Cat",
-    "rationale": "POLICY-112 with POLICY-116: Cat was renamed to Feline; with that rename applied Pet2 and Pet3 are equally similar to Pet (2 of 2 direct fields), a tie: Pet is removed (breaking) and Pet2, Pet3 are added (non-breaking); the usages read the same schema (no change)",
+    "rationale": "POLICY-112 with POLICY-116: Cat was renamed to Feline; with that rename applied Pet2 and Pet3 are equally similar to Pet (2 of 2 direct fields), a tie: Pet is removed (unclassified, POLICY-150) and Pet2, Pet3 are added (non-breaking); the usages read the same schema (no change)",
     "annotation": "names the renamed, the removed and the added components",
     "sources": [{ "tool": "asd", "ref": "docs/TASK_2.0.0_COMPLETENESS.md §3.0a POLICY-112 / 116" }],
     "covers": [],
     "variants": ["doc DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "doc": "A" } },
-      { "at": "components/schemas/Pet", "action": "remove", "type": { "doc": "B" } },
+      { "at": "components/schemas/Pet", "action": "remove", "type": { "doc": "U" } },
       { "at": "components/schemas/Pet2", "action": "add", "type": { "doc": "N" } },
       { "at": "components/schemas/Pet3", "action": "add", "type": { "doc": "N" } }
     ]
@@ -10175,6 +10175,410 @@
         "type": { "doc": "B" }
       },
       { "at": "components/schemas/Node/properties/title/type", "type": { "doc": "B" } }
+    ]
+  },
+  {
+    "id": "OAS-REF-052",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a schema used in a request and a response replaced by identical inline copies and removed",
+    "before": "GET /pets response and POST /pets request body $ref Pet",
+    "after": "identical inline copies, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usages read the same schema, so nothing else changes",
+    "annotation": "names the removed schema component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/schemas/Pet", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-053",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a schema replaced by inline copies that differ and removed",
+    "before": "GET /pets response and POST /pets request body $ref Pet { required [name] }",
+    "after": "inline copies without required, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the dropped required name is reported at each usage (non-breaking in the request, risky in the response)",
+    "annotation": "names the removed schema component and the property at each usage",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "components/schemas/Pet", "action": "remove", "type": { "doc": "U" } },
+      {
+        "at": "paths/~1pets/get/responses/200/content/application~1json/schema/required/0",
+        "action": "remove",
+        "type": { "doc": "R" }
+      },
+      {
+        "at": "paths/~1pets/post/requestBody/content/application~1json/schema/required/0",
+        "action": "remove",
+        "type": { "doc": "N" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-REF-054",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a schema removed together with the operation that used it",
+    "before": "GET /pets response $ref Pet",
+    "after": "no operation, no components",
+    "rationale": "POLICY-150: the removed operation is breaking; the removed component is unclassified",
+    "annotation": "names the removed operation and the removed schema component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "paths/~1pets/get", "action": "remove", "type": { "doc": "B" } },
+      { "at": "components/schemas/Pet", "action": "remove", "type": { "doc": "U" } }
+    ]
+  },
+  {
+    "id": "OAS-REF-055",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a parameters component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/parameters/Limit",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/parameters/Limit", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-056",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a responses component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/responses/Ok",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/responses/Ok", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-057",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a requestBodies component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/requestBodies/Body",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/requestBodies/Body", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-058",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a headers component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/headers/Rate",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/headers/Rate", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-059",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a examples component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/examples/Ex",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/examples/Ex", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-060",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a links component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/links/Self",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/links/Self", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-061",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a callbacks component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/callbacks/Event",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/callbacks/Event", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-062",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a security scheme removed together with the requirement that named it",
+    "before": "GET /pets security [{ key: [] }], securitySchemes key",
+    "after": "GET /pets security [], no securitySchemes",
+    "rationale": "POLICY-150: the removed requirement carries the change (non-breaking: one demand less); the removed scheme is unclassified",
+    "annotation": "names the removed requirement and the removed security scheme",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "paths/~1pets/get/security/0", "action": "remove", "type": { "doc": "N" } },
+      { "at": "components/securitySchemes/key", "action": "remove", "type": { "doc": "U" } }
+    ]
+  },
+  {
+    "id": "OAS-REF-063",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1: a schema used in a request and a response replaced by identical inline copies and removed",
+    "before": "GET /pets response and POST /pets request body $ref Pet",
+    "after": "identical inline copies, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usages read the same schema, so nothing else changes",
+    "annotation": "names the removed schema component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/schemas/Pet", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-064",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1: a schema replaced by inline copies that differ and removed",
+    "before": "GET /pets response and POST /pets request body $ref Pet { required [name] }",
+    "after": "inline copies without required, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the dropped required name is reported at each usage (non-breaking in the request, risky in the response)",
+    "annotation": "names the removed schema component and the property at each usage",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "components/schemas/Pet", "action": "remove", "type": { "doc": "U" } },
+      {
+        "at": "paths/~1pets/get/responses/200/content/application~1json/schema/required/0",
+        "action": "remove",
+        "type": { "doc": "R" }
+      },
+      {
+        "at": "paths/~1pets/post/requestBody/content/application~1json/schema/required/0",
+        "action": "remove",
+        "type": { "doc": "N" }
+      }
+    ]
+  },
+  {
+    "id": "OAS-REF-065",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1: a schema removed together with the operation that used it",
+    "before": "GET /pets response $ref Pet",
+    "after": "no operation, no components",
+    "rationale": "POLICY-150: the removed operation is breaking; the removed component is unclassified",
+    "annotation": "names the removed operation and the removed schema component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "paths/~1pets/get", "action": "remove", "type": { "doc": "B" } },
+      { "at": "components/schemas/Pet", "action": "remove", "type": { "doc": "U" } }
+    ]
+  },
+  {
+    "id": "OAS-REF-066",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1: a parameters component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/parameters/Limit",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/parameters/Limit", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-067",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1: a responses component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/responses/Ok",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/responses/Ok", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-068",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1: a requestBodies component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/requestBodies/Body",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/requestBodies/Body", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-069",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1: a headers component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/headers/Rate",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/headers/Rate", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-070",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1: a examples component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/examples/Ex",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/examples/Ex", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-071",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1: a links component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/links/Self",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/links/Self", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-072",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1: a callbacks component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/callbacks/Event",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/callbacks/Event", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-073",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1: a pathItems component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/pathItems/Users",
+    "after": "identical inline copy, no components",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/pathItems/Users", "action": "remove", "type": { "doc": "U" } }]
+  },
+  {
+    "id": "OAS-REF-074",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/refs-components.test.ts",
+    "kind": "doc",
+    "title": "3.1: a security scheme removed together with the requirement that named it",
+    "before": "GET /pets security [{ key: [] }], securitySchemes key",
+    "after": "GET /pets security [], no securitySchemes",
+    "rationale": "POLICY-150: the removed requirement carries the change (non-breaking: one demand less); the removed scheme is unclassified",
+    "annotation": "names the removed requirement and the removed security scheme",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "paths/~1pets/get/security/0", "action": "remove", "type": { "doc": "N" } },
+      { "at": "components/securitySchemes/key", "action": "remove", "type": { "doc": "U" } }
     ]
   },
   {
@@ -11954,7 +12358,7 @@
     "title": "security scheme removed together with its alternative requirement",
     "before": "schemes api_key and bearer_auth, global [api_key] OR [bearer_auth]",
     "after": "scheme api_key, global [api_key]",
-    "rationale": "bearer_auth clients are rejected: the requirement removal is breaking, the scheme definition removal follows it",
+    "rationale": "bearer_auth clients are rejected: the requirement removal is breaking; the removed scheme definition is unclassified (POLICY-150)",
     "annotation": "names the removed scheme and the removed alternative",
     "sources": [
       {
@@ -11968,7 +12372,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "security/1", "action": "remove", "type": { "doc": "B" } },
-      { "at": "components/securitySchemes/bearer_auth", "action": "remove", "type": { "doc": "N" } }
+      { "at": "components/securitySchemes/bearer_auth", "action": "remove", "type": { "doc": "U" } }
     ]
   },
   {

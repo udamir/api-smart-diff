@@ -151,6 +151,28 @@ const referencedOnly =
     return typeof slot === "function" ? slot(ctx) : slot
   }
 
+/**
+ * A removed security scheme: unclassified, the requirements that referenced it report the change (POLICY-150); a
+ * scheme an after-document requirement still references keeps `otherwise` (the requirement itself shows no change).
+ */
+const removedScheme =
+  (otherwise: DiffType): DiffTypeClassifier =>
+  (ctx) => {
+    const name = schemeNameOf(ctx)
+    return name !== undefined && referencedSchemes(ctx, ctx.after.root).has(name) ? otherwise : unclassified
+  }
+
+/** The rule of the `components.securitySchemes` map: a removed map is unclassified unless a requirement still references one of its schemes (POLICY-150). */
+export const securitySchemesMapRule: ClassifyRule = fixed([
+  nonBreaking,
+  (ctx) => {
+    const before = ctx.before.value
+    const names = referencedSchemes(ctx, ctx.after.root)
+    return isObject(before) && Object.keys(before).some((name) => names.has(name)) ? breaking : unclassified
+  },
+  breaking,
+])
+
 const scheme = (tuple: ClassifyTuple): ClassifyRule =>
   fixed([referencedOnly(tuple[0]), referencedOnly(tuple[1]), referencedOnly(tuple[2])])
 
@@ -180,7 +202,7 @@ export const securitySchemeRules = (ext: CompareRules): CompareRules => {
   }
   return {
     // a scheme renamed with every requirement repointed is an annotation (ISSUE-78, POLICY-101)
-    $: renameAware(scheme([nonBreaking, breaking, breaking])),
+    $: renameAware(scheme([nonBreaking, removedScheme(breaking), breaking])),
     "/type": { $: scheme([breaking, nonBreaking, breaking]) },
     "/description": { $: allAnnotation },
     "/name": { $: scheme([breaking, nonBreaking, breaking]) },

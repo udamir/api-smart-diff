@@ -5,6 +5,8 @@ import {
   responseRemoveClassifier,
   responseRenameClassifier,
   componentRule,
+  removedComponent,
+  removedSecurityScheme,
   fixed,
   isIgnoredHeaderParameter,
   queryOnly,
@@ -504,7 +506,12 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
 
   const securitySchemeRules: CompareRules = {
     // a renamed scheme (identical definition, requirements repointed) is an annotation (ISSUE-78)
-    $: scheme([nonBreaking, nonBreaking, ({ before, after }) => (before.key !== after.key ? annotation : breaking)]),
+    // a removed scheme is unclassified unless a requirement still names it (POLICY-150)
+    $: scheme([
+      nonBreaking,
+      removedSecurityScheme(nonBreaking),
+      ({ before, after }) => (before.key !== after.key ? annotation : breaking),
+    ]),
     compare: refsCompareResolver,
     transform: referenceOverride,
     "/type": { $: scheme([breaking, nonBreaking, breaking]) },
@@ -571,7 +578,7 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
       : {}),
     // every component is classified by the scopes that reference it, unreferenced components are unclassified
     // (decision §11.4; ISSUE-69: also responses, parameters, request bodies, headers, links, callbacks, path items and
-    // media types); a component removed after its usages were repointed to an identical one is non-breaking (POLICY-18)
+    // media types); a removed component is unclassified, its usages report the effects (POLICY-150)
     "/components": {
       $: fixed([nonBreaking, breaking, breaking]),
       transform: [transformComponents],
@@ -597,7 +604,11 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
         mapping: componentMappingResolver("parameters"),
         "/*": { ...parameterRules(CompareScopes.components), $: componentOf(paramClassifyRule) },
       },
-      "/examples": { $: allAnnotation, mapping: componentMappingResolver("examples"), "/*": exampleRules },
+      "/examples": {
+        $: allAnnotation,
+        mapping: componentMappingResolver("examples"),
+        "/*": { ...exampleRules, $: removedComponent(allAnnotation) },
+      },
       "/requestBodies": {
         $: fixed([nonBreaking, breaking, breaking]),
         mapping: componentMappingResolver("requestBodies"),

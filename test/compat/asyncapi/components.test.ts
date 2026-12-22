@@ -972,7 +972,7 @@ const cases: CompatCase[] = [
     before: "two channels' payloads $ref components/schemas/User { a }",
     after: "one payload $ref Account { a, b }, the other an inline copy of User (User removed)",
     rationale:
-      "POLICY-101: the references of Account are not those of User and the definitions differ, so User is removed (breaking: a consumed message loses its declaration) and Account is added; the usages report their own changes",
+      "POLICY-101: the references of Account are not those of User and the definitions differ, so User is removed (unclassified, POLICY-150) and Account is added; the usages report their own changes",
     annotation: "names the removed and the added component",
     sources: [usage, asd("docs/TASK_2.0.0_COMPLETENESS.md §3.0a POLICY-101")],
     docs: {
@@ -1012,7 +1012,8 @@ const cases: CompatCase[] = [
       ],
     },
     expect: [
-      { at: "components/schemas/User", action: "remove", type: breaking, count: 1, mentions: ["User"] },
+      // POLICY-150: a removed component is unclassified (the former expectation was breaking)
+      { at: "components/schemas/User", action: "remove", type: unclassified, count: 1, mentions: ["User"] },
       { at: "components/schemas/Account", action: "add", type: nonBreaking, count: 1, mentions: ["Account"] },
       {
         at: ["channels/user~1a/subscribe/message/payload/properties/b", "channels/a/messages/m/payload/properties/b"],
@@ -1234,6 +1235,156 @@ const cases: CompatCase[] = [
         count: 2,
         mentions: [/`A` to `A2`|`B` to `B2`/],
       },
+    ],
+  },
+  // POLICY-150: the owner decided that a removed component is `unclassified`; the effects of the change are reported at
+  // the usages. Each case inlines an identical copy at the usage and removes the component, either as one entry of a
+  // map that keeps another entry (`entry`) or with its whole map (`map`)
+  ...((): CompatCase[] => {
+    const str = { type: "string" }
+    const message = { payload: obj({ a: str }, ["a"]) }
+    const spare = { payload: str }
+    type Usage = (value: unknown) => Record<string, unknown>
+    // [version, kind, name, the document with the usage, the component value, a spare entry of the same kind]
+    const ch2 = (m: unknown) => ({ asyncapi: "2.6.0", info, channels: { ev: { subscribe: { message: m } } } })
+    const ch3 = (m: unknown, extra: Record<string, unknown> = {}) => ({
+      asyncapi: "3.0.0",
+      info,
+      channels: { ev: { address: "ev", messages: { m } } },
+      operations: { recv: { action: "receive", channel: { $ref: "#/channels/ev" }, ...extra } },
+    })
+    const kinds: [string, string, string, Usage, unknown, unknown][] = [
+      ["2.6", "messages", "M", ch2, message, spare],
+      ["2.6", "schemas", "S", (v) => ch2({ payload: v }), obj({ a: str }, ["a"]), str],
+      ["2.6", "messageTraits", "T", (v) => ch2({ payload: str, traits: [v] }), { headers: obj({ h: str }) }, {}],
+      [
+        "2.6",
+        "parameters",
+        "P",
+        (v) => ({
+          asyncapi: "2.6.0",
+          info,
+          channels: { "ev/{id}": { parameters: { id: v }, subscribe: { message: { payload: str } } } },
+        }),
+        { schema: str },
+        { schema: { type: "integer" } },
+      ],
+      [
+        "2.6",
+        "channels",
+        "C",
+        (v) => ({ asyncapi: "2.6.0", info, channels: { ev: v } }),
+        { subscribe: { message: { payload: str } } },
+        { publish: { message: { payload: str } } },
+      ],
+      [
+        "2.6",
+        "servers",
+        "S",
+        (v) => ({ ...ch2({ payload: str }), servers: { prod: v } }),
+        { url: "broker.example.com:9092", protocol: "kafka" },
+        { url: "test.example.com:9092", protocol: "kafka" },
+      ],
+      ["3.0", "messages", "M", ch3, message, spare],
+      ["3.0", "schemas", "S", (v) => ch3({ payload: v }), obj({ a: str }, ["a"]), str],
+      [
+        "3.0",
+        "channels",
+        "C",
+        (v) => ({
+          asyncapi: "3.0.0",
+          info,
+          channels: { ev: v },
+          operations: { recv: { action: "receive", channel: { $ref: "#/channels/ev" } } },
+        }),
+        { address: "ev", messages: { m: { payload: str } } },
+        { address: "spare" },
+      ],
+      [
+        "3.0",
+        "operations",
+        "O",
+        (v) => ({ asyncapi: "3.0.0", info, channels: { ev: { address: "ev" } }, operations: { recv: v } }),
+        { action: "receive", channel: { $ref: "#/channels/ev" } },
+        { action: "send", channel: { $ref: "#/channels/ev" } },
+      ],
+      [
+        "3.0",
+        "replies",
+        "R",
+        (v) => ch3({ payload: str }, { reply: v }),
+        { address: { location: "$message.header#/replyTo" } },
+        { address: { location: "$message.header#/other" } },
+      ],
+    ]
+    return kinds.map(([version, kind, name, usage, value, other], k): CompatCase => {
+      const withComponents = (doc: Record<string, unknown>, components: Record<string, unknown>) => ({
+        ...doc,
+        components,
+      })
+      return {
+        kind: "doc",
+        id: `AA-CMP-${String(29 + k).padStart(3, "0")}`,
+        title: `${version}: a ${kind} component replaced by an identical inline copy and removed`,
+        before: `usage $ref #/components/${kind}/${name}`,
+        after: "identical inline copy; the component removed (entry) or its whole map removed (map)",
+        rationale:
+          "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+        annotation: "names the removed component",
+        sources: [{ tool: "fork", ref: "removed component: unclassified (components scope)" }],
+        docs: {
+          [`${version}.entry`]: [
+            withComponents(usage(ref(`${kind}/${name}`)), { [kind]: { [name]: value, Spare: other } }),
+            withComponents(usage(value), { [kind]: { Spare: other } }),
+          ],
+          [`${version}.map`]: [
+            withComponents(usage(ref(`${kind}/${name}`)), { [kind]: { [name]: value } }),
+            withComponents(usage(value), {}),
+          ],
+        },
+        expect: {
+          [`${version}.entry`]: [
+            { at: `components/${kind}/${name}`, action: "remove", type: unclassified, mentions: [name] },
+          ],
+          [`${version}.map`]: [{ at: `components/${kind}`, action: "remove", type: unclassified, mentions: [name] }],
+        },
+      }
+    })
+  })(),
+  {
+    kind: "doc",
+    id: "AA-CMP-040",
+    title: "security scheme removed together with the requirement that named it",
+    before: "server prod security [key], securitySchemes key",
+    after: "server prod without security, no securitySchemes",
+    rationale:
+      "POLICY-150: the removed requirement carries the change (non-breaking: one demand less); the removed scheme is unclassified",
+    annotation: "names the removed requirement and the removed security scheme",
+    sources: [{ tool: "fork", ref: "removed component: unclassified (components scope)" }],
+    docs: {
+      "2.6": [
+        schemes2({ key: { type: "httpApiKey", in: "header", name: "X-Key" } }, true),
+        {
+          ...aa2({}, { securitySchemes: {} }),
+          servers: { prod: { url: "broker.example.com:9092", protocol: "kafka" } },
+        },
+      ],
+      "3.0": [
+        schemes3({ key: { type: "httpApiKey", in: "header", name: "X-Key" } }, true),
+        {
+          ...aa3({}, {}, { securitySchemes: {} }),
+          servers: { prod: { host: "broker.example.com:9092", protocol: "kafka" } },
+        },
+      ],
+    },
+    expect: [
+      {
+        at: ["servers/prod/security/0", "servers/prod/security"],
+        action: "remove",
+        type: nonBreaking,
+        mentions: ["`key`"],
+      },
+      { at: "components/securitySchemes/key", action: "remove", type: unclassified, mentions: ["`key`"] },
     ],
   },
 ]

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changes
+
+- A removed OpenAPI or AsyncAPI component is `unclassified` instead of breaking; what the removal changes for clients is reported where the component was used (a removed operation, or an inline copy that differs from it). A component replaced by identical inline copies reports nothing else.
+
 ### Fixes
 
 - An empty schema `{}` that becomes an `anyOf` / `oneOf` (or the reverse) is classified in the right direction: `{}` → `anyOf [string, number]` is breaking in a request and non-breaking in a response, and a recursive `anyOf` naming every type is reported as an equivalent schema.

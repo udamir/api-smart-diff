@@ -412,12 +412,20 @@ export const channelAddressRule: ClassifyRule = fixed([
 ])
 
 /**
- * A whole `components.*` map added or removed (decision §11.4, ISSUE-143): classified by `base` when an entry of it
- * is referenced, unclassified when nothing references any of its entries.
+ * A removed component, or a whole removed map of components, is unclassified: a component has no effect of its own,
+ * the effects of the change are reported at its usages (POLICY-150).
+ */
+export const removedComponent = (base: ClassifyRule): ClassifyRule =>
+  overrideRule(base, (_ctx, action) => (action === 1 ? unclassified : undefined))
+
+/**
+ * A whole `components.*` map added or removed (decision §11.4, ISSUE-143): an added map is classified by `base` when
+ * an entry of it is referenced, unclassified when nothing references any of its entries; a removed map is unclassified
+ * (POLICY-150).
  */
 export const componentMapRule = (base: ClassifyTuple = [nonBreaking, breaking, breaking]): ClassifyRule =>
   overrideRule(fixed(base), (ctx, action) => {
-    if (action === 2 || ctx.options.components === "unclassified") {
+    if (action !== 0 || ctx.options.components === "unclassified") {
       return action === 2 ? undefined : unclassified
     }
     const node: NodeContext = action === 0 ? ctx.after : ctx.before

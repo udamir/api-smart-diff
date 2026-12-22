@@ -3,12 +3,12 @@
   "format": "cases/<family>.json: one record per case; expected[].type maps variant -> B/N/R/D/A/U; variants[] = '<name> <D|-><C|-><A|-> [ISSUE-NN|POLICY-NN]' (2.0.0 detection / classification / annotation)",
   "families": {
     "asyncapi": {
-      "cases": 331,
-      "variants": 728,
-      "detected": 728,
-      "classified": 728,
-      "annotated": 728,
-      "passing": 728
+      "cases": 343,
+      "variants": 752,
+      "detected": 752,
+      "classified": 752,
+      "annotated": 752,
+      "passing": 752
     },
     "asyncapi-payload": {
       "cases": 459,
@@ -43,12 +43,12 @@
       "passing": 1187
     },
     "openapi": {
-      "cases": 536,
-      "variants": 844,
-      "detected": 844,
-      "classified": 844,
-      "annotated": 844,
-      "passing": 844
+      "cases": 559,
+      "variants": 867,
+      "detected": 867,
+      "classified": 867,
+      "annotated": 867,
+      "passing": 867
     },
     "protoapi": {
       "cases": 101,

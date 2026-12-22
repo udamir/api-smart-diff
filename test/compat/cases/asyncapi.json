@@ -3035,7 +3035,7 @@
     "title": "component schema renamed with only some references repointed is not a rename",
     "before": "two channels' payloads $ref components/schemas/User { a }",
     "after": "one payload $ref Account { a, b }, the other an inline copy of User (User removed)",
-    "rationale": "POLICY-101: the references of Account are not those of User and the definitions differ, so User is removed (breaking: a consumed message loses its declaration) and Account is added; the usages report their own changes",
+    "rationale": "POLICY-101: the references of Account are not those of User and the definitions differ, so User is removed (unclassified, POLICY-150) and Account is added; the usages report their own changes",
     "annotation": "names the removed and the added component",
     "sources": [
       { "tool": "asd", "ref": "DESIGN_PROPOSALS §11.4 usage-derived components" },
@@ -3044,7 +3044,7 @@
     "covers": [],
     "variants": ["2.6 DCA", "3.0 DCA"],
     "expected": [
-      { "at": "components/schemas/User", "action": "remove", "type": { "2.6": "B", "3.0": "B" } },
+      { "at": "components/schemas/User", "action": "remove", "type": { "2.6": "U", "3.0": "U" } },
       { "at": "components/schemas/Account", "action": "add", "type": { "2.6": "N", "3.0": "N" } },
       {
         "at": ["channels/user~1a/subscribe/message/payload/properties/b", "channels/a/messages/m/payload/properties/b"],
@@ -3145,6 +3145,238 @@
     "covers": [],
     "variants": ["2.6 DCA", "3.0 DCA"],
     "expected": [{ "at": "components/schemas", "action": "rename", "type": { "2.6": "A", "3.0": "A" } }]
+  },
+  {
+    "id": "AA-CMP-029",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "2.6: a messages component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/messages/M",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "2.6.map DCA"],
+    "expected": [
+      { "at": "components/messages/M", "action": "remove", "type": { "2.6.entry": "U" } },
+      { "at": "components/messages", "action": "remove", "type": { "2.6.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-030",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "2.6: a schemas component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/schemas/S",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "2.6.map DCA"],
+    "expected": [
+      { "at": "components/schemas/S", "action": "remove", "type": { "2.6.entry": "U" } },
+      { "at": "components/schemas", "action": "remove", "type": { "2.6.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-031",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "2.6: a messageTraits component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/messageTraits/T",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "2.6.map DCA"],
+    "expected": [
+      { "at": "components/messageTraits/T", "action": "remove", "type": { "2.6.entry": "U" } },
+      { "at": "components/messageTraits", "action": "remove", "type": { "2.6.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-032",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "2.6: a parameters component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/parameters/P",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "2.6.map DCA"],
+    "expected": [
+      { "at": "components/parameters/P", "action": "remove", "type": { "2.6.entry": "U" } },
+      { "at": "components/parameters", "action": "remove", "type": { "2.6.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-033",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "2.6: a channels component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/channels/C",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "2.6.map DCA"],
+    "expected": [
+      { "at": "components/channels/C", "action": "remove", "type": { "2.6.entry": "U" } },
+      { "at": "components/channels", "action": "remove", "type": { "2.6.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-034",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "2.6: a servers component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/servers/S",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "2.6.map DCA"],
+    "expected": [
+      { "at": "components/servers/S", "action": "remove", "type": { "2.6.entry": "U" } },
+      { "at": "components/servers", "action": "remove", "type": { "2.6.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-035",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a messages component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/messages/M",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["3.0.entry DCA", "3.0.map DCA"],
+    "expected": [
+      { "at": "components/messages/M", "action": "remove", "type": { "3.0.entry": "U" } },
+      { "at": "components/messages", "action": "remove", "type": { "3.0.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-036",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a schemas component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/schemas/S",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["3.0.entry DCA", "3.0.map DCA"],
+    "expected": [
+      { "at": "components/schemas/S", "action": "remove", "type": { "3.0.entry": "U" } },
+      { "at": "components/schemas", "action": "remove", "type": { "3.0.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-037",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a channels component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/channels/C",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["3.0.entry DCA", "3.0.map DCA"],
+    "expected": [
+      { "at": "components/channels/C", "action": "remove", "type": { "3.0.entry": "U" } },
+      { "at": "components/channels", "action": "remove", "type": { "3.0.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-038",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a operations component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/operations/O",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["3.0.entry DCA", "3.0.map DCA"],
+    "expected": [
+      { "at": "components/operations/O", "action": "remove", "type": { "3.0.entry": "U" } },
+      { "at": "components/operations", "action": "remove", "type": { "3.0.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-039",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a replies component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/replies/R",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["3.0.entry DCA", "3.0.map DCA"],
+    "expected": [
+      { "at": "components/replies/R", "action": "remove", "type": { "3.0.entry": "U" } },
+      { "at": "components/replies", "action": "remove", "type": { "3.0.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-040",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "security scheme removed together with the requirement that named it",
+    "before": "server prod security [key], securitySchemes key",
+    "after": "server prod without security, no securitySchemes",
+    "rationale": "POLICY-150: the removed requirement carries the change (non-breaking: one demand less); the removed scheme is unclassified",
+    "annotation": "names the removed requirement and the removed security scheme",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6 DCA", "3.0 DCA"],
+    "expected": [
+      {
+        "at": ["servers/prod/security/0", "servers/prod/security"],
+        "action": "remove",
+        "type": { "2.6": "N", "3.0": "N" }
+      },
+      { "at": "components/securitySchemes/key", "action": "remove", "type": { "2.6": "U", "3.0": "U" } }
+    ]
   },
   {
     "id": "AA-DIR-001",

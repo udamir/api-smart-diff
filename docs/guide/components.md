@@ -10,6 +10,7 @@ A component has no direction of its own. With `options.components: "usage"` (the
 - a schema referenced from requests and responses takes the **most severe** class of its usages (breaking > risky > non-breaking > deprecated > annotation > unclassified);
 - a component that only the after document references is classified by that usage;
 - a component **nothing references** is `unclassified` (with a description);
+- a **removed** OpenAPI or AsyncAPI component is `unclassified`: a component has no effect on its own, so the effects are reported where it was used — a removed operation, or a difference between the component and an inline copy that replaced it. A security scheme removed while a security requirement still names it keeps its class, since that requirement shows no change;
 - GraphQL types that no root operation type reaches are classified as if they were reachable (output types with output semantics, input types with argument semantics, enums and scalars in both).
 - Protocol Buffers messages and enums take the direction of the rpcs that use them — a message used as an rpc request reads like an OpenAPI request, one used as a response like a response — followed through fields and map values; a message no rpc uses is classified as if it were used both ways (see [Direction](./protoapi#direction)).
 
@@ -61,4 +62,4 @@ const usages = diffs.filter((diff) => diff.path[0] !== "components")
 
 ## Repointed references
 
-A component removed after all its usages were repointed to an identical one is non-breaking, and a reference repointed together with a rename is not reported at all. A usage retargeted to a different definition is compared as a change of the usage (both definitions are compared).
+A component removed after all its usages were repointed to an identical one, or replaced by inline copies, is `unclassified` like every removed component, and a reference repointed together with a rename is not reported at all. A usage retargeted to a different definition is compared as a change of the usage (both definitions are compared).

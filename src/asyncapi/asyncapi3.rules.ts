@@ -32,6 +32,7 @@ import {
   fixed,
   documentRenames,
   operationChannelMessages,
+  removedComponent,
   renameAware,
   securityListRule,
   traitItemRules,
@@ -45,7 +46,7 @@ import {
   isMultiFormatSchema,
   transformMultiFormatSchema,
 } from "./asyncapi.schema"
-import { securityRequirementsRules, securitySchemeRules } from "./asyncapi.security"
+import { securityRequirementsRules, securitySchemeRules, securitySchemesMapRule } from "./asyncapi.security"
 
 // binding fields the AsyncAPI bindings specifications define as Schema Objects, per protocol (POLICY-19 decided (b),
 // ISSUE-139): compared with the schema rules of the enclosing direction
@@ -325,8 +326,8 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
   const componentRule = (rules: CompareRules, classify: ClassifyRule = fixed([nonBreaking, breaking, breaking])) => ({
     ...rules,
     scope: CompareScopes.components,
-    // a component renamed with every reference repointed (ISSUE-78)
-    $: renameAware(classify),
+    // a component renamed with every reference repointed (ISSUE-78); a removed component is unclassified (POLICY-150)
+    $: removedComponent(renameAware(classify)),
   })
   // a map of components: classified when an entry of it is referenced, unclassified otherwise (ISSUE-143)
   const componentMap = (entry: CompareRules | ReturnType<typeof staticRules>): CompareRules => ({
@@ -364,10 +365,11 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
       "/schemas": componentMap(staticRules(() => componentRule(payloadRules()))),
       "/messages": componentMap(componentRule(messageRules)),
       "/messageTraits": componentMap(componentRule(messageTraitRules)),
+      // a removed component channel or map is unclassified (POLICY-150)
       "/channels": {
-        $: fixed([nonBreaking, breaking, breaking]),
+        $: removedComponent(fixed([nonBreaking, breaking, breaking])),
         mapping: renameMappingResolver(),
-        "/*": channelRules,
+        "/*": { ...channelRules, $: removedComponent(channelRules.$!) },
       },
       // a component operation is classified by the operations that reference it (decision §11.4, ISSUE-143); its
       // reply opens the opposite of their scopes
@@ -377,7 +379,8 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
       "/correlationIds": componentMap(componentRule(correlationIdRules)),
       "/replies": componentMap(componentRule(replyRules)),
       "/replyAddresses": componentMap(componentRule(replyRules["/address"] as CompareRules)),
-      "/servers": { $: allAnnotation, "/*": serverRules },
+      // a removed component server or map is unclassified (POLICY-150)
+      "/servers": { $: removedComponent(allAnnotation), "/*": { ...serverRules, $: removedComponent(serverRules.$!) } },
       "/serverVariables": componentMap(componentRule(serverVariableRules, allAnnotation)),
       // bindings are unclassified wherever they are declared (POLICY-19, ISSUE-108)
       "/serverBindings": componentMap(componentRule(bindingsRules, allUnclassified)),
@@ -386,13 +389,14 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
       "/messageBindings": componentMap(componentRule(bindingsRules, allUnclassified)),
       // security schemes are classified as declared (ISSUE-101)
       "/securitySchemes": {
-        $: fixed([nonBreaking, breaking, breaking]),
+        $: securitySchemesMapRule,
         // a scheme renamed with every requirement repointed: one rename diff here (POLICY-100 / 101)
         mapping: renameMappingResolver(),
         "/*": schemeRules,
       },
-      "/externalDocs": annotationTree,
-      "/tags": { ...annotationTree, "/*": annotationTree },
+      // a removed component entry is unclassified (POLICY-150)
+      "/externalDocs": { ...annotationTree, "/*": { ...annotationTree, $: removedComponent(allAnnotation) } },
+      "/tags": { ...annotationTree, "/*": { ...annotationTree, $: removedComponent(allAnnotation) } },
       // unknown component maps; the `/*` rule is merged into every map above, so it carries no extension prefix rule:
       // `x-*` keys inside a components map are map entries (POLICY-46), only those of `components` itself are
       // extensions

@@ -670,7 +670,7 @@ const cases: CompatCase[] = [
     before: "schemes api_key and bearer_auth, global [api_key] OR [bearer_auth]",
     after: "scheme api_key, global [api_key]",
     rationale:
-      "bearer_auth clients are rejected: the requirement removal is breaking, the scheme definition removal follows it",
+      "bearer_auth clients are rejected: the requirement removal is breaking; the removed scheme definition is unclassified (POLICY-150)",
     annotation: "names the removed scheme and the removed alternative",
     sources: [
       {
@@ -687,7 +687,8 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "security/1", action: "remove", type: breaking, mentions: ["bearer_auth"] },
-      { at: "components/securitySchemes/bearer_auth", action: "remove", type: nonBreaking, mentions: ["bearer_auth"] },
+      // POLICY-150: a removed component is unclassified (the former expectation was non-breaking)
+      { at: "components/securitySchemes/bearer_auth", action: "remove", type: unclassified, mentions: ["bearer_auth"] },
     ],
     // ISSUE-83 (fixed) (P8-OAS)
   },

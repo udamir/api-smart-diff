@@ -11,13 +11,7 @@ import {
   unclassified,
 } from "../core"
 import { getKeyValue, isNotEmptyArray, isExist, isObject, isString } from "../utils"
-import {
-  emptySecurity,
-  includeSecurity,
-  inheritsGlobalSecurity,
-  isRepointedComponent,
-  referencedSecuritySchemes,
-} from "./openapi3.utils"
+import { emptySecurity, includeSecurity, inheritsGlobalSecurity, referencedSecuritySchemes } from "./openapi3.utils"
 import { breakingIfAfterTrue, nonDirectional, resolveRef } from "../jsonSchema"
 import type { ClassifyRule, ClassifyTuple, DiffType, DiffTypeClassifier, CompareContext, NodeContext } from "../types"
 
@@ -392,6 +386,17 @@ const referencedSchemeOnly =
     return slotValue(slot, ctx)
   }
 
+/**
+ * A removed security scheme: unclassified, the security requirements that named it report the change (POLICY-150);
+ * a scheme an after-document requirement still names keeps `otherwise` (the requirement itself shows no change).
+ */
+export const removedSecurityScheme =
+  (otherwise: DiffType): DiffTypeClassifier =>
+  (ctx) => {
+    const name = securitySchemeName(ctx)
+    return name !== undefined && referencedSecuritySchemes(ctx, ctx.after.root).has(name) ? otherwise : unclassified
+  }
+
 /** Classifier of a node of a security scheme: as given while a requirement references the scheme, else unclassified. */
 export const securitySchemeRule = (tuple: ClassifyTuple): ClassifyRule =>
   fixed([referencedSchemeOnly(tuple[0]), referencedSchemeOnly(tuple[1]), referencedSchemeOnly(tuple[2])])
@@ -405,19 +410,22 @@ export const caseInsensitiveValue =
       : otherwise
 
 /**
+ * A removed component (`components.<kind>.<name>`) is unclassified: a component has no effect of its own, the effects
+ * of the change are reported at its usages, e.g. a removed operation or a difference between the component and an
+ * inline copy (POLICY-150, replacing POLICY-18 (b)).
+ */
+export const removedComponent = (rule: ClassifyRule): ClassifyRule =>
+  transformClassifyRule(rule, (type, _ctx, action) => (action === "remove" ? unclassified : type))
+
+/**
  * A component entry (`components.<kind>.<name>`): classified by the scopes that reference it (decision §11.4); its
- * removal is non-breaking when every usage was repointed to an added component with the same content (POLICY-18
- * decided (b)).
+ * removal is unclassified (POLICY-150).
  */
 export const componentOf = (rule: ClassifyRule): ClassifyRule =>
   transformClassifyRule(rule, (type, ctx, action) =>
     // a component renamed with every reference repointed is an annotation; its content is compared on its own
     // (POLICY-101; a rename is read through the replace slot)
-    action === "replace" && isRenamedEntry(ctx)
-      ? annotation
-      : action === "remove" && (type === breaking || type === risky) && isRepointedComponent(ctx)
-        ? nonBreaking
-        : type,
+    action === "replace" && isRenamedEntry(ctx) ? annotation : action === "remove" ? unclassified : type,
   )
 
 export const componentRule: ClassifyRule = componentOf(fixed([nonBreaking, breaking, breaking]))

@@ -1,4 +1,4 @@
-import { annotation, breaking, nonBreaking } from "../../../src"
+import { annotation, breaking, nonBreaking, unclassified } from "../../../src"
 import { type CompatCase, runCases } from "../../helpers/compat"
 
 // Paths: path add / remove, template matching (`/pets/{id}` vs `/pets/{petId}`), literal and trailing-slash changes,
@@ -546,7 +546,7 @@ const cases: CompatCase[] = [
     before: "/pets GET returns $ref Pet; components.schemas { Pet, Unused }",
     after: "paths emptied; components.schemas {}",
     rationale:
-      "the operation removal is breaking; Pet was used by a response in the before document, so its removal takes that usage's semantics, while the never-referenced Unused is unclassified (decision §11.4; oasdiff api-schema-removed INFO)",
+      "the operation removal is breaking; the removed components Pet and Unused are unclassified, the removed operation carries the effect (POLICY-150; oasdiff api-schema-removed INFO)",
     annotation: "names the removed operation and each removed schema component",
     sources: [
       {
@@ -576,7 +576,8 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "paths/~1pets/get", action: "remove", type: breaking, mentions: ["GET /pets"] },
-      { at: "components/schemas/Pet", action: "remove", type: breaking, mentions: ["Pet"] },
+      // POLICY-150: a removed component is unclassified (the former expectation was breaking)
+      { at: "components/schemas/Pet", action: "remove", type: unclassified, mentions: ["Pet"] },
       { at: "components/schemas/Unused", action: "remove", type: "unclassified", mentions: ["Unused"] },
     ],
   },
