@@ -415,6 +415,37 @@ const cases: CompatCase[] = [
       ],
     },
   },
+  {
+    kind: "doc",
+    id: "OAS-CMX-010",
+    area: "request-body",
+    title:
+      "oasdiff TestOpenAPI31_UnevaluatedPropertiesBool: unevaluatedProperties: false next to additionalProperties: true",
+    before: "object, additionalProperties: true, allOf [$ref Base] (request and response)",
+    after: "unevaluatedProperties: false added",
+    rationale:
+      "additionalProperties already evaluates every property Base does not name, so unevaluatedProperties applies to none: an annotation (oasdiff's test asserts the keyword diff only)",
+    annotation: "names unevaluated properties",
+    sources: [
+      oasdiff(
+        "diff/openapi31_test.go TestOpenAPI31_UnevaluatedPropertiesBool",
+        "UnevaluatedPropertiesAllowedDiff (no level)",
+      ),
+    ],
+    docs: original("oasdiff/openapi31_test.TestOpenAPI31_UnevaluatedPropertiesBool"),
+    expect: [
+      {
+        at: [
+          "paths/~1test/post/requestBody/content/application~1json/schema/unevaluatedProperties",
+          "paths/~1test/post/responses/200/content/application~1json/schema/unevaluatedProperties",
+        ],
+        action: "add",
+        type: annotation,
+        mentions: ["unevaluated properties"],
+        count: 2,
+      },
+    ],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)

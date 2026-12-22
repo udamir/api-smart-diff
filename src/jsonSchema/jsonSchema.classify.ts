@@ -455,6 +455,28 @@ export const permissivenessClassifyRule: ClassifyRule = [
   ({ before, after }) => breakingIf(permissiveness(after.value) < permissiveness(before.value)),
 ]
 
+/**
+ * `unevaluatedProperties` next to `additionalProperties` (`unevaluatedItems` next to an `items` schema or
+ * `additionalItems`) applies to no value: the other keyword evaluates every property (item) the node does not name
+ * (ISSUE-443: `additionalProperties: true` with `unevaluatedProperties: false` added was breaking). On every side that
+ * has the keyword the change is an annotation then.
+ */
+const unevaluatedRule = (evaluatesRest: (schema: unknown) => boolean): ClassifyRule =>
+  transformClassifyRule(permissivenessClassifyRule, (type, { before, after }, action) => {
+    const sides = action === "add" ? [after] : action === "remove" ? [before] : [before, after]
+    return sides.every((side) => evaluatesRest(side.parent)) ? annotation : type
+  })
+
+export const unevaluatedPropertiesClassifyRule = unevaluatedRule(
+  (schema) => isObject(schema) && ownValue(schema, "additionalProperties") !== undefined,
+)
+export const unevaluatedItemsClassifyRule = unevaluatedRule(
+  (schema) =>
+    isObject(schema) &&
+    (ownValue(schema, "additionalItems") !== undefined ||
+      (ownValue(schema, "items") !== undefined && !isArray(ownValue(schema, "items")))),
+)
+
 // the branch is contained in another branch of the after side: adding or removing it changes no valid value of an
 // anyOf, and in a oneOf only values that matched two branches (rejected before) are concerned
 const containedInOtherBranch = (branch: unknown, branches: unknown, self?: unknown): boolean =>

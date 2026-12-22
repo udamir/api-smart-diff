@@ -52,6 +52,8 @@ import {
   typeChangeClassifyRule,
   typeClassifier,
   typeItemClassifyRule,
+  unevaluatedItemsClassifyRule,
+  unevaluatedPropertiesClassifyRule,
 } from "./jsonSchema.classify"
 import { transformJsonSchema, transformJsonSchemaCombiners, jsonSchemaMergeAllOf } from "./jsonSchema.transform"
 import { enumMappingResolver, jsonSchemaMappingResolver, requiredMappingResolver } from "./jsonSchema.mapping"
@@ -239,7 +241,7 @@ export const jsonSchemaRules = ({
     })),
     "/unevaluatedItems": staticRules(() => ({
       ...rules,
-      $: x(permissivenessClassifyRule),
+      $: x(unevaluatedItemsClassifyRule),
       annotate: jsonSchemaKeyChange,
     })),
     "/properties": {
@@ -256,7 +258,7 @@ export const jsonSchemaRules = ({
     })),
     "/unevaluatedProperties": staticRules(() => ({
       ...rules,
-      $: x(permissivenessClassifyRule),
+      $: x(unevaluatedPropertiesClassifyRule),
       annotate: jsonSchemaKeyChange,
     })),
     "/patternProperties": {
