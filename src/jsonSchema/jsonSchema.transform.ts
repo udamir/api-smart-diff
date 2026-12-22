@@ -13,7 +13,7 @@ import type { JsonSchemaDraft } from "./jsonSchema.types"
 import { jsonSchemaAllowedSibling } from "./jsonSchema.consts"
 import { isArray, isPlainObject, isString } from "../utils"
 import { isRefNode, ownValue } from "../own"
-import { isCyclicRef } from "./jsonSchema.resolver"
+import { isCyclicRef, markInlined, recordAllOfInlined } from "./jsonSchema.resolver"
 
 export const valuesTransformation = <T = unknown>(
   values: Record<"before" | "after", T>,
@@ -43,11 +43,15 @@ export const transformJsonSchemaCombiners =
     const values = { before: collapseCombiner(before, after), after: collapseCombiner(after, before) }
 
     const combine = (value: Record<string, unknown>, side: "before" | "after") => {
-      if ("oneOf" in value) {
-        return mergeCombinarySibling(value, "oneOf", allowedSibling)
-      }
-      if ("anyOf" in value) {
-        return mergeCombinarySibling(value, "anyOf", allowedSibling)
+      for (const combiner of ["oneOf", "anyOf"]) {
+        if (combiner in value) {
+          // the keywords next to a combinator are not lifted into the branches when a branch is a reference closing a
+          // cycle: compared as written, that branch would carry the lifted keywords at a path no document has, and
+          // merged, it would inline its target again at every level (ISSUE-440)
+          return ctx && hasCyclicBranch(ctx, side, value[combiner])
+            ? value
+            : mergeCombinarySibling(value, combiner, allowedSibling)
+        }
       }
       if ("allOf" in value) {
         // a self-reference in the allOf is compared as written, its siblings where they are (ISSUE-421)
@@ -79,6 +83,10 @@ export const transformJsonSchemaCombiners =
 
     return [values.before, values.after]
   }
+
+// a branch that is a reference closing a cycle at this node
+const hasCyclicBranch = (ctx: CompareContext, side: "before" | "after", list: unknown): boolean =>
+  isArray(list) && list.some((item) => isRefNode(item) && isCyclicRef(ctx, side, item.$ref, true))
 
 const branchCount = (list: unknown) => (isArray(list) ? list.length : 1)
 
@@ -406,12 +414,22 @@ export const jsonSchemaMergeAllOf =
           getSessionMerger(ctx.session, aSource, rules, siblingOptions).merge(after, { source: aSource }),
         )
       : after
+    // the references the merge inlined close a cycle when met again below this node (ISSUE-440); the node holds its
+    // written value while the merged value is normalized
+    const bRefs = bMerge ? recordAllOfInlined(ctx, "before", before, [ctx.before.value, _before]) : undefined
+    const aRefs = aMerge ? recordAllOfInlined(ctx, "after", after, [ctx.after.value, _after]) : undefined
     // a `$ref` on the other side is compared by its resolved content (normalized then)
     if (isRefNode(_before) || isRefNode(_after)) {
       return [_before, _after]
     }
     for (const transform of normalize) {
       ;[_before, _after] = transform(_before, _after, ctx)
+    }
+    if (bRefs) {
+      markInlined(ctx, "before", bRefs, [_before])
+    }
+    if (aRefs) {
+      markInlined(ctx, "after", aRefs, [_after])
     }
     return [_before, _after]
   }

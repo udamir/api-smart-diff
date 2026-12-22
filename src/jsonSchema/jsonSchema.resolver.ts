@@ -40,6 +40,7 @@ import type {
   CompareResolver,
   CompareResult,
   CompareRules,
+  CompareSide,
   Diff,
   NestedCompareResult,
   NodeContext,
@@ -634,7 +635,13 @@ const isPathPrefix = (prefix: (string | number)[], path: (string | number)[]) =>
  * does not merge it with its sibling keywords or its allOf (ISSUE-421: the merge inlined the target and closed the
  * cycle two levels below the node, reporting every change inside it three times).
  */
-export const isCyclicRef = (ctx: CompareContext, side: "before" | "after", $ref: unknown): boolean => {
+export const isCyclicRef = (
+  ctx: CompareContext,
+  side: "before" | "after",
+  $ref: unknown,
+  // also a reference the allOf merge of this node itself inlined (for the keywords of its merged value)
+  ownMerge = false,
+): boolean => {
   if (!isString($ref)) {
     return false
   }
@@ -646,8 +653,159 @@ export const isCyclicRef = (ctx: CompareContext, side: "before" | "after", $ref:
   return (
     ctx.session.refStack[side].has(target.ref) ||
     (target.document === ctx.session.nodeDocument(side, node.root) &&
-      isPathPrefix(target.path, node.origin ?? node.path))
+      isPathPrefix(target.path, node.origin ?? node.path)) ||
+    isInlinedAbove(ctx, side, target.ref, ownMerge)
   )
+}
+
+const INLINED_REFS_KEY = "allof-inlined-refs"
+
+interface InlinedRefsCache {
+  // merged value of a node -> the references its allOf merge inlined
+  merged: Record<CompareSide, WeakMap<object, ReadonlySet<string>>>
+  // every reference inlined somewhere (a quick check before the walk up the parent chain)
+  all: Record<CompareSide, Set<string>>
+  // reference -> the references an allOf merge of its target inlines with it
+  byRef: Record<CompareSide, Map<string, ReadonlySet<string>>>
+}
+
+const inlinedRefsCache = (session: CompareContext["session"]): InlinedRefsCache => {
+  let cache = session.caches.get(INLINED_REFS_KEY) as InlinedRefsCache | undefined
+  if (!cache) {
+    cache = {
+      merged: { before: new WeakMap(), after: new WeakMap() },
+      all: { before: new Set(), after: new Set() },
+      byRef: { before: new Map(), after: new Map() },
+    }
+    session.caches.set(INLINED_REFS_KEY, cache)
+  }
+  return cache
+}
+
+// a local reference written inside the target of `containerRef` is resolved against the target's document
+const refInside = (containerRef: string, $ref: string) => {
+  const file = $ref.charAt(0) === "#" ? parseRefCached(containerRef).filePath : ""
+  return file ? `${file}${$ref}` : $ref
+}
+
+/**
+ * The references the allOf merge inlines for one `$ref` item: its target and, transitively, every `$ref` item of an
+ * allOf anywhere inside that target (the merge merges nested allOf too). References outside an allOf stay references.
+ */
+const refsInlinedWith = (
+  session: CompareContext["session"],
+  side: CompareSide,
+  root: unknown,
+  ref: string,
+): ReadonlySet<string> => {
+  const byRef = inlinedRefsCache(session).byRef[side]
+  const known = byRef.get(ref)
+  if (known) {
+    return known
+  }
+  const refs = new Set<string>()
+  const pending: string[] = [ref]
+  while (pending.length) {
+    const current = pending.pop() as string
+    const target = session.resolveRef(side, root, current)
+    if (!target || refs.has(target.ref)) {
+      continue
+    }
+    refs.add(target.ref)
+    const stack: unknown[] = [target.value]
+    while (stack.length) {
+      const value = stack.pop()
+      if (isArray(value)) {
+        for (const item of value) {
+          stack.push(item)
+        }
+      } else if (isPlainObject(value)) {
+        for (const key in value) {
+          const child = value[key]
+          if (key === "allOf" && isArray(child)) {
+            for (const item of child) {
+              if (isRefNode(item) && isString(item.$ref)) {
+                pending.push(refInside(target.ref, item.$ref))
+              }
+            }
+          }
+          if (typeof child === "object" && child !== null) {
+            stack.push(child)
+          }
+        }
+      }
+    }
+  }
+  byRef.set(ref, refs)
+  return refs
+}
+
+/**
+ * Records the references the allOf merge of a node inlined into its merged `value` (ISSUE-440). A reference among
+ * them met again below the node closes a cycle through the merge: a oneOf branch `$ref: Dog` whose target is
+ * `allOf: [{ $ref: Pet }]` with `Pet: { oneOf: [{ $ref: Dog }] }` inlines Pet, whose branch is Dog again, at every
+ * level, so the walk never ended.
+ */
+export const recordAllOfInlined = (
+  ctx: CompareContext,
+  side: CompareSide,
+  written: unknown,
+  values: unknown[],
+): ReadonlySet<string> | undefined => {
+  const allOf = isPlainObject(written) ? written.allOf : undefined
+  if (!isArray(allOf)) {
+    return
+  }
+  const { session } = ctx
+  let refs: Set<string> | undefined
+  for (const item of allOf) {
+    if (!isRefNode(item) || !isString(item.$ref)) {
+      continue
+    }
+    const target = session.resolveNodeRef(side, ctx[side].root, item.$ref)
+    if (!target) {
+      continue
+    }
+    refs ??= new Set()
+    for (const ref of refsInlinedWith(session, side, ctx[side].root, target.ref)) {
+      refs.add(ref)
+    }
+  }
+  if (refs) {
+    markInlined(ctx, side, refs, values)
+  }
+  return refs
+}
+
+/** Marks `values` (a node's written value while it is normalized, its merged value) as holding `refs` inlined. */
+export const markInlined = (ctx: CompareContext, side: CompareSide, refs: ReadonlySet<string>, values: unknown[]) => {
+  const cache = inlinedRefsCache(ctx.session)
+  const merged = cache.merged[side]
+  for (const ref of refs) {
+    cache.all[side].add(ref)
+  }
+  for (const value of values) {
+    if (typeof value === "object" && value !== null) {
+      merged.set(value, refs)
+    }
+  }
+}
+
+// the reference was inlined by the allOf merge of an ancestor of the node, or of the node itself with `ownMerge`
+// (ISSUE-440)
+const isInlinedAbove = (ctx: CompareContext, side: CompareSide, ref: string, ownMerge = false): boolean => {
+  const cache = ctx.session.caches.get(INLINED_REFS_KEY) as InlinedRefsCache | undefined
+  if (!cache?.all[side].has(ref)) {
+    return false
+  }
+  const merged = cache.merged[side]
+  for (let node: NodeContext | undefined = ownMerge ? ctx[side] : ctx[side].up; node; node = node.up) {
+    const value = node.value
+    if (typeof value === "object" && value !== null && merged.get(value)?.has(ref)) {
+      return true
+    }
+  }
+  return false
 }
 
 /**
@@ -752,7 +910,11 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
   // (e.g. "#"): compared as an opaque node; when both sides close their cycle on the pair being compared up there
   // (a reference retargeted between two recursive components), the change is the one that comparison reports
   // (ISSUE-99)
-  if ((bRef && session.refStack.before.has(bRef)) || (aRef && session.refStack.after.has(aRef))) {
+  // a reference the allOf merge of an ancestor already inlined closes the same kind of cycle (ISSUE-440)
+  if (
+    (bRef && (session.refStack.before.has(bRef) || isInlinedAbove(ctx, "before", bRef))) ||
+    (aRef && (session.refStack.after.has(aRef) || isInlinedAbove(ctx, "after", aRef)))
+  ) {
     // ISSUE-310: a reference repointed through a rename names the same declaration, also when only one side closes its
     // cycle here (an inline copy of a renamed recursive component)
     if (
