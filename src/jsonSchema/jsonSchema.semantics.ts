@@ -268,6 +268,71 @@ const withoutAnnotations = (schema: unknown): unknown => {
   return result ?? schema
 }
 
+// keywords whose value is one subschema, a list of subschemas, or a map of named subschemas (`items` is either)
+const SUBSCHEMA_KEYWORDS = new Set([
+  "not",
+  "if",
+  "then",
+  "else",
+  "contains",
+  "items",
+  "additionalItems",
+  "additionalProperties",
+  "propertyNames",
+  "unevaluatedItems",
+  "unevaluatedProperties",
+  "contentSchema",
+])
+const SUBSCHEMA_LISTS = new Set(["allOf", "anyOf", "oneOf", "prefixItems", "items"])
+const SUBSCHEMA_MAPS = new Set(["properties", "patternProperties", "dependentSchemas", "dependencies"])
+const MAX_EQUAL_DEPTH = 64
+
+/**
+ * Two schemas are structurally equal once their annotation keywords (descriptions, titles, examples, extensions, …)
+ * are left out, at every schema position (a property named `description` is still compared). Such a pair differs in
+ * annotations only, which the keyword-level comparison reports where they are written (ISSUE-426).
+ */
+export const equalIgnoringAnnotations = (a: unknown, b: unknown, depth = 0): boolean => {
+  if (!isPlainObject(a) || !isPlainObject(b) || depth > MAX_EQUAL_DEPTH) {
+    return deepEqual(a, b)
+  }
+  const same = (x: unknown, y: unknown) => equalIgnoringAnnotations(x, y, depth + 1)
+  for (const [schema, other] of [
+    [a, b],
+    [b, a],
+  ]) {
+    for (const key of Object.keys(schema)) {
+      if (!isAnnotationKeyword(key) && !hasOwnKey(other, key)) {
+        return false
+      }
+    }
+  }
+  for (const key of Object.keys(a)) {
+    if (isAnnotationKeyword(key)) {
+      continue
+    }
+    const x = a[key]
+    const y = b[key]
+    if (SUBSCHEMA_LISTS.has(key) && isArray(x) && isArray(y)) {
+      if (x.length !== y.length || !x.every((item, i) => same(item, y[i]))) {
+        return false
+      }
+    } else if (SUBSCHEMA_KEYWORDS.has(key)) {
+      if (!same(x, y)) {
+        return false
+      }
+    } else if (SUBSCHEMA_MAPS.has(key) && isPlainObject(x) && isPlainObject(y)) {
+      const names = Object.keys(x)
+      if (names.length !== Object.keys(y).length || !names.every((name) => hasOwnKey(y, name) && same(x[name], y[name]))) {
+        return false
+      }
+    } else if (!deepEqual(x, y)) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Every value is valid against the schema (`true`, `{}`, only annotations, a type list naming every type, …). */
 export const acceptsEverything = (schema: unknown, depth = 0): boolean => {
   if (schema === true) {

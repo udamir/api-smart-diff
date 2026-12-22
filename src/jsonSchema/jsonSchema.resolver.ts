@@ -25,6 +25,7 @@ import { booleanSchemaChange, equivalentSchemaChange } from "./jsonSchema.annota
 import {
   acceptsEverything,
   acceptsEveryValue,
+  equalIgnoringAnnotations,
   equivalentBySetRewrite,
   hasSetLevelKeyword,
   isUnsatisfiable,
@@ -976,7 +977,9 @@ export const setEquivalenceCompareResolver: CompareResolver = (ctx) => {
       byAfter.set(aSource, known)
     }
   }
-  if (!known) {
+  // a pair that differs in annotations only (`not: {}` facing `not: { x-ext }`) is compared keyword by keyword, so the
+  // annotation is reported where it is written (ISSUE-426)
+  if (!known || equalIgnoringAnnotations(b, a)) {
     return
   }
   const scoped: CompareContext = { ...ctx, rules: { ...ctx.rules, $: allAnnotation, annotate: equivalentSchemaChange } }

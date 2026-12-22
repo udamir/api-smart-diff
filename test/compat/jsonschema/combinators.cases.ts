@@ -780,6 +780,25 @@ const own: SchemaCase[] = [
       expect: [{ at: "required/0", action: "add", type: rr(breaking, nonBreaking), count: 1, mentions: ["eventType"] }],
     }),
   ),
+  // ISSUE-426 (fixed): the set-level equivalence shortcut replaced the whole schema with an "equivalent" one
+  ...(
+    [
+      ["not {}", { not: {} }, { not: { "x-ext": 1 } }, "not/x-ext"],
+      ["anyOf [{}]", { anyOf: [{}] }, { anyOf: [{ "x-ext": 1 }] }, "anyOf/0/x-ext"],
+    ] as const
+  ).map(([label, before, after, at]) =>
+    body({
+      id: id(),
+      title: `extension added inside ${label}`,
+      before: label,
+      after: `${label} with x-ext`,
+      rationale: "an extension never changes validation: one annotation where it is written",
+      annotation: "names the extension and the location",
+      sources: [{ tool: "fork", ref: "test/openapi.specificationExtensions.test.ts schema/not, schema/anyOf" }],
+      schema: [before, after],
+      expect: [{ at, action: "add", type: annotation, count: 1, mentions: ["x-ext"] }],
+    }),
+  ),
 ]
 
 // Atlassian json-schema-diff test cases (checklist jsd) represented by the cases above

@@ -471,3 +471,49 @@ describe("Block B3 — a keyword next to a combinator that a branch also declare
     }
   }
 })
+
+// ISSUE-426 (fixed): the set-level equivalence shortcut proves `not: {}` (or `anyOf: [{}]`) on both sides equal and
+// reported the whole schema as replaced with an equivalent one, hiding an annotation changed inside it; a pair that is
+// equal once the annotation keywords are left out is now compared keyword by keyword
+describe("Block B3 — an annotation inside a degenerate subschema (ISSUE-426)", () => {
+  const doc = (version: string, response: boolean, schema: unknown) => ({
+    openapi: version,
+    info: { title: "t", version: "1" },
+    paths: {
+      "/p": response
+        ? { get: { responses: { 200: { description: "ok", content: { "application/json": { schema } } } } } }
+        : { post: { requestBody: { content: { "application/json": { schema } } }, responses: {} } },
+    },
+  })
+  const run = (version: string, response: boolean, before: unknown, after: unknown) =>
+    apiCompare(doc(version, response, before), doc(version, response, after), { metaKey }).diffs.map((d) => [
+      d.path.slice(d.path.indexOf("schema") + 1).join("/"),
+      d.action,
+      d.type,
+    ])
+  const cases: [string, unknown, unknown, string, string][] = [
+    ["not: {}", { not: {} }, { not: { "x-ext": 1 } }, "not/x-ext", "add"],
+    ["anyOf: [{}]", { anyOf: [{}] }, { anyOf: [{ "x-ext": 1 }] }, "anyOf/0/x-ext", "add"],
+    ["oneOf: [{}]", { oneOf: [{}] }, { oneOf: [{ "x-ext": 1 }] }, "oneOf/0/x-ext", "add"],
+    ["not: {} with a description", { not: {}, description: "a" }, { not: {}, description: "b" }, "description", "replace"],
+    ["not: { description }", { not: { description: "a" } }, { not: { description: "b" } }, "not/description", "replace"],
+  ]
+  for (const version of ["3.0.3", "3.1.0"]) {
+    for (const response of [false, true]) {
+      for (const [label, before, after, at, action] of cases) {
+        it(`B3.33 ${version} ${response ? "response" : "request"}: an annotation changed in ${label} is reported in place`, () => {
+          expect(run(version, response, before, after)).toEqual([[at, action, annotation]])
+          const back = action === "add" ? "remove" : action
+          expect(run(version, response, after, before)).toEqual([[at, back, annotation]])
+        })
+      }
+    }
+  }
+
+  it("B3.34 schemas written differently that accept the same values are still one equivalent-schema annotation", () => {
+    const arr = (extra: object) => ({ type: "array", ...extra })
+    const { diffs } = compareJsonSchema(arr({ maxItems: 0 }), arr({ items: false }), { metaKey })
+    expect(diffs.map((d) => [d.path.join("/"), d.action, d.type])).toEqual([["", "replace", annotation]])
+    expect(diffs[0].description).toMatch(/equivalent/)
+  })
+})
