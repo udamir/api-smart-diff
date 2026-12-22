@@ -43,20 +43,20 @@
       "passing": 1201
     },
     "openapi": {
-      "cases": 610,
-      "variants": 945,
-      "detected": 945,
-      "classified": 945,
-      "annotated": 945,
-      "passing": 945
+      "cases": 613,
+      "variants": 950,
+      "detected": 950,
+      "classified": 950,
+      "annotated": 950,
+      "passing": 950
     },
     "originals": {
       "cases": 9460,
       "variants": 9460,
-      "detected": 9457,
-      "classified": 9072,
-      "annotated": 9455,
-      "passing": 9064
+      "detected": 9460,
+      "classified": 9460,
+      "annotated": 9460,
+      "passing": 9460
     },
     "protoapi": {
       "cases": 101,

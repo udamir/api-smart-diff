@@ -1758,6 +1758,49 @@
     ]
   },
   {
+    "id": "OAS-CMX-039",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "a description next to a reference into a recursion removed",
+    "before": "Entry.first: { $ref: First, description }, First.second: Second, Second.first: First",
+    "after": "Entry.first: { $ref: First }",
+    "rationale": "only the description is removed: the recursion behind the reference is the same on both sides and unrolls to the same depth",
+    "annotation": "names the property and the component",
+    "sources": [{ "tool": "asd", "ref": "temp/originals-fixes/i456b (OpenAPI 3.1 form of ORIG-OAT-0068)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "components/schemas/Entry/properties/first/description", "action": "remove", "type": { "doc": "A" } }
+    ]
+  },
+  {
+    "id": "OAS-CMX-040",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "a reference to the containing schema replaced by an inline schema",
+    "before": "Node.children.items: { $ref: Node }",
+    "after": "Node.children.items: { type: object, properties: { name } }",
+    "rationale": "the inline schema is compared with the content of the schema the reference named: the nested `children` property is removed, no `$ref` or `type` diff",
+    "annotation": "names the property and its location",
+    "sources": [{ "tool": "oasdiff", "ref": "diff/diff_test.go TestCircularSchemaRefs (reversed)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": [
+          "components/schemas/Node/properties/children/items/properties/children",
+          "paths/~1a/get/responses/200/content/application~1json/schema/properties/children/items/properties/children"
+        ],
+        "action": "remove",
+        "type": { "doc": "N" }
+      }
+    ]
+  },
+  {
     "id": "OAS-DEP-001",
     "family": "openapi",
     "area": "deprecation",
@@ -3688,6 +3731,38 @@
     "covers": [],
     "variants": ["doc DCA"],
     "expected": [{ "at": "paths/~1pets/post/responses/201/links/GetPet/x-link-meta", "type": { "doc": "A" } }]
+  },
+  {
+    "id": "OAS-EXT-020",
+    "family": "openapi",
+    "area": "extensions",
+    "file": "test/compat/openapi/extensions.test.ts",
+    "kind": "doc",
+    "title": "property inside an extension value of a schema's discriminator, externalDocs or xml",
+    "before": "response schema discriminator / externalDocs / xml with x-meta: { nested: {} }",
+    "after": "x-meta: { nested: { property: value } }",
+    "rationale": "an extension is documentation at any depth (POLICY-06), also inside an xml object of an XML body",
+    "annotation": "names the extension and the schema location",
+    "sources": [{ "tool": "fork", "ref": "openapi.specificationExtensions.test.ts (complex extension values)" }],
+    "covers": [],
+    "variants": ["discriminator DCA", "externalDocs DCA", "xml DCA"],
+    "expected": [
+      {
+        "at": "paths/~1pets/get/responses/200/content/application~1json/schema/discriminator/x-meta/nested/property",
+        "action": "add",
+        "type": { "discriminator": "A" }
+      },
+      {
+        "at": "paths/~1pets/get/responses/200/content/application~1json/schema/externalDocs/x-meta/nested/property",
+        "action": "add",
+        "type": { "externalDocs": "A" }
+      },
+      {
+        "at": "paths/~1pets/get/responses/200/content/application~1xml/schema/xml/x-meta/nested/property",
+        "action": "add",
+        "type": { "xml": "A" }
+      }
+    ]
   },
   {
     "id": "OAS-FRK-001",
