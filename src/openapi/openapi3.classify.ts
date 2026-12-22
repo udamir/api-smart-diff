@@ -7,6 +7,7 @@ import {
   invertedScopes,
   isExtractedComponent,
   isRenamedEntry,
+  lessSevere,
   nonBreaking,
   risky,
   transformClassifyRule,
@@ -577,7 +578,8 @@ export const responseRemoveClassifier: DiffTypeClassifier = (ctx) =>
 /**
  * A removed key that a wildcard media type or a status range of the other side still covers (`application/xml` with
  * `application/*`, `201` with `2XX`): the mapping pairs one key with the wildcard, the others are classified like a key
- * renamed to it (`rename`, read with the covering key as the after key), not as a removal (ISSUE-437).
+ * renamed to it (`rename`, read with the covering key as the after key), but never more severely than a plain removal
+ * of the key (`404` next to `400 -> 4XX` is a non-success response removed: non-breaking; ISSUE-437).
  */
 const coveredRemoval =
   (
@@ -592,7 +594,10 @@ const coveredRemoval =
     if (isObject(map) && !Array.isArray(map) && (isString(key) || typeof key === "number")) {
       for (const wide of Object.keys(map)) {
         if (wide !== String(key) && covers(wide, String(key))) {
-          return rename({ ...ctx, after: { ...after, key: wide, value: map[wide] } })
+          return lessSevere(
+            rename({ ...ctx, after: { ...after, key: wide, value: map[wide] } }),
+            typeof remove === "function" ? remove(ctx) : remove,
+          )
         }
       }
     }

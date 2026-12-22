@@ -63,6 +63,9 @@ export const mostSevere = (types: Iterable<DiffType>): DiffType => {
   return result
 }
 
+/** The less severe of two classes. */
+export const lessSevere = (a: DiffType, b: DiffType): DiffType => (severity[b] < severity[a] ? b : a)
+
 const classifyInScope = (action: ActionType, ctx: CompareContext, scope: string): DiffType => {
   const tuple = resolveClassifyTuple(ruleView(ctx.rules).classify, scope)
   const entry = tuple[actionIndex(action)]

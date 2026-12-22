@@ -734,7 +734,7 @@ const cases: CompatCase[] = [
     before: "responses 200 and 201 (or 400 and 404 next to 200)",
     after: "2XX only (or 4XX next to 200)",
     rationale:
-      "both codes are still described by the range: each is classified like an explicit code replaced by its range (POLICY-14: breaking, the server may answer codes clients do not expect)",
+      "both codes are still described by the range: the paired one is classified like an explicit code replaced by its range (POLICY-14: breaking, the server may answer codes clients do not expect), the other one the same way but never more severely than its plain removal (a non-success response removed: non-breaking, POLICY-13)",
     annotation: "names the codes and the range",
     sources: [{ tool: "asd", ref: "temp/logic-audit P02k" }],
     docs: {
@@ -748,7 +748,9 @@ const cases: CompatCase[] = [
       ],
       errors: [
         { at: RS, action: "rename", type: breaking, mentions: ["400", "4XX"] },
-        { at: `${RS}/404`, action: "remove", type: breaking, mentions: ["404"] },
+        // ISSUE-437 (follow-up): a removed key covered by the range but not paired with it is classified as the less
+        // severe of its plain removal (404: non-breaking) and the rename to the range (breaking)
+        { at: `${RS}/404`, action: "remove", type: nonBreaking, mentions: ["404"] },
       ],
     },
   },
