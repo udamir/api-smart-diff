@@ -271,4 +271,46 @@ describe("Block B3 — an empty schema facing a combinator (ISSUE-419)", () => {
     expect(types(version, {}, { $ref: "#/components/schemas/ManualAny" }, { ManualAny })).toEqual(equivalent)
     expect(types(version, { $ref: "#/components/schemas/ManualAny" }, {}, { ManualAny })).toEqual(equivalent)
   })
+
+  // ISSUE-423 (fixed): an anyOf naming every type was not read as accepting every value as soon as one of its branches
+  // carried an annotation (the type-branch collapse keeps branch annotations apart), so `{ description }` facing it was
+  // copied into every branch and each branch reported an added `type` (request breaking)
+  const everyType = (withNull: boolean, annotate: (type: string) => Record<string, unknown>) => ({
+    anyOf: ["boolean", "string", "number", "integer", "object", "array", ...(withNull ? ["null"] : [])].map((type) => ({
+      type,
+      ...(type === "array" ? { items: { description: "item" } } : {}),
+      ...annotate(type),
+    })),
+  })
+  const anyVariants: [string, (type: string) => Record<string, unknown>][] = [
+    ["every branch described", () => ({ description: "Same" })],
+    ["one branch described", (type) => (type === "string" ? { description: "Same" } : {})],
+    ["the integer branch described", (type) => (type === "integer" ? { title: "Int", "x-ext": 1 } : {})],
+  ]
+  for (const [version, withNull] of [
+    ["3.0.3", false],
+    ["3.1.0", true],
+  ] as const) {
+    for (const [label, annotate] of anyVariants) {
+      it(`B3.22 ${version}: { description } <-> an anyOf naming every type, ${label}: one annotation per usage`, () => {
+        const any = everyType(withNull, annotate)
+        const equivalent = { count: 2, request: [annotation], response: [annotation] }
+        expect(types(version, { description: "Same" }, any)).toEqual(equivalent)
+        expect(types(version, any, { description: "Same" })).toEqual(equivalent)
+        expect(types(version, {}, any)).toEqual(equivalent)
+      })
+    }
+  }
+
+  // ISSUE-423 (fixed): annotations are ignored only by the "accepts every value" check; a description changed inside
+  // a branch of such an anyOf is still one annotation at the branch
+  it("B3.23 a description changed in a branch of an anyOf naming every type is reported at the branch", () => {
+    const before = everyType(true, (type) => (type === "string" ? { description: "a" } : {}))
+    const after = everyType(true, (type) => (type === "string" ? { description: "b" } : {}))
+    const { diffs } = apiCompare(doc("3.1.0", before), doc("3.1.0", after), { metaKey })
+    expect(diffs.map((d) => [d.path.slice(-3).join("/"), d.action, d.type])).toEqual([
+      ["anyOf/1/description", "replace", annotation],
+      ["anyOf/1/description", "replace", annotation],
+    ])
+  })
 })

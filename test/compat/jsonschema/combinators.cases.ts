@@ -711,6 +711,28 @@ const own: SchemaCase[] = [
       expect: [{ at: "", action: "replace", type: annotation, mentions: [/equivalent/] }],
     }),
   ),
+  // ISSUE-423 (fixed): an annotation on a branch kept the anyOf from reading as "accepts every value"
+  ...(["3.0", "3.1"] as const).map((dialect) =>
+    body({
+      id: id(),
+      title: `${dialect}: described schema -> an anyOf naming every type with described branches`,
+      before: "{ description }",
+      after: "anyOf [every type, each with the same description]",
+      rationale: "annotations do not restrict values: both accept every value (OpenAPI 3.0 has no null type)",
+      annotation: "states that the schema was replaced with an equivalent one",
+      sources: [{ tool: "fork", ref: "api-diff test/corner-cases.test.ts anyOf of all types" }],
+      dialect,
+      schema: [
+        { description: "Same" },
+        {
+          anyOf: ["boolean", "string", "number", "integer", "object", "array", ...(dialect === "3.1" ? ["null"] : [])].map(
+            (type) => ({ description: "Same", type, ...(type === "array" ? { items: { description: "Item" } } : {}) }),
+          ),
+        },
+      ],
+      expect: [{ at: "", action: "replace", type: annotation, mentions: [/equivalent/] }],
+    }),
+  ),
 ]
 
 // Atlassian json-schema-diff test cases (checklist jsd) represented by the cases above

@@ -253,6 +253,21 @@ const annotationKeywords = new Set([
 
 const isAnnotationKeyword = (key: string) => annotationKeywords.has(key) || key.startsWith("x-")
 
+// the keywords of a schema object without its annotation keywords (the object itself when it has none)
+const withoutAnnotations = (schema: unknown): unknown => {
+  if (!isPlainObject(schema)) {
+    return schema
+  }
+  let result: Schema | undefined
+  for (const key of Object.keys(schema)) {
+    if (isAnnotationKeyword(key)) {
+      result ??= { ...schema }
+      delete result[key]
+    }
+  }
+  return result ?? schema
+}
+
 /** Every value is valid against the schema (`true`, `{}`, only annotations, a type list naming every type, …). */
 export const acceptsEverything = (schema: unknown, depth = 0): boolean => {
   if (schema === true) {
@@ -368,8 +383,9 @@ export const acceptsEveryValue = (
       if (key === "anyOf" ? value.some(every) : value.length === 1 && every(value[0])) {
         continue
       }
-      // single-type branches that together name every type (the other keywords are checked on their own)
-      const collapsed = collapseTypeBranches({ [key]: value }, key)
+      // single-type branches that together name every type (the other keywords are checked on their own); annotations
+      // of a branch do not restrict its values, so they are left out here (ISSUE-423), not in the collapse transform
+      const collapsed = collapseTypeBranches({ [key]: value.map(withoutAnnotations) }, key)
       if (collapsed && every(collapsed)) {
         continue
       }
