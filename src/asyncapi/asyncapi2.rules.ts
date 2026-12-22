@@ -1,4 +1,5 @@
-import { unionNeutralComponent } from "../jsonSchema/jsonSchema.union"
+import { combinerNeutralComponent } from "../jsonSchema/jsonSchema.union"
+import { mergeRulesForDraft } from "../jsonSchema/jsonSchema.transform"
 import {
   addNonBreaking,
   allBreaking,
@@ -283,8 +284,9 @@ export const asyncApi2Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     ...ext,
     // components renamed with every reference repointed (ISSUE-78, POLICY-100 / 101)
     referenceRenames: documentRenames,
-    // a change inside a component used only as branches of unions that accept the same values (POLICY-160)
-    neutralComponentChange: unionNeutralComponent,
+    // a change inside a component used only as branches of unions that accept the same values (POLICY-160) or as
+    // items of allOf schemas that merge to the same schema (ISSUE-478)
+    neutralComponentChange: combinerNeutralComponent(notMergeAllOf ? undefined : mergeRulesForDraft("draft-07")),
     transform: [createFields("channels", "components", "tags", "servers")],
     "/asyncapi": { $: allAnnotation },
     "/id": { $: allAnnotation },

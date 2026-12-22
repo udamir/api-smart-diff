@@ -2181,6 +2181,7 @@ export const cases: AdoptedCase[] = [
       "RC-tool-oasdiff-allof-disclaimer-cap",
       "RC-conv-discriminator-breaking",
       "POLICY-160",
+      "ISSUE-478",
     ],
     docs: [
       {
@@ -4019,7 +4020,7 @@ export const cases: AdoptedCase[] = [
       ["paths/~1geode/get/responses/200/content/application~1json/schema/anyOf/3/properties/name", "add", "A", 1],
       ["paths/~1geode/get/responses/200/content/application~1json/schema/anyOf/4/type", "replace", "A", 1],
       ["paths/~1geode/get/responses/200/content/application~1json/schema/anyOf/2", "add", "A", 1],
-      ["components/schemas/A/properties/id/maxLength", "replace", "B", 1],
+      ["components/schemas/A/properties/id/maxLength", "replace", "A", 1],
       ["components/schemas/Birch/properties/plain", "remove", "R", 1],
       ["components/schemas/Birch/properties/delta", "remove", "R", 1],
       ["components/schemas/Fable/properties/jasper", "remove", "R", 1],
@@ -5947,6 +5948,7 @@ export const cases: AdoptedCase[] = [
       "RC-conv-enum-added-response-risky",
       "RC-conv-semantic-noop-not-reported",
       "ISSUE-460",
+      "ISSUE-478",
     ],
     docs: [
       {
@@ -6575,7 +6577,7 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Jade/enum/0", "add", "A", 1],
       ["components/schemas/Nettle/enum/1", "add", "A", 1],
       ["components/schemas/Pine/enum/1", "add", "R", 1],
-      ["components/schemas/Vine/enum", "add", "B", 1],
+      ["components/schemas/Vine/enum", "add", "A", 1],
       ["components/schemas/Aspen/enum", "remove", "A", 1],
       ["components/schemas/Comet/enum", "add", "B", 1],
       ["components/schemas/Falcon/enum", "remove", "R", 1],
@@ -6738,7 +6740,7 @@ export const cases: AdoptedCase[] = [
       "cmx:libopenapi:what-changed/model/schema_literal_test.go::TestSchemaLiteralEdits#3",
       "cmx:libopenapi:what-changed/model/schema_literal_test.go::TestSchemaLiteralEdits#9",
     ],
-    notes: ["RC-conv-enum-added-response-risky", "RC-harness-empty-expectation", "ISSUE-460"],
+    notes: ["RC-conv-enum-added-response-risky", "RC-harness-empty-expectation", "ISSUE-460", "ISSUE-478"],
     docs: [
       {
         openapi: "3.1.0",
@@ -7463,7 +7465,7 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Harbor/enum", "add", "A", 1],
       ["components/schemas/Jasper/enum", "remove", "A", 1],
       ["components/schemas/Lagoon/enum", "add", "A", 1],
-      ["components/schemas/Nectar/enum", "remove", "R", 1],
+      ["components/schemas/Nectar/enum", "remove", "A", 1],
       ["components/schemas/Pepper/enum", "remove", "A", 1],
       ["components/schemas/Raven/enum", "add", "B", 1],
       ["components/schemas/Timber/enum", "remove", "R", 1],

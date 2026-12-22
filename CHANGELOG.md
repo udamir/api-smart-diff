@@ -13,6 +13,7 @@
 
 ### Fixes
 
+- A change inside a component used only as an `allOf` item is an annotation when every schema using it merges to the same schema (`allOf: [A, B]` where `B` still requires what `A` stops requiring); it was risky or breaking at the component.
 - An `enum` branch of an `anyOf` / `oneOf` whose values move to other branches (`anyOf: [{ enum: [a, b] }]` → `anyOf: [{ enum: [a] }, { const: b }]`) leaves the union the same: an annotation (it was breaking or non-breaking).
 - A `oneOf` whose branches accept a whole JSON type twice is judged by the values it really accepts: a value matching two branches is rejected, so `nullable` removed from `{ type: string, nullable: true }` next to an untyped branch lets `null` through (non-breaking in a request, breaking in a response; it was the reverse), and a change inside `oneOf: [A, {}, {}]` (which accepts nothing) is an annotation.
 - A `pattern` changed to the empty pattern `""` (which matches every string) is a generalization like `.*`: non-breaking in a request (it was breaking).

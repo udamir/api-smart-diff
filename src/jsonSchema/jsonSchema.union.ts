@@ -8,6 +8,9 @@ import type { CompareContext, CompareSession, CompareSide } from "../types"
 import { getKeyValue, isArray, isObject, isPlainObject, isString } from "../utils"
 import { isSubschema, isUnsatisfiable, schemaTypes } from "./jsonSchema.semantics"
 import { liftedCombinerLists } from "./jsonSchema.utils"
+import type { MergeRules } from "allof-merge"
+import { deepEqual } from "../core/mapping"
+import { getSessionMerger } from "./jsonSchema.transform"
 
 type Schema = Record<string, unknown>
 type Resolve = (value: unknown) => unknown
@@ -458,8 +461,8 @@ const valueAt = (root: unknown, path: readonly (string | number)[]): unknown => 
 
 const SITES_CACHE_KEY = "union-branch-sites"
 
-// per local pointer of a document, the combinator paths (`…/anyOf`, `…/oneOf`) of its references, sorted and joined;
-// null when a reference is not a union branch. Built once per document and session.
+// per local pointer of a document, the combinator paths (`…/anyOf`, `…/oneOf`, `…/allOf`) of its references, sorted
+// and joined; null when a reference is not a combinator item. Built once per document and session.
 const branchSiteIndex = (session: CompareSession, root: object): Map<string, string | null> => {
   let byRoot = session.caches.get(SITES_CACHE_KEY) as WeakMap<object, Map<string, string | null>> | undefined
   if (!byRoot) {
@@ -484,7 +487,7 @@ const branchSiteIndex = (session: CompareSession, root: object): Map<string, str
     if (
       path.length < 2 ||
       typeof path[path.length - 1] !== "number" ||
-      (combiner !== "anyOf" && combiner !== "oneOf")
+      (combiner !== "anyOf" && combiner !== "oneOf" && combiner !== "allOf")
     ) {
       sites.set(normalized, null)
       continue
@@ -504,50 +507,89 @@ const branchSiteIndex = (session: CompareSession, root: object): Map<string, str
   return index
 }
 
+// the schema holding the `allOf` at `combinerPath` merges to the same schema in both documents, and the merged schema
+// does not refer to the component itself (an item the merge left as a reference, ISSUE-478)
+const sameAllOf = (
+  session: CompareSession,
+  rules: MergeRules,
+  bRoot: object,
+  aRoot: object,
+  combinerPath: readonly (string | number)[],
+  pointer: string,
+): boolean => {
+  const schemaPath = combinerPath.slice(0, -1)
+  const merge = (side: CompareSide, root: object) => {
+    const source = session.nodeDocument(side, root)
+    return getSessionMerger(session, source, rules, { mergeCombinarySibling: false }).merge(valueAt(root, schemaPath), {
+      source,
+    })
+  }
+  try {
+    const before = merge("before", bRoot)
+    const after = merge("after", aRoot)
+    const selfRef = `"$ref":${JSON.stringify(pointer)}`
+    return deepEqual(before, after) && !JSON.stringify(before).includes(selfRef)
+  } catch {
+    // a merged schema that closes a cycle is not serializable: undecided
+    return false
+  }
+}
+
 /**
  * A change inside a component (`components.<kind>.<name>`) whose every reference, in both documents, is a branch of an
- * `anyOf` / `oneOf` that accepts the same values before and after: the change has no effect where the component is
- * used, so it is an annotation (POLICY-160).
+ * `anyOf` / `oneOf` that accepts the same values before and after (POLICY-160), or an item of an `allOf` whose schema
+ * merges to the same schema before and after (ISSUE-478): the change has no effect where the component is used, so it
+ * is an annotation. `mergeRules` are the rules the comparison merges `allOf` with; without them (`notMergeAllOf`) an
+ * `allOf` usage is not neutral.
  */
-export const unionNeutralComponent = (ctx: CompareContext): boolean => {
-  const componentRoot = findComponentRoot(ctx)
-  if (!componentRoot) {
-    return false
-  }
-  const path = componentRoot.origin ?? componentRoot.path
-  if (path[0] !== "components" || path.length !== 3) {
-    return false
-  }
-  const { session } = ctx
-  const pointer = `#/${path.map((step) => String(step).replace(/~/g, "~0").replace(/\//g, "~1")).join("/")}`
-  let cache = session.caches.get(COMPONENT_CACHE_KEY) as Map<string, boolean> | undefined
-  if (!cache) {
-    cache = new Map()
-    session.caches.set(COMPONENT_CACHE_KEY, cache)
-  }
-  let neutral = cache.get(pointer)
-  if (neutral === undefined) {
-    neutral = false
-    const bRoot = ctx.before.root
-    const aRoot = ctx.after.root
-    const bSites = isObject(bRoot) ? branchSiteIndex(session, bRoot).get(pointer) : undefined
-    const aSites = isObject(aRoot) ? branchSiteIndex(session, aRoot).get(pointer) : undefined
-    if (bSites && bSites === aSites) {
-      const nullable = isOpenApi30(bRoot) && isOpenApi30(aRoot)
-      neutral = bSites.split("\n").every((site) => {
-        const combinerPath = JSON.parse(site) as (string | number)[]
-        return sameUnion(
-          session,
-          String(combinerPath[combinerPath.length - 1]),
-          valueAt(bRoot, combinerPath),
-          valueAt(aRoot, combinerPath),
-          (value) => followRefs(value, session, "before", bRoot),
-          (value) => followRefs(value, session, "after", aRoot),
-          nullable,
-        )
-      })
+export const combinerNeutralComponent =
+  (mergeRules?: MergeRules) =>
+  (ctx: CompareContext): boolean => {
+    const componentRoot = findComponentRoot(ctx)
+    if (!componentRoot) {
+      return false
     }
-    cache.set(pointer, neutral)
+    const path = componentRoot.origin ?? componentRoot.path
+    if (path[0] !== "components" || path.length !== 3) {
+      return false
+    }
+    const { session } = ctx
+    const pointer = `#/${path.map((step) => String(step).replace(/~/g, "~0").replace(/\//g, "~1")).join("/")}`
+    let cache = session.caches.get(COMPONENT_CACHE_KEY) as Map<string, boolean> | undefined
+    if (!cache) {
+      cache = new Map()
+      session.caches.set(COMPONENT_CACHE_KEY, cache)
+    }
+    let neutral = cache.get(pointer)
+    if (neutral === undefined) {
+      neutral = false
+      const bRoot = ctx.before.root
+      const aRoot = ctx.after.root
+      const bSites = isObject(bRoot) ? branchSiteIndex(session, bRoot).get(pointer) : undefined
+      const aSites = isObject(aRoot) ? branchSiteIndex(session, aRoot).get(pointer) : undefined
+      if (bSites && bSites === aSites && isObject(bRoot) && isObject(aRoot)) {
+        const nullable = isOpenApi30(bRoot) && isOpenApi30(aRoot)
+        neutral = bSites.split("\n").every((site) => {
+          const combinerPath = JSON.parse(site) as (string | number)[]
+          const combiner = String(combinerPath[combinerPath.length - 1])
+          if (combiner === "allOf") {
+            return !!mergeRules && sameAllOf(session, mergeRules, bRoot, aRoot, combinerPath, pointer)
+          }
+          return sameUnion(
+            session,
+            combiner,
+            valueAt(bRoot, combinerPath),
+            valueAt(aRoot, combinerPath),
+            (value) => followRefs(value, session, "before", bRoot),
+            (value) => followRefs(value, session, "after", aRoot),
+            nullable,
+          )
+        })
+      }
+      cache.set(pointer, neutral)
+    }
+    return neutral
   }
-  return neutral
-}
+
+/** {@link combinerNeutralComponent} for union usages only. */
+export const unionNeutralComponent = combinerNeutralComponent()

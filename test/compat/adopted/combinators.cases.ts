@@ -653,6 +653,7 @@ export const cases: AdoptedCase[] = [
       "RC-conv-structural-ref",
       "RC-harness-diff-report-structure",
       "POLICY-160",
+      "ISSUE-478",
     ],
     docs: [
       {
@@ -1537,7 +1538,7 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Reed", "remove", "U", 1],
       ["components/schemas/Urchin", "remove", "U", 1],
       ["components/schemas/Robin", "remove", "U", 1],
-      ["components/schemas/A/properties/id/maxLength", "replace", "B", 1],
+      ["components/schemas/A/properties/id/maxLength", "replace", "A", 1],
       ["components/schemas/Birch/oneOf/0/properties/delta", "remove", "R", 1],
       ["components/schemas/Fable/oneOf/2", "add", "N", 1],
       ["components/schemas/Garnet/oneOf/1", "remove", "N", 1],
@@ -3638,6 +3639,7 @@ export const cases: AdoptedCase[] = [
       "RC-tool-oasdiff-allof-disclaimer-cap",
       "RC-conv-allof-sibling-requirement",
       "RC-conv-readonly-request",
+      "ISSUE-478",
     ],
     docs: [
       {
@@ -4365,7 +4367,7 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Willow/properties/yarrow/items/properties/value/type", "replace", "B", 1],
       ["components/schemas/Dahlia/properties/egret/description", "replace", "A", 1],
       ["components/schemas/Fennel/properties/egret/description", "replace", "A", 1],
-      ["components/schemas/A/required/0", "remove", "R", 1],
+      ["components/schemas/A/required/0", "remove", "A", 1],
       ["components/schemas/Sage/properties/tulip", "add", "N", 1],
       ["components/schemas/Required/required/1", "add", "B", 1],
       ["components/schemas/Yucca/properties/name/readOnly", "add", "B", 1],
@@ -9348,7 +9350,7 @@ export const cases: AdoptedCase[] = [
     id: "AD-COMBINATORS-152",
     title: "required status to `name` in schema component `A`",
     covers: ["cmx:oasdiff:checker/required_across_all_of_test.go::TestRequirementKeptByAllOfSibling/revision to base"],
-    notes: ["RC-conv-allof-sibling-requirement"],
+    notes: ["RC-conv-allof-sibling-requirement", "ISSUE-478"],
     docs: [
       {
         openapi: "3.0.3",
@@ -9399,7 +9401,7 @@ export const cases: AdoptedCase[] = [
         components: { schemas: { A: { required: ["name"] }, B: { required: ["name"] } } },
       },
     ],
-    expect: [["components/schemas/A/required/0", "add", "B", 1]],
+    expect: [["components/schemas/A/required/0", "add", "A", 1]],
   },
   {
     id: "AD-COMBINATORS-153",

@@ -72,7 +72,7 @@ export const ROOT_CAUSES: Record<string, [string, string]> = {
   ],
   "RC-conv-allof-sibling-requirement": [
     "convention",
-    "A requirement kept by an allOf sibling is reported only at the component, risky.",
+    "A requirement kept by an allOf sibling is reported only at the component, as an annotation since ISSUE-478 (every usage merges to the same schema).",
   ],
   "RC-conv-annotation-only": [
     "convention",
