@@ -143,6 +143,10 @@ export type CompareRule = {
   // target pointer), read by the usage index like `$ref`s: an AsyncAPI 3.0 operation without a `messages` list uses
   // every message of its channel (POLICY-120, ISSUE-340)
   impliedReferences?: (root: unknown) => { path: JsonPath; ref: string }[]
+
+  // on the root rule: a change inside the component of the context has no effect where the component is used (every
+  // usage is a branch of a union that accepts the same values before and after, POLICY-160): it is an annotation
+  neutralComponentChange?: (ctx: CompareContext) => boolean
 }
 
 export type CompareRules = CrawlRules<CompareRule>

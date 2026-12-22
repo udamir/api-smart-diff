@@ -121,9 +121,8 @@ export const parameterRequiredClassifyRule: ClassifyRule = fixed([
 ])
 
 /**
- * `type` of a parameter schema: a form-style query parameter accepts a single value where an array is expected
- * (string -> array is harmless), every other scalar change (string -> integer, array -> string) rejects values
- * that were valid before.
+ * `type` of a parameter schema: an exploded form-style query parameter accepts a single value where an array is
+ * expected (string -> array is harmless); the other changes are read on the wire by `wireAware` (POLICY-162).
  */
 export const paramSchemaTypeClassifyRule: ClassifyRule = fixed([
   breaking,
@@ -131,7 +130,10 @@ export const paramSchemaTypeClassifyRule: ClassifyRule = fixed([
   ({ before, after, scope, session }) => {
     const paramContext = getParentContext(before, "")
     const paramStyle = getKeyValue(paramContext?.value, "style") ?? "form"
-    if (getKeyValue(paramContext?.value, "in") === "query" && paramStyle === "form") {
+    const explode = getKeyValue(paramContext?.value, "explode") ?? paramStyle === "form"
+    // one occurrence of an exploded form parameter (`?a=x`); not exploded, a value `x,y` would be read as two items
+    // (the wire model of POLICY-162, ISSUE-472)
+    if (getKeyValue(paramContext?.value, "in") === "query" && paramStyle === "form" && explode === true) {
       // as long as the items accept every value of the scalar (ISSUE-442)
       if (
         before.value === "string" &&
@@ -438,7 +440,8 @@ const referencedSchemeOnly =
 
 /**
  * A removed security scheme: unclassified, the security requirements that named it report the change (POLICY-150);
- * a scheme an after-document requirement still names keeps `otherwise` (the requirement itself shows no change).
+ * a scheme an after-document requirement still names is `otherwise` (breaking, POLICY-163: the requirement itself
+ * shows no change).
  */
 export const removedSecurityScheme =
   (otherwise: DiffType): DiffTypeClassifier =>

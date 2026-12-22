@@ -1,6 +1,5 @@
 // Adopted cases, responses: 41 asd-authored cases covering 98 original tests of other diff tools
 // (compat-suites 11, criteo-comparator 15, fork 2, libopenapi 20, oasdiff 5, openapitools 38, optic 7); see test/helpers/adopted.ts.
-// pending owner decision (Q1): AD-RESPONSES-018 expects asd's current output
 /* oxlint-disable unicorn/no-thenable -- documents with the JSON Schema keyword `then` */
 
 import type { AdoptedCase } from "../../helpers/adopted"
@@ -867,7 +866,7 @@ export const cases: AdoptedCase[] = [
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestPartialOneOfRivalCannotProveAnUnchangedResponse#2",
       "cmx:libopenapi:what-changed/model/schema_usage_test.go::TestRequiredNewReadOnlyResponseProperty",
     ],
-    notes: ["Q1"],
+    notes: ["POLICY-160"],
     docs: [
       {
         openapi: "3.1.0",

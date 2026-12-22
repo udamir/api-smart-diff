@@ -1737,6 +1737,78 @@
     ]
   },
   {
+    "id": "AA-BND-026",
+    "family": "asyncapi",
+    "area": "bindings-traits",
+    "file": "test/compat/asyncapi/bindings-traits.test.ts",
+    "kind": "doc",
+    "title": "value inside an x-* extension of a channel binding changed",
+    "before": "bindings.kafka { topic, x-retention: { days: 7 } }",
+    "after": "bindings.kafka { topic, x-retention: { days: 30 } }",
+    "rationale": "an extension never changes the contract, also inside a protocol binding",
+    "annotation": "names the extension and the channel",
+    "sources": [{ "tool": "asd", "ref": "temp/open-questions/REPORT.md Q5" }],
+    "covers": [],
+    "variants": ["2.6 DCA", "3.0 DCA"],
+    "expected": [
+      { "at": "channels/*/bindings/kafka/x-retention/days", "action": "replace", "type": { "2.6": "A", "3.0": "A" } }
+    ]
+  },
+  {
+    "id": "AA-BND-027",
+    "family": "asyncapi",
+    "area": "bindings-traits",
+    "file": "test/compat/asyncapi/bindings-traits.test.ts",
+    "kind": "doc",
+    "title": "x-* extension added at every depth of bindings",
+    "before": "operation bindings.mqtt { qos: 1, ext: { a: 1 } }, server bindings { mqtt: {} }",
+    "after": "x-* added to bindings, bindings.mqtt and bindings.mqtt.ext",
+    "rationale": "an extension never changes the contract, at any depth inside bindings",
+    "annotation": "names the extension",
+    "sources": [{ "tool": "asd", "ref": "temp/open-questions/REPORT.md Q5" }],
+    "covers": [],
+    "variants": ["2.6 DCA", "3.0 DCA"],
+    "expected": [
+      {
+        "at": ["channels/*/subscribe/bindings/x-a", "operations/onEvent/bindings/x-a"],
+        "action": "add",
+        "type": { "2.6": "A", "3.0": "A" }
+      },
+      {
+        "at": ["channels/*/subscribe/bindings/mqtt/x-b", "operations/onEvent/bindings/mqtt/x-b"],
+        "action": "add",
+        "type": { "2.6": "A", "3.0": "A" }
+      },
+      {
+        "at": ["channels/*/subscribe/bindings/mqtt/ext/x-c", "operations/onEvent/bindings/mqtt/ext/x-c"],
+        "action": "add",
+        "type": { "2.6": "A", "3.0": "A" }
+      }
+    ]
+  },
+  {
+    "id": "AA-BND-028",
+    "family": "asyncapi",
+    "area": "bindings-traits",
+    "file": "test/compat/asyncapi/bindings-traits.test.ts",
+    "kind": "doc",
+    "title": "x-* extension of a components/channelBindings entry changed",
+    "before": "components.channelBindings.Kafka.kafka.x-owner team-a",
+    "after": "components.channelBindings.Kafka.kafka.x-owner team-b",
+    "rationale": "an extension never changes the contract, also in a bindings component and at its usage",
+    "annotation": "names the extension",
+    "sources": [{ "tool": "asd", "ref": "temp/open-questions/REPORT.md Q5" }],
+    "covers": [],
+    "variants": ["2.6 DCA", "3.0 DCA"],
+    "expected": [
+      {
+        "at": ["components/channelBindings/Kafka/kafka/x-owner", "channels/*/bindings/kafka/x-owner"],
+        "action": "replace",
+        "type": { "2.6": "A", "3.0": "A" }
+      }
+    ]
+  },
+  {
     "id": "AA-CH-001",
     "family": "asyncapi",
     "area": "channels",
@@ -3510,6 +3582,25 @@
         "type": { "2.6": "N", "3.0": "N" }
       },
       { "at": "components/securitySchemes/key", "action": "remove", "type": { "2.6": "U", "3.0": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-042",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "security scheme removed while a server requirement still names it",
+    "before": "server prod security [key], securitySchemes key",
+    "after": "server prod security [key], securitySchemes {} / without securitySchemes",
+    "rationale": "clients no longer learn how to authenticate to a server that still requires the scheme; the requirement itself shows no change",
+    "annotation": "names the removed security scheme",
+    "sources": [{ "tool": "asd", "ref": "temp/open-questions/REPORT.md Q4b" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "3.0.entry DCA", "2.6.map DCA", "3.0.map DCA"],
+    "expected": [
+      { "at": "components/securitySchemes/key", "action": "remove", "type": { "2.6.entry": "B", "3.0.entry": "B" } },
+      { "at": "components/securitySchemes", "action": "remove", "type": { "2.6.map": "B", "3.0.map": "B" } }
     ]
   },
   {

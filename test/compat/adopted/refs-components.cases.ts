@@ -582,7 +582,7 @@ export const cases: AdoptedCase[] = [
       "cmx:oasdiff:data/cases::shared-schema/shared-schema-written-inline-is-named-after-its-component",
       "oasdiff:response-property-pattern-added",
     ],
-    notes: ["RC-conv-enum-added-response-risky"],
+    notes: ["RC-conv-enum-added-response-risky", "POLICY-160"],
     docs: [
       {
         openapi: "3.1.0",
@@ -913,18 +913,6 @@ export const cases: AdoptedCase[] = [
       ["paths/~1jasper/post/responses/200/content/application~1json/schema/properties/lagoon/enum/1", "add", "R", 1],
       ["paths/~1jasper/post/responses/200/content/application~1json/schema/properties/lagoon/enum/2", "add", "R", 1],
       [
-        "paths/~1onyx/post/requestBody/content/application~1json/schema/anyOf/0/properties/quartz/enum/1",
-        "add",
-        "N",
-        1,
-      ],
-      [
-        "paths/~1onyx/post/responses/200/content/application~1json/schema/anyOf/0/properties/quartz/enum/1",
-        "add",
-        "R",
-        1,
-      ],
-      [
         "paths/~1timber/post/requestBody/content/application~1json/schema/oneOf/0/properties/velvet/enum/1",
         "add",
         "N",
@@ -971,7 +959,7 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Kestrel/properties/lagoon/enum/2", "add", "R", 1],
       ["components/schemas/Maple/enum/1", "add", "R", 1],
       ["components/schemas/Maple/enum/2", "add", "R", 1],
-      ["components/schemas/Pepper/properties/quartz/enum/1", "add", "R", 1],
+      ["components/schemas/Pepper/properties/quartz/enum/1", "add", "A", 1],
       ["components/schemas/Umber/properties/velvet/enum/1", "add", "R", 1],
       ["components/schemas/Basil/properties/dahlia", "add", "N", 1],
       ["components/schemas/Id/pattern", "add", "N", 1],

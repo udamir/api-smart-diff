@@ -1,9 +1,5 @@
 // Adopted cases, parameters: 105 asd-authored cases covering 329 original tests of other diff tools
 // (anicca 2, compat-suites 68, criteo-comparator 7, fork 5, libopenapi 36, oasdiff 145, openapi-changes 2, openapitools 36, optic 28); see test/helpers/adopted.ts.
-// pending owner decision (Q3): AD-PARAMETERS-028 expects asd's current output
-// pending owner decision (Q2): AD-PARAMETERS-050 expects asd's current output
-// pending owner decision (Q2): AD-PARAMETERS-054 expects asd's current output
-// pending owner decision (Q2): AD-PARAMETERS-055 expects asd's current output
 /* oxlint-disable unicorn/no-thenable -- documents with the JSON Schema keyword `then` */
 
 import type { AdoptedCase } from "../../helpers/adopted"
@@ -865,7 +861,7 @@ export const cases: AdoptedCase[] = [
       "oasdiff:request-parameter-type-changed",
       "oasdiff:request-parameter-type-generalized",
     ],
-    notes: ["RC-schema-type-array-element-diff-ignores-widening", "Q3"],
+    notes: ["RC-schema-type-array-element-diff-ignores-widening", "POLICY-162"],
     docs: [
       {
         openapi: "3.1.0",
@@ -935,8 +931,8 @@ export const cases: AdoptedCase[] = [
       ["paths/~1fable~1garnet.0~1harbor/post/parameters/0/schema/type/1", "remove", "B", 1],
       ["paths/~1fable~1garnet.0~1harbor/post/parameters/0/schema/type/0", "replace", "B", 1],
       ["paths/~1fable~1garnet.0~1harbor/post/parameters/0/schema/items", "add", "N", 1],
-      ["paths/~1jasper~1kestrel.0~1lagoon/post/parameters/0/schema/type/1", "remove", "B", 1],
-      ["paths/~1jasper~1kestrel.0~1lagoon/post/parameters/0/schema/type/0", "replace", "B", 1],
+      ["paths/~1jasper~1kestrel.0~1lagoon/post/parameters/0/schema/type/1", "remove", "N", 1],
+      ["paths/~1jasper~1kestrel.0~1lagoon/post/parameters/0/schema/type/0", "replace", "N", 1],
       ["paths/~1jasper~1kestrel.0~1lagoon/post/parameters/0/schema/items", "add", "N", 1],
       ["paths/~1nectar~1onyx.0~1pepper/post/parameters/0/schema/type/1", "remove", "B", 1],
       ["paths/~1nectar~1onyx.0~1pepper/post/parameters/0/schema/type/0", "replace", "B", 1],
@@ -2545,7 +2541,7 @@ export const cases: AdoptedCase[] = [
       "RC-tool-oasdiff-inapplicable-keyword",
       "RC-harness-option-dependent-case",
       "RC-conv-mediatype-parameter-rename",
-      "Q2",
+      "POLICY-161",
     ],
     docs: [
       {
@@ -3028,7 +3024,7 @@ export const cases: AdoptedCase[] = [
       ["paths/~1amber~1birch.0~1cedar/post/parameters/0/schema/x-fable-enum/1", "remove", "A", 1],
       ["paths/~1amber~1birch.0~1cedar/post/parameters/0/schema/x-garnet-enum/1", "remove", "A", 1],
       ["paths/~1harbor~1indigo.0~1jasper/post/parameters/0", "remove", "B", 1],
-      ["paths/~1nectar~1onyx.0~1pepper/post/parameters/1/schema/default", "replace", "B", 1],
+      ["paths/~1nectar~1onyx.0~1pepper/post/parameters/1/schema/default", "replace", "R", 1],
       ["paths/~1velvet~1willow.0~1yarrow/post/parameters/0/schema/type", "replace", "B", 1],
       ["paths/~1velvet~1willow.0~1yarrow/post/parameters/0/schema/enum", "add", "B", 1],
       ["paths/~1basil~1cobalt.0~1dahlia/post/parameters/0/schema/items/maxItems", "replace", "A", 1],
@@ -3295,7 +3291,7 @@ export const cases: AdoptedCase[] = [
       "cmx:oasdiff:data/cases::default/request-parameter-default-value-changed-and-renamed-parameter",
       "oasdiff:request-parameter-default-value-changed",
     ],
-    notes: ["RC-conv-request-default-breaking", "Q2"],
+    notes: ["RC-conv-request-default-breaking", "POLICY-161"],
     docs: [
       {
         openapi: "3.0.1",
@@ -3365,7 +3361,7 @@ export const cases: AdoptedCase[] = [
     expect: [
       ["paths", "rename", "N", 1],
       ["paths/~1amber~1birch.0~1cedar~1{delta}/post/parameters/0/name", "replace", "N", 1],
-      ["paths/~1amber~1birch.0~1cedar~1{delta}/post/parameters/0/schema/default", "replace", "B", 1],
+      ["paths/~1amber~1birch.0~1cedar~1{delta}/post/parameters/0/schema/default", "replace", "R", 1],
     ],
   },
   {
@@ -3388,7 +3384,7 @@ export const cases: AdoptedCase[] = [
       "oasdiff:request-parameter-type-generalized",
       "oasdiff:request-parameter-list-of-types-widened",
     ],
-    notes: ["RC-conv-request-default-breaking", "Q2"],
+    notes: ["RC-conv-request-default-breaking", "POLICY-161"],
     docs: [
       {
         openapi: "3.0.1",
@@ -3764,7 +3760,7 @@ export const cases: AdoptedCase[] = [
       },
     ],
     expect: [
-      ["paths/~1amber~1birch.0~1cedar/post/parameters/1/schema/default", "remove", "B", 1],
+      ["paths/~1amber~1birch.0~1cedar/post/parameters/1/schema/default", "remove", "R", 1],
       ["paths/~1harbor~1indigo.0~1jasper/post/parameters/0/schema/format", "add", "B", 1],
       ["paths/~1maple~1nectar.0~1onyx/post/parameters/0/schema/type", "replace", "B", 1],
       ["paths/~1maple~1nectar.0~1onyx/post/parameters/0/schema/items", "add", "N", 1],

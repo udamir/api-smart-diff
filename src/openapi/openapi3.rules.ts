@@ -1,3 +1,4 @@
+import { unionNeutralComponent } from "../jsonSchema/jsonSchema.union"
 import {
   apiKeyNameClassifier,
   caseInsensitiveValue,
@@ -101,6 +102,7 @@ import { enumMappingResolver } from "../jsonSchema"
 import { openApiProfile } from "./openapi3.profile"
 import { isObject, isString } from "../utils"
 import { openApiRenames, repointedOpenApiReference } from "./openapi3.utils"
+import { wireItemsRules, wireRule, wireTypeRules } from "./openapi3.wire"
 
 const paramRule = (classify: ClassifyRule) => ({ $: classify, annotate: parameterChangeAnnotation })
 const documentAnnotationRule: CompareRules = { $: allAnnotation, annotate: documentChangeAnnotation }
@@ -172,14 +174,15 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
     "/name": paramRule(parameterNameClassifyRule),
     "/in": paramRule(fixed([nonBreaking, breaking, breaking])),
     // a parameter switching between `schema` and `content` changes its serialization: breaking either way
+    // the type, items and nullable of a parameter schema are read on the wire, by what the serialized text accepts
+    // (POLICY-162, ISSUE-472)
     "/schema": staticRules(() => ({
       ...schemaRules,
       kind: SCHEMA_KIND,
       $: fixed(allBreaking as any),
-      "/type": {
-        ...(schemaRules["/type"] as CompareRules),
-        $: paramSchemaTypeClassifyRule,
-      },
+      "/type": wireTypeRules(schemaRules["/type"] as CompareRules, paramSchemaTypeClassifyRule),
+      "/items": wireItemsRules(schemaRules["/items"]) as CompareRules,
+      ...(schemaRules["/nullable"] ? { "/nullable": wireRule(schemaRules["/nullable"] as CompareRules) } : {}),
     })),
     "/content": contentRules,
     "/explode": paramRule(parameterExplodeClassifyRule),
@@ -521,10 +524,11 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
 
   const securitySchemeRules: CompareRules = {
     // a renamed scheme (identical definition, requirements repointed) is an annotation (ISSUE-78)
-    // a removed scheme is unclassified unless a requirement still names it (POLICY-150)
+    // a removed scheme is unclassified unless a requirement still names it (POLICY-150); then it is breaking: clients
+    // no longer learn how to authenticate for a requirement that shows no change (POLICY-163, ISSUE-471)
     $: scheme([
       nonBreaking,
-      removedSecurityScheme(nonBreaking),
+      removedSecurityScheme(breaking),
       ({ before, after }) => (before.key !== after.key ? annotation : breaking),
     ]),
     compare: refsCompareResolver,
@@ -566,6 +570,8 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
     ...ext,
     // components and security schemes renamed with every reference repointed (ISSUE-78, POLICY-101)
     referenceRenames: openApiRenames,
+    // a change inside a component used only as branches of unions that accept the same values (POLICY-160)
+    neutralComponentChange: unionNeutralComponent,
     // `paths`, `webhooks` and `components` present on one side only are compared entry by entry (ISSUE-160, ISSUE-68)
     transform: [
       createContainerAlignTransform(profile.webhooks ? ["paths", "webhooks", "components"] : ["paths", "components"]),

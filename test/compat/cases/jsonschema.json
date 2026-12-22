@@ -2935,8 +2935,8 @@
     "variants": ["request DCA", "response DCA"],
     "expected": [
       { "at": "anyOf/1/title", "action": "add", "type": { "request": "A", "response": "A" } },
-      { "at": "anyOf/1/type", "action": "add", "type": { "request": "B", "response": "N" } },
-      { "at": "anyOf/0", "action": "add", "type": { "request": "N", "response": "N" } }
+      { "at": "anyOf/1/type", "action": "add", "type": { "request": "A", "response": "A" } },
+      { "at": "anyOf/0", "action": "add", "type": { "request": "A", "response": "A" } }
     ]
   },
   {
@@ -2961,8 +2961,8 @@
     "variants": ["request DCA", "response DCA"],
     "expected": [
       { "at": "anyOf/1/title", "action": "add", "type": { "request": "A", "response": "A" } },
-      { "at": "anyOf/1/type", "action": "add", "type": { "request": "B", "response": "N" } },
-      { "at": "anyOf/0", "action": "add", "type": { "request": "N", "response": "N" } }
+      { "at": "anyOf/1/type", "action": "add", "type": { "request": "A", "response": "A" } },
+      { "at": "anyOf/0", "action": "add", "type": { "request": "A", "response": "A" } }
     ]
   },
   {
@@ -2980,6 +2980,100 @@
     "covers": [],
     "variants": ["request DCA", "response DCA"],
     "expected": [{ "at": "type", "action": "remove", "type": { "request": "A", "response": "A" } }]
+  },
+  {
+    "id": "JS-CMX-008",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "anyOf branch gaining a title and a type while a sibling branch accepts every value",
+    "before": "anyOf [{ properties { foo } }, { properties { type: const bar } }]",
+    "after": "anyOf [{ title, type object, properties { foo } }, { properties { type: const bar } }]",
+    "rationale": "the second branch accepts every non-object and every object whose `type` is absent or `bar`, the first every object: both unions accept every value",
+    "annotation": "names the title and the type",
+    "sources": [
+      {
+        "tool": "json-schema-diff (getsentry)",
+        "ref": "getsentry/json-schema-diff tests/fixtures/any_of/objects_1.json (reduced)",
+        "verdict": "no breaking change"
+      }
+    ],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [
+      { "at": "anyOf/0/title", "action": "add", "type": { "request": "A", "response": "A" } },
+      { "at": "anyOf/0/type", "action": "add", "type": { "request": "A", "response": "A" } }
+    ]
+  },
+  {
+    "id": "JS-CMX-012",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "a branch split in two whose union equals it (not decided structurally)",
+    "before": "anyOf [string, integer]",
+    "after": "anyOf [string, { integer, minimum 0 }, { integer, maximum 0 }]",
+    "rationale": "the union accepts the same values, but no single branch covers the old one: the effect is not decided structurally and the branch-local classes stay",
+    "annotation": "names the added minimum and the added branch",
+    "sources": [{ "tool": "asd", "ref": "POLICY-160 control" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [
+      { "at": "anyOf/1/minimum", "action": "add", "type": { "request": "B", "response": "N" } },
+      { "at": "anyOf/2", "action": "add", "type": { "request": "N", "response": "B" } }
+    ]
+  },
+  {
+    "id": "JS-CMX-009",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "a branch type changed so that the union accepts other values (control)",
+    "before": "anyOf [string, integer]",
+    "after": "anyOf [string, boolean]",
+    "rationale": "integers are no longer accepted and booleans are: the branch-local class stays",
+    "annotation": "names the changed type",
+    "sources": [{ "tool": "asd", "ref": "POLICY-160 control" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "anyOf/1/type", "action": "replace", "type": { "request": "B", "response": "B" } }]
+  },
+  {
+    "id": "JS-CMX-010",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "a change in an overlapping oneOf branch (control)",
+    "before": "oneOf [{ type object }, { type object, properties { memo: string } }]",
+    "after": "oneOf [{ type object }, { type object, properties { memo: integer } }]",
+    "rationale": "the oneOf branches overlap, so a value valid in both is rejected: the effect on the union is not decided structurally and the branch-local class stays",
+    "annotation": "names the changed type",
+    "sources": [{ "tool": "asd", "ref": "POLICY-160 control" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [
+      { "at": "oneOf/1/properties/memo/type", "action": "replace", "type": { "request": "B", "response": "B" } }
+    ]
+  },
+  {
+    "id": "JS-CMX-011",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "a format changed in a branch that no sibling covers (control)",
+    "before": "anyOf [{ type string, format date }, integer]",
+    "after": "anyOf [{ type string, format date-time }, integer]",
+    "rationale": "the strings the union accepts change: the branch-local class of the format change stays",
+    "annotation": "names the changed format",
+    "sources": [{ "tool": "asd", "ref": "POLICY-160 control" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "anyOf/0/format", "action": "replace", "type": { "request": "B", "response": "B" } }]
   },
   {
     "id": "JS-CMB-001",
@@ -6400,11 +6494,11 @@
         "at": "default",
         "action": "remove",
         "type": {
-          "request": "B",
+          "request": "R",
           "response": "A",
-          "param": "B",
-          "aa2-pub": "B",
-          "aa3-receive": "B",
+          "param": "R",
+          "aa2-pub": "R",
+          "aa3-receive": "R",
           "aa2-sub": "A",
           "aa3-send": "A"
         }
@@ -6445,7 +6539,7 @@
       {
         "at": "properties/name/default",
         "action": "remove",
-        "type": { "request": "B", "response": "A", "aa2-pub": "B", "aa3-receive": "B", "aa2-sub": "A", "aa3-send": "A" }
+        "type": { "request": "R", "response": "A", "aa2-pub": "R", "aa3-receive": "R", "aa2-sub": "A", "aa3-send": "A" }
       }
     ]
   },
@@ -6503,11 +6597,11 @@
         "at": "default",
         "action": "replace",
         "type": {
-          "request": "B",
+          "request": "R",
           "response": "A",
-          "param": "B",
-          "aa2-pub": "B",
-          "aa3-receive": "B",
+          "param": "R",
+          "aa2-pub": "R",
+          "aa3-receive": "R",
           "aa2-sub": "A",
           "aa3-send": "A"
         }
@@ -6550,7 +6644,7 @@
       {
         "at": "properties/name/default",
         "action": "replace",
-        "type": { "request": "B", "response": "A", "aa2-pub": "B", "aa3-receive": "B", "aa2-sub": "A", "aa3-send": "A" }
+        "type": { "request": "R", "response": "A", "aa2-pub": "R", "aa3-receive": "R", "aa2-sub": "A", "aa3-send": "A" }
       }
     ]
   },

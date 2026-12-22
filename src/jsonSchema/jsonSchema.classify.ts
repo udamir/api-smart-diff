@@ -689,8 +689,12 @@ export const ifClassifyRule: ClassifyRule = [
   conditional(breaking),
 ]
 
-/** `default` (POLICY-23 decided (c)): request add non-breaking, remove / replace breaking; response annotation. */
-export const defaultClassifyRule: ClassifyRule = [nonBreaking, breaking, breaking, annotation, annotation, annotation]
+/**
+ * `default` (POLICY-23 decided (c)): request add non-breaking, response annotation; a request default removed or
+ * changed is risky (POLICY-161, ISSUE-473): every request stays valid, clients that omit the value get another
+ * behavior (POLICY-05), as for a GraphQL argument default.
+ */
+export const defaultClassifyRule: ClassifyRule = [nonBreaking, risky, risky, annotation, annotation, annotation]
 
 /** `deprecated` and other status keywords: a change of the boolean flag only. */
 export const statusClassifyRule: ClassifyRule = [annotation, annotation, annotation]

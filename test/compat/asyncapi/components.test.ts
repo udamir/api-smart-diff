@@ -1387,6 +1387,43 @@ const cases: CompatCase[] = [
       { at: "components/securitySchemes/key", action: "remove", type: unclassified, mentions: ["`key`"] },
     ],
   },
+  // POLICY-163 (owner decision Q4): a security scheme removed while a requirement of the after document still names
+  // it (2.x by name, 3.0 by `$ref`) is breaking, as in OpenAPI (an exception to POLICY-150)
+  {
+    kind: "doc",
+    id: "AA-CMP-042",
+    title: "security scheme removed while a server requirement still names it",
+    before: "server prod security [key], securitySchemes key",
+    after: "server prod security [key], securitySchemes {} / without securitySchemes",
+    rationale:
+      "clients no longer learn how to authenticate to a server that still requires the scheme; the requirement itself shows no change",
+    annotation: "names the removed security scheme",
+    sources: [{ tool: "asd", ref: "temp/open-questions/REPORT.md Q4b" }],
+    docs: {
+      "2.6.entry": [
+        schemes2({ key: { type: "userPassword" } }, true),
+        { ...schemes2({ key: { type: "userPassword" } }, true), components: { securitySchemes: {} } },
+      ],
+      "3.0.entry": [
+        schemes3({ key: { type: "userPassword" } }, true),
+        { ...schemes3({ key: { type: "userPassword" } }, true), components: { securitySchemes: {} } },
+      ],
+      "2.6.map": [
+        schemes2({ key: { type: "userPassword" } }, true),
+        { ...schemes2({ key: { type: "userPassword" } }, true), components: {} },
+      ],
+      "3.0.map": [
+        schemes3({ key: { type: "userPassword" } }, true),
+        { ...schemes3({ key: { type: "userPassword" } }, true), components: {} },
+      ],
+    },
+    expect: {
+      "2.6.entry": [{ at: "components/securitySchemes/key", action: "remove", type: breaking, mentions: ["`key`"] }],
+      "3.0.entry": [{ at: "components/securitySchemes/key", action: "remove", type: breaking, mentions: ["`key`"] }],
+      "2.6.map": [{ at: "components/securitySchemes", action: "remove", type: breaking, mentions: ["`key`"] }],
+      "3.0.map": [{ at: "components/securitySchemes", action: "remove", type: breaking, mentions: ["`key`"] }],
+    },
+  },
   // ISSUE-436: an added component that replaces identical inline values at every usage (extraction) is unclassified,
   // the symmetric case of POLICY-150
   {

@@ -1,7 +1,5 @@
 // Adopted cases, combinators: 247 asd-authored cases covering 571 original tests of other diff tools
 // (compat-suites 144, criteo-comparator 3, fork 12, json-schema-diff 72, libopenapi 129, oasdiff 88, openapi-changes 2, openapitools 23, optic 84, sentry-jsd 14); see test/helpers/adopted.ts.
-// pending owner decision (Q1): AD-COMBINATORS-232 expects asd's current output
-// pending owner decision (Q1): AD-COMBINATORS-233 expects asd's current output
 /* oxlint-disable unicorn/no-thenable -- documents with the JSON Schema keyword `then` */
 
 import type { AdoptedCase } from "../../helpers/adopted"
@@ -654,6 +652,7 @@ export const cases: AdoptedCase[] = [
       "RC-tool-oasdiff-allof-disclaimer-cap",
       "RC-conv-structural-ref",
       "RC-harness-diff-report-structure",
+      "POLICY-160",
     ],
     docs: [
       {
@@ -1474,34 +1473,10 @@ export const cases: AdoptedCase[] = [
       ["paths/~1ember/post/requestBody/content/application~1json/schema/oneOf/2", "add", "N", 1],
       ["paths/~1ember/post/responses/200/content/application~1json/schema/oneOf/1", "remove", "N", 1],
       ["paths/~1kestrel/post/requestBody/content/application~1json/schema/oneOf/1", "remove", "B", 1],
-      [
-        "paths/~1nutmeg/post/requestBody/content/application~1json/schema/anyOf/0/properties/radish/anyOf/2",
-        "add",
-        "N",
-        1,
-      ],
-      ["paths/~1nutmeg/post/requestBody/content/application~1json/schema/anyOf/2", "add", "N", 1],
-      [
-        "paths/~1tulip/post/requestBody/content/application~1json/schema/anyOf/0/properties/zinnia/anyOf/2",
-        "remove",
-        "B",
-        1,
-      ],
-      ["paths/~1tulip/post/requestBody/content/application~1json/schema/anyOf/2", "remove", "B", 1],
-      [
-        "paths/~1bramble/get/responses/200/content/application~1json/schema/anyOf/0/properties/fern/anyOf/2",
-        "add",
-        "B",
-        1,
-      ],
-      ["paths/~1bramble/get/responses/200/content/application~1json/schema/anyOf/2", "add", "B", 1],
-      [
-        "paths/~1heath/get/responses/200/content/application~1json/schema/anyOf/0/properties/larch/anyOf/2",
-        "remove",
-        "N",
-        1,
-      ],
-      ["paths/~1heath/get/responses/200/content/application~1json/schema/anyOf/2", "remove", "N", 1],
+      ["paths/~1nutmeg/post/requestBody/content/application~1json/schema/anyOf/2", "add", "A", 1],
+      ["paths/~1tulip/post/requestBody/content/application~1json/schema/anyOf/2", "remove", "A", 1],
+      ["paths/~1bramble/get/responses/200/content/application~1json/schema/anyOf/2", "add", "A", 1],
+      ["paths/~1heath/get/responses/200/content/application~1json/schema/anyOf/2", "remove", "A", 1],
       [
         "paths/~1nettle/post/requestBody/content/application~1json/schema/oneOf/0/properties/sorrel/oneOf/2",
         "remove",
@@ -1567,10 +1542,10 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Fable/oneOf/2", "add", "N", 1],
       ["components/schemas/Garnet/oneOf/1", "remove", "N", 1],
       ["components/schemas/Lagoon/oneOf/1", "remove", "B", 1],
-      ["components/schemas/Olive/properties/radish/anyOf/2", "add", "N", 1],
-      ["components/schemas/Vanilla/properties/zinnia/anyOf/2", "remove", "B", 1],
-      ["components/schemas/Clover/properties/fern/anyOf/2", "add", "B", 1],
-      ["components/schemas/Islet/properties/larch/anyOf/2", "remove", "N", 1],
+      ["components/schemas/Olive/properties/radish/anyOf/2", "add", "A", 1],
+      ["components/schemas/Vanilla/properties/zinnia/anyOf/2", "remove", "A", 1],
+      ["components/schemas/Clover/properties/fern/anyOf/2", "add", "A", 1],
+      ["components/schemas/Islet/properties/larch/anyOf/2", "remove", "A", 1],
       ["components/schemas/Oak/properties/sorrel/oneOf/2", "remove", "B", 1],
       ["components/schemas/Wren/properties/badger/oneOf/2", "add", "N", 1],
       ["components/schemas/Gecko/properties/koala/oneOf/2", "add", "B", 1],
@@ -2916,7 +2891,7 @@ export const cases: AdoptedCase[] = [
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestOverlappingEnumMemberAtEachUse#30",
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestOverlappingEnumMemberAtEachUse#9",
     ],
-    notes: ["RC-conv-enum-added-response-risky", "RC-harness-empty-expectation", "ISSUE-460"],
+    notes: ["RC-conv-enum-added-response-risky", "RC-harness-empty-expectation", "ISSUE-460", "POLICY-160"],
     docs: [
       {
         openapi: "3.1.0",
@@ -3563,18 +3538,6 @@ export const cases: AdoptedCase[] = [
       ["paths/~1tulip/post/requestBody/content/application~1json/schema/oneOf/0/type", "replace", "B", 1],
       ["paths/~1tulip/post/responses/200/content/application~1json/schema/oneOf/0/type", "replace", "B", 1],
       [
-        "paths/~1alder/post/requestBody/content/application~1json/schema/anyOf/0/properties/clover/enum/1",
-        "remove",
-        "B",
-        1,
-      ],
-      [
-        "paths/~1alder/post/responses/200/content/application~1json/schema/anyOf/0/properties/clover/enum/1",
-        "remove",
-        "N",
-        1,
-      ],
-      [
         "paths/~1fern/post/requestBody/content/application~1json/schema/oneOf/0/properties/heath/enum/1",
         "remove",
         "B",
@@ -3582,18 +3545,6 @@ export const cases: AdoptedCase[] = [
       ],
       [
         "paths/~1fern/post/responses/200/content/application~1json/schema/oneOf/0/properties/heath/enum/1",
-        "remove",
-        "N",
-        1,
-      ],
-      [
-        "paths/~1knoll/post/requestBody/content/application~1json/schema/anyOf/0/properties/moss/enum/1",
-        "remove",
-        "B",
-        1,
-      ],
-      [
-        "paths/~1knoll/post/responses/200/content/application~1json/schema/anyOf/0/properties/moss/enum/1",
         "remove",
         "N",
         1,
@@ -3635,9 +3586,9 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Sage/anyOf/0/type", "replace", "B", 1],
       ["components/schemas/Vanilla/oneOf/0/type", "replace", "B", 1],
       ["components/schemas/Yucca/oneOf/0/enum/1", "add", "A", 1],
-      ["components/schemas/Bramble/properties/clover/enum/1", "remove", "B", 1],
+      ["components/schemas/Bramble/properties/clover/enum/1", "remove", "A", 1],
       ["components/schemas/Grove/properties/heath/enum/1", "remove", "B", 1],
-      ["components/schemas/Larch/properties/moss/enum/1", "remove", "B", 1],
+      ["components/schemas/Larch/properties/moss/enum/1", "remove", "A", 1],
       ["components/schemas/Reed/properties/sorrel/enum/1", "remove", "B", 1],
       ["components/schemas/Aspen/oneOf/0/enum/1", "add", "R", 1],
       ["components/schemas/Comet/oneOf/0/enum/1", "remove", "B", 1],
@@ -5224,7 +5175,7 @@ export const cases: AdoptedCase[] = [
     id: "AD-COMBINATORS-087",
     title: "minLength validator of `payload` from `0` to `1` in Request Body content (application/json) (+2 more)",
     covers: ["cmx:libopenapi:what-changed/model/contract_union_test.go::TestWideUnionTracesOnlyEditedRoutes#2"],
-    notes: ["RC-harness-empty-expectation"],
+    notes: ["RC-harness-empty-expectation", "POLICY-160"],
     docs: [
       {
         openapi: "3.1.0",
@@ -5353,21 +5304,7 @@ export const cases: AdoptedCase[] = [
         },
       },
     ],
-    expect: [
-      [
-        "paths/~1amber/post/requestBody/content/application~1json/schema/properties/payload/anyOf/32/minLength",
-        "replace",
-        "B",
-        1,
-      ],
-      [
-        "paths/~1amber/post/responses/200/content/application~1json/schema/properties/payload/anyOf/32/minLength",
-        "replace",
-        "N",
-        1,
-      ],
-      ["components/schemas/Name/minLength", "replace", "B", 1],
-    ],
+    expect: [["components/schemas/Name/minLength", "replace", "A", 1]],
   },
   {
     id: "AD-COMBINATORS-088",
@@ -6692,7 +6629,7 @@ export const cases: AdoptedCase[] = [
     covers: [
       "cmx:libopenapi:what-changed/model/schema_test.go::TestCompareSchemas_AnyOfAddReferencedBranchMiddleIsNonBreaking",
     ],
-    notes: ["RC-harness-wrapper-dual-usage"],
+    notes: ["RC-harness-wrapper-dual-usage", "POLICY-160"],
     docs: [
       {
         openapi: 3,
@@ -6747,11 +6684,7 @@ export const cases: AdoptedCase[] = [
         },
       },
     ],
-    expect: [
-      ["components/schemas/Amber/anyOf/1", "add", "B", 1],
-      ["paths/~1x/post/requestBody/content/application~1json/schema/anyOf/1", "add", "N", 1],
-      ["paths/~1x/get/responses/200/content/application~1json/schema/anyOf/1", "add", "B", 1],
-    ],
+    expect: [["components/schemas/Amber/anyOf/1", "add", "A", 1]],
   },
   {
     id: "AD-COMBINATORS-112",
@@ -8396,7 +8329,7 @@ export const cases: AdoptedCase[] = [
       "oasdiff:request-property-enum-value-added",
       "oasdiff:response-body-one-of-removed",
     ],
-    notes: ["RC-conv-response-risky-tier", "RC-conv-structural-ref"],
+    notes: ["RC-conv-response-risky-tier", "RC-conv-structural-ref", "POLICY-160"],
     docs: [
       {
         openapi: "3.0.0",
@@ -8815,11 +8748,11 @@ export const cases: AdoptedCase[] = [
       ["paths/~1jasper/get/responses/200/content/application~1json/schema/properties/kestrel", "add", "N", 1],
       ["paths/~1lagoon/get/responses/200/content/application~1json/schema/properties/maple/enum/2", "remove", "N", 1],
       ["paths/~1lagoon/get/responses/200/content/application~1json/schema/properties/nectar", "add", "N", 1],
-      ["paths/~1onyx/get/responses/200/content/application~1json/schema/anyOf/0/properties/quartz", "add", "N", 1],
+      ["paths/~1onyx/get/responses/200/content/application~1json/schema/anyOf/0/properties/quartz", "add", "A", 1],
       [
         "paths/~1onyx/get/responses/200/content/application~1json/schema/anyOf/2/properties/pepper/enum/2",
         "remove",
-        "N",
+        "A",
         1,
       ],
       ["paths/~1raven/post/requestBody/content/application~1json/schema/oneOf/0/properties/timber", "add", "N", 1],
@@ -10135,7 +10068,7 @@ export const cases: AdoptedCase[] = [
       "cmx:oasdiff:diff/diff_x_of_titles_test.go::TestXOfTitles_TitlesModified",
       "cmx:oasdiff:diff/diff_x_of_titles_test.go::TestXOfTitles_TitlesModifiedAndAdded",
     ],
-    notes: ["RC-harness-diff-report-structure"],
+    notes: ["RC-harness-diff-report-structure", "POLICY-160"],
     docs: [
       {
         openapi: "3.0.3",
@@ -10418,7 +10351,7 @@ export const cases: AdoptedCase[] = [
       ["paths/~1ember/get/responses/200/content/application~1json/schema/anyOf/2", "add", "B", 1],
       ["paths/~1indigo/get/responses/200/content/application~1json/schema/anyOf/2/title", "replace", "A", 1],
       ["paths/~1indigo/get/responses/200/content/application~1json/schema/anyOf/0", "add", "B", 1],
-      ["paths/~1jasper/get/responses/200/content/application~1json/schema/anyOf/3/type", "replace", "B", 1],
+      ["paths/~1jasper/get/responses/200/content/application~1json/schema/anyOf/3/type", "replace", "A", 1],
       ["paths/~1lagoon/get/responses/200/content/application~1json/schema/anyOf/1/title", "replace", "A", 1],
       ["paths/~1maple/get/responses/200/content/application~1json/schema/anyOf/0/type", "replace", "B", 1],
       ["paths/~1maple/get/responses/200/content/application~1json/schema/anyOf/1/type", "replace", "B", 1],
@@ -14817,21 +14750,21 @@ export const cases: AdoptedCase[] = [
     id: "AD-COMBINATORS-232",
     title: "annotation (title) `Text 1` (+1 more)",
     covers: ["cmx:sentry-jsd:getsentry_json-schema-diff/tests/test.rs::from_fixtures@any_of/objects_1.json"],
-    notes: ["RC-JS-keywordwise-narrowing-ignores-sibling", "Q1"],
+    notes: ["RC-JS-keywordwise-narrowing-ignores-sibling", "POLICY-160"],
     docs: [
       { anyOf: [{}, { properties: { type: { const: "amber" } } }] },
       { anyOf: [{ title: "Text 1", type: "object" }, { properties: { type: { const: "amber" } } }] },
     ],
     expect: [
       ["anyOf/0/title", "add", "A", 1],
-      ["anyOf/0/type", "add", "B", 1],
+      ["anyOf/0/type", "add", "A", 1],
     ],
   },
   {
     id: "AD-COMBINATORS-233",
     title: "annotation (title) `Text 1` (+2 more)",
     covers: ["cmx:sentry-jsd:getsentry_json-schema-diff/tests/test.rs::from_fixtures@any_of/objects_2.json"],
-    notes: ["RC-JS-anyof-branch-pairing-annotation", "Q1"],
+    notes: ["RC-JS-anyof-branch-pairing-annotation", "POLICY-160"],
     docs: [
       { anyOf: [{ properties: { amber: {} } }, { properties: { type: { const: "birch" } } }] },
       {
@@ -14844,14 +14777,15 @@ export const cases: AdoptedCase[] = [
     ],
     expect: [
       ["anyOf/1/title", "add", "A", 1],
-      ["anyOf/1/type", "add", "B", 1],
-      ["anyOf/0", "add", "N", 1],
+      ["anyOf/1/type", "add", "A", 1],
+      ["anyOf/0", "add", "A", 1],
     ],
   },
   {
     id: "AD-COMBINATORS-234",
     title: "annotation (title) `Text 1` (+2 more)",
     covers: ["cmx:sentry-jsd:getsentry_json-schema-diff/tests/test.rs::from_fixtures@any_of/objects_3.json"],
+    notes: ["POLICY-160"],
     docs: [
       { anyOf: [{ type: "boolean" }, { properties: { amber: {} } }, { properties: { type: { const: "birch" } } }] },
       {
@@ -14863,8 +14797,8 @@ export const cases: AdoptedCase[] = [
     ],
     expect: [
       ["anyOf/0/title", "add", "A", 1],
-      ["anyOf/0/type", "add", "B", 1],
-      ["anyOf/0", "remove", "N", 1],
+      ["anyOf/0/type", "add", "A", 1],
+      ["anyOf/0", "remove", "A", 1],
     ],
   },
   {

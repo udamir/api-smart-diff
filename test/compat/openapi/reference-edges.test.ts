@@ -53,16 +53,23 @@ const cases: CompatCase[] = [
     before: "/users/{id} parameters [$ref Limit -> LimitBase (limit integer)], GET parameters [$ref Id -> IdBase]",
     after: "LimitBase schema type string",
     rationale:
-      "the operation inherits `limit` from the path item (its own parameter is `id`): callers sending integers keep working only if the server still parses them; a type change is breaking at the operation and at the declaration",
+      "the operation inherits `limit` from the path item (its own parameter is `id`): the type change is reported at the operation and at the declaration; on the wire every integer is a string, so callers keep working",
     annotation: "names `limit` at the operation and at the declaration",
     sources: [{ tool: "asd", ref: "temp/logic-audit P01a" }],
     docs: [
       oas(pathItem([pref("Limit")], [pref("Id")]), chained()),
       oas(pathItem([pref("Limit")], [pref("Id")]), chained("string")),
     ],
+    // POLICY-162 (owner decision Q3): a query parameter is read on the wire, where every integer text is a string:
+    // integer -> string is non-breaking at the operation and at the declaration (the former expectation was breaking)
     expect: [
-      { at: `${USERS}/get/parameters/1/schema/type`, action: "replace", type: breaking, mentions: ["`limit`"] },
-      { at: "components/parameters/LimitBase/schema/type", action: "replace", type: breaking, mentions: ["`limit`"] },
+      { at: `${USERS}/get/parameters/1/schema/type`, action: "replace", type: nonBreaking, mentions: ["`limit`"] },
+      {
+        at: "components/parameters/LimitBase/schema/type",
+        action: "replace",
+        type: nonBreaking,
+        mentions: ["`limit`"],
+      },
     ],
   },
   {

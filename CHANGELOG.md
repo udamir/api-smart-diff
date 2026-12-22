@@ -5,6 +5,11 @@
 ### Changes
 
 - A removed OpenAPI or AsyncAPI component is `unclassified` instead of breaking; what the removal changes for clients is reported where the component was used (a removed operation, or an inline copy that differs from it). A component replaced by identical inline copies reports nothing else.
+- A request `default` value changed or removed is `risky` (it was breaking): every request stays valid, only clients that leave the value out get another behavior.
+- A parameter schema type change is classified by what the serialized parameter accepts under its `style` / `explode`: `integer` → `string`, `[string, integer]` → `array` of strings in an exploded query, or `integer` → `array` of integers in a header is non-breaking; `string` → `array` in a query with `explode: false` is breaking.
+- An OpenAPI security scheme removed while a security requirement still names it is `breaking` (it was non-breaking), as in AsyncAPI.
+- A change inside an `x-*` extension at any depth of AsyncAPI `bindings` is an annotation like every other extension (it was `unclassified`).
+- A change inside one `anyOf` / `oneOf` branch that leaves the values the union accepts the same (a sibling branch already accepts them, or two `$ref` branches swap their types) is an annotation, also in a component used only as such a branch.
 
 ### Fixes
 

@@ -12,6 +12,7 @@ export const cases: AdoptedCase[] = [
       "cmx:fork:test/asyncapi.diff.test.ts::AsyncAPI diff — combiner matching by ref origin detects type swap in oneOf message payload branches referenced by name",
       "cmx:fork:test/asyncapi.diff.test.ts::AsyncAPI diff — combiner matching by ref origin keeps ref-origin matching when after oneOf message payload branches are reordered",
     ],
+    notes: ["POLICY-160"],
     docs: [
       {
         asyncapi: "3.0.0",
@@ -79,14 +80,10 @@ export const cases: AdoptedCase[] = [
       },
     ],
     expect: [
-      ["channels/amber/messages/birch/payload/oneOf/0/type", "replace", "B", 1],
-      ["channels/amber/messages/birch/payload/oneOf/1/type", "replace", "B", 1],
-      ["channels/fable/messages/garnet/payload/oneOf/1/type", "replace", "B", 1],
-      ["channels/fable/messages/garnet/payload/oneOf/0/type", "replace", "B", 1],
-      ["components/schemas/Cedar/type", "replace", "B", 1],
-      ["components/schemas/Delta/type", "replace", "B", 1],
-      ["components/schemas/Harbor/type", "replace", "B", 1],
-      ["components/schemas/Indigo/type", "replace", "B", 1],
+      ["components/schemas/Cedar/type", "replace", "A", 1],
+      ["components/schemas/Delta/type", "replace", "A", 1],
+      ["components/schemas/Harbor/type", "replace", "A", 1],
+      ["components/schemas/Indigo/type", "replace", "A", 1],
     ],
   },
 ]

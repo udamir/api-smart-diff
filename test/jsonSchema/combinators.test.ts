@@ -339,9 +339,17 @@ describe("Block B3 — unknown keys next to a combinator (ISSUE-424)", () => {
 
       it(`B3.24 ${combiner} of references into #/${key}: swapped target types are reported at the usage`, () => {
         const { diffs } = compareJsonSchema(doc("string", "integer"), doc("integer", "string"), { metaKey })
+        // POLICY-160 (owner decision Q1): the union accepts the same values, so the branch changes are annotations;
+        // under `components` an annotation at a usage is dropped when the declaration reports the change (POLICY-60)
+        const usages: unknown[] =
+          key === "components/schemas"
+            ? []
+            : [
+                [`${combiner}/0/type`, "replace", annotation, `${key}/A/type`],
+                [`${combiner}/1/type`, "replace", annotation, `${key}/B/type`],
+              ]
         expect(where(diffs)).toEqual([
-          [`${combiner}/0/type`, "replace", breaking, `${key}/A/type`],
-          [`${combiner}/1/type`, "replace", breaking, `${key}/B/type`],
+          ...usages,
           // a declaration under a key that is not a schema keyword is not classified; its usages are
           [`${key}/A/type`, "replace", unclassified, undefined],
           [`${key}/B/type`, "replace", unclassified, undefined],

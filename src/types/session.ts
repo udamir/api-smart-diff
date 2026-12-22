@@ -86,6 +86,9 @@ export interface CompareSession {
   // > 0 while the content of a component is compared at one of its usage locations (a `$ref` naming the same
   // declaration on both sides): annotation diffs are then reported at the declaration only (POLICY-57, ISSUE-190)
   declarationOnly: number
+  // > 0 while the branches of an `anyOf` / `oneOf` whose union accepts the same values on both sides are compared: a
+  // change inside them has no effect on the union and is an annotation (POLICY-160, ISSUE-474)
+  unionNeutral: number
   // the diffs not emitted at a usage location because of `declarationOnly` (POLICY-57), with their contexts: checked
   // against the declaration's diffs at the end of the call (POLICY-60)
   suppressedDiffs: Diff[]

@@ -1461,6 +1461,40 @@ const cases: CompatCase[] = [
       { at: `${SEC}/0/bearer_auth`, action: "add", type: breaking, count: 1, mentions: ["bearer_auth", "GET /pets"] },
     ],
   },
+  // ISSUE-471 (fixed) / POLICY-163 (owner decision Q4): a security scheme removed while a requirement of the after document
+  // still names it is breaking (an exception to POLICY-150): the requirement shows no change, so the removed scheme is
+  // the only diff that carries the effect; it was non-breaking
+  {
+    kind: "doc",
+    id: "OAS-SEC-048",
+    title: "security scheme removed while a requirement still names it",
+    before: "GET /pets security [k] (operation or global), securitySchemes { k }",
+    after: "same requirement, securitySchemes {} / without securitySchemes / without components",
+    rationale:
+      "clients no longer learn how to authenticate for an operation that still requires the scheme; the requirement itself shows no change",
+    annotation: "names the removed security scheme",
+    sources: [{ tool: "asd", ref: "temp/open-questions/REPORT.md Q4a" }],
+    docs: Object.fromEntries(
+      (
+        [
+          ["operation", { securitySchemes: {} }, true],
+          ["global", { securitySchemes: {} }, false],
+          ["map", {}, true],
+          ["components", undefined, true],
+        ] as const
+      ).map(([name, components, operation]) => {
+        const d = (comps: unknown) => ({
+          openapi: "3.0.3",
+          info,
+          paths: { "/pets": { get: op(operation ? { security: [{ k: [] }] } : {}) } },
+          ...(operation ? {} : { security: [{ k: [] }] }),
+          ...(comps === undefined ? {} : { components: comps }),
+        })
+        return [name, [d({ securitySchemes: { k: apiKey } }), d(components)]]
+      }),
+    ) as Record<string, [unknown, unknown]>,
+    expect: [{ at: "components/securitySchemes/k", action: "remove", type: breaking, mentions: ["`k`"] }],
+  },
 ]
 
 runCases("openapi", "security", cases, import.meta.filename)

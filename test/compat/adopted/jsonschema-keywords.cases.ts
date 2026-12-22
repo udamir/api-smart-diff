@@ -1,7 +1,5 @@
 // Adopted cases, jsonschema-keywords: 229 asd-authored cases covering 252 original tests of other diff tools
 // (fork 3, json-schema-diff 187, openapi-changes 3, sentry-jsd 59); see test/helpers/adopted.ts.
-// pending owner decision (Q4): AD-JSONSCHEMA-KEYWORDS-001 expects asd's current output
-// pending owner decision (Q4): AD-JSONSCHEMA-KEYWORDS-002 expects asd's current output
 /* oxlint-disable unicorn/no-thenable -- documents with the JSON Schema keyword `then` */
 
 import type { AdoptedCase } from "../../helpers/adopted"
@@ -13,7 +11,7 @@ export const cases: AdoptedCase[] = [
     covers: [
       "cmx:fork:test/json-schema.diff.test.ts::JSON schema changes combiner matching by inlineRefsFlag keeps ref-origin matching when after oneOf branches are reordered",
     ],
-    notes: ["ISSUE-458", "Q4"],
+    notes: ["ISSUE-458", "POLICY-160"],
     docs: [
       {
         oneOf: [{ $ref: "#/amber/Birch" }, { $ref: "#/amber/Cedar" }],
@@ -25,8 +23,8 @@ export const cases: AdoptedCase[] = [
       },
     ],
     expect: [
-      ["oneOf/1/type", "replace", "B", 1],
-      ["oneOf/0/type", "replace", "B", 1],
+      ["oneOf/1/type", "replace", "A", 1],
+      ["oneOf/0/type", "replace", "A", 1],
       ["amber/Birch/type", "replace", "U", 1],
       ["amber/Cedar/type", "replace", "U", 1],
     ],
@@ -38,7 +36,7 @@ export const cases: AdoptedCase[] = [
       "cmx:fork:test/json-schema.diff.test.ts::JSON schema changes combiner matching by inlineRefsFlag matches by ref origin and detects type swap inside named schemas",
       "cmx:fork:test/json-schema.diff.test.ts::JSON schema changes combiner matching by inlineRefsFlag without explicit inlineRefsFlag the internal flag still enables ref-based matching",
     ],
-    notes: ["ISSUE-458", "Q4"],
+    notes: ["ISSUE-458", "POLICY-160"],
     docs: [
       {
         oneOf: [{ $ref: "#/amber/Birch" }, { $ref: "#/amber/Cedar" }],
@@ -50,8 +48,8 @@ export const cases: AdoptedCase[] = [
       },
     ],
     expect: [
-      ["oneOf/0/type", "replace", "B", 1],
-      ["oneOf/1/type", "replace", "B", 1],
+      ["oneOf/0/type", "replace", "A", 1],
+      ["oneOf/1/type", "replace", "A", 1],
       ["amber/Birch/type", "replace", "U", 1],
       ["amber/Cedar/type", "replace", "U", 1],
     ],

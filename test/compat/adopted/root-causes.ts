@@ -193,7 +193,7 @@ export const ROOT_CAUSES: Record<string, [string, string]> = {
   ],
   "RC-conv-request-default-breaking": [
     "convention",
-    "Request default changed/removed is breaking (clients relying on the server default get another value).",
+    "Request default changed/removed: breaking before owner decision Q2; risky since POLICY-161 (clients relying on the server default get another value).",
   ],
   "RC-conv-request-param-removed-breaking": ["convention", "Request parameter removed is breaking (oasdiff WARN)."],
   "RC-conv-required-with-default": ["convention", "A required request property with a default is non-breaking."],
@@ -243,7 +243,7 @@ export const ROOT_CAUSES: Record<string, [string, string]> = {
   ],
   "RC-conv-union-branch-local-classification": [
     "convention",
-    "A narrowing inside one anyOf branch is classified as breaking even when a sibling branch still accepts the same instances (no cross-branch coverage analysis); libopenapi's contract-effect engine proves the union unchanged.",
+    "A change inside one anyOf / oneOf branch is judged by its effect on the whole union since POLICY-160 (owner decision Q1); it keeps the branch-local class only where the effect is undecidable (for example overlapping oneOf branches).",
   ],
   "RC-conv-untyped-schema-object-inference": [
     "convention",

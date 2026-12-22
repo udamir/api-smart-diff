@@ -23,7 +23,7 @@ export interface AdoptedCase {
   title: string
   /** `cmx:<tool>:<test id>` of every original covered, then the rule ids of the other checklists */
   covers: string[]
-  /** root-cause ids (`RC-...`) of the review, fixed issues (`ISSUE-NN`), pending owner decisions (`Q1` .. `Q4`) */
+  /** root-cause ids (`RC-...`) of the review, fixed issues (`ISSUE-NN`), owner decisions (`POLICY-NN`) */
   notes?: string[]
   docs?: [unknown, unknown]
   sdl?: [string, string]
@@ -39,17 +39,16 @@ const TYPES: Record<Letter, DiffType> = {
   U: unclassified,
 }
 
-const PENDING: Record<string, string> = {
-  Q1: "anyOf / oneOf narrowing whose effect a sibling branch may cover",
-  Q2: "request default changed or removed",
-  Q3: "query parameter with a type list changed to a form-exploded array",
-  Q4: "oneOf branches that reference two definitions whose contents are swapped",
+const DECISIONS: Record<string, string> = {
+  "POLICY-160": "a change inside an anyOf / oneOf branch is judged by its effect on the union",
+  "POLICY-161": "a request default changed or removed is risky",
+  "POLICY-162": "a serialized parameter's schema type is classified by what the wire accepts",
 }
 
 const rationale = (notes: string[] = []): string => {
   const parts = ["asd's current output, correct per the specification"]
   for (const n of notes) {
-    if (PENDING[n]) parts.push(`pending owner decision (${n}: ${PENDING[n]}); asd's current output`)
+    if (DECISIONS[n]) parts.push(`owner decision ${n}: ${DECISIONS[n]}`)
     else if (n.startsWith("ISSUE-")) parts.push(`${n} fixed`)
     else if (ROOT_CAUSES[n]) parts.push(`${ROOT_CAUSES[n][0]} ${n}: ${ROOT_CAUSES[n][1]}`)
     else parts.push(n)

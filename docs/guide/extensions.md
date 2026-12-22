@@ -7,6 +7,8 @@ Every OpenAPI and AsyncAPI object that allows specification extensions, and ever
 [Removed] value `bird` of extension `x-extensible-enum` in query parameter `kind`
 ```
 
+This holds at any depth inside AsyncAPI bindings too: the protocol-specific binding fields are `unclassified`, an `x-*` key among them (or inside one of their values) is an annotation.
+
 `x-*` keys of map objects (Paths, path items, Responses, callbacks, webhooks) are extensions, never paths, operations or status codes. The built-in extension value is compared with an isolated annotation tree: the rules of the enclosing object never apply inside an extension.
 
 ## Custom extension rules

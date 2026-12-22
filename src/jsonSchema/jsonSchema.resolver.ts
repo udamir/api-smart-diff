@@ -20,8 +20,12 @@ import {
   isEqualWithRefs,
   classifyDiff,
   parseRefCached,
+  breaking,
+  risky,
+  nonBreaking,
 } from "../core"
 import { getCompareId } from "./jsonSchema.utils"
+import { sameUnionAt } from "./jsonSchema.union"
 import { booleanSchemaClassifyRule } from "./jsonSchema.classify"
 import { booleanSchemaChange, equivalentSchemaChange } from "./jsonSchema.annotate"
 import {
@@ -321,11 +325,38 @@ const pairBranches = (
   return chosen
 }
 
+/**
+ * Compares the branches of a combinator. Inside an `anyOf` / `oneOf` whose union accepts the same values before and
+ * after, every change is an annotation (POLICY-160, ISSUE-474): a value one branch lost is still accepted by another.
+ * The branches are paired by the classes their changes have on their own; only when a chosen pair holds a change that
+ * is not an annotation (or a branch is added or removed) is the union checked, and the chosen pairs are then compared
+ * again with the union effect, so the pairing does not depend on it.
+ */
 export const combinaryCompareResolver: CompareResolver = (ctx) => {
+  const { session } = ctx
+  const depth = session.unionNeutral
+  try {
+    return compareCombinator(ctx)
+  } finally {
+    session.unionNeutral = depth
+  }
+}
+
+const isSubstantive = (diff: Diff): boolean =>
+  diff.type === breaking || diff.type === risky || diff.type === nonBreaking
+
+const holdsSubstantive = (item: ComparedItem): boolean =>
+  item.diffs.some(isSubstantive) || item.suppressedDiffs.some(isSubstantive)
+
+// raises `session.unionNeutral` (the caller restores it) when the union is the same on both sides
+const compareCombinator = (ctx: CompareContext): CompareResult | undefined => {
   const { before, after, options } = ctx
   const { arrayMeta, metaKey = DIFF_META_KEY } = options
 
   if (!isArray(before.value) || !isArray(after.value)) {
+    if (ctx.session.unionNeutral === 0 && sameUnionAt(ctx)) {
+      ctx.session.unionNeutral++
+    }
     const diff = diffFactory.replaced(before.path, before.value, after.value, ctx)
     return {
       diffs: [diff],
@@ -375,6 +406,7 @@ export const combinaryCompareResolver: CompareResolver = (ctx) => {
 
   // the remaining branches are paired by comparing them: the pairs with the fewest diffs first (see `pairBranches`)
   let comparedItems: ComparedItem[]
+  const unmatched = beforeMatched.size
   if (samePairs.length) {
     const sameItems = samePairs.map(([i, j]) => compareBranchPair(ctx, rules, i, j, Infinity) as ComparedItem)
     const pairedBefore = new Set(samePairs.map(([i]) => i))
@@ -386,6 +418,20 @@ export const combinaryCompareResolver: CompareResolver = (ctx) => {
   }
   // only the chosen pairs count for an enclosing combinator
   session.nominalDiffs = nominalStart
+
+  if (
+    session.unionNeutral === 0 &&
+    (comparedItems.length < unmatched ||
+      before.value.length !== after.value.length ||
+      comparedItems.some(holdsSubstantive)) &&
+    sameUnionAt(ctx)
+  ) {
+    // the chosen pairs compared again: their changes do not alter what the union accepts
+    session.unionNeutral++
+    comparedItems = comparedItems.map(
+      (item) => compareBranchPair(ctx, rules, item.before, item.after, Infinity) as ComparedItem,
+    )
+  }
 
   // keywords placed next to the combinator were lifted into every branch for comparison: a change to such a
   // keyword is reported once, at the combinator's parent, unless the branch itself declares the keyword
@@ -1107,7 +1153,7 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
   // a re-entered cycle depends on the references being compared higher up: not cached (ISSUE-441)
   let cacheKey =
     bRef && aRef && !reentered
-      ? `${scope}|${ruleTreeId(rules)}|${getCompareId(bRef, aRef)}${declarationOnly ? "|d" : ""}`
+      ? `${scope}|${ruleTreeId(rules)}|${getCompareId(bRef, aRef)}${declarationOnly ? "|d" : ""}${session.unionNeutral > 0 ? "|u" : ""}`
       : ""
   let cached = cacheKey ? session.refResults.get(cacheKey) : undefined
   // a result without diffs does not depend on the direction; one with diffs is reused in the same direction only
