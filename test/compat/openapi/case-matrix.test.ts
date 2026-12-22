@@ -46,6 +46,12 @@ const body = (schema: unknown, components?: unknown) => ({
   ...(components ? { components } : {}),
 })
 const BODY = "paths/~1a/post/requestBody/content/application~1json/schema"
+const response = (schema: unknown) => ({
+  openapi: "3.1.0",
+  info,
+  paths: { "/a": { get: { responses: { 200: { description: "ok", content: { "application/json": { schema } } } } } } },
+})
+const RESPONSE = "paths/~1a/get/responses/200/content/application~1json/schema"
 
 const libopenapi = (ref: string, verdict?: string): CaseSource => ({
   tool: "libopenapi",
@@ -619,6 +625,51 @@ const cases: CompatCase[] = [
         at: "paths/~1example/post/requestBody/content/application~1json/schema/oneOf/1",
         action: "add",
         type: breaking,
+      },
+    ],
+  },
+  // ISSUE-447: a type list is a set; a replaced type counts only when the other side's list does not admit it
+  // (`integer` under `number`): the per-index comparison reported `integer -> number` as a breaking replacement
+  {
+    kind: "doc",
+    id: "OAS-CMX-017",
+    area: "request-body",
+    title: "integer replaced by number in a type list",
+    before: "type [integer, string]",
+    after: "type [number, string]",
+    rationale:
+      "every integer is a number: the request accepts every value it accepted (non-breaking); a response can now return fractions (breaking)",
+    annotation: "names the replaced type",
+    sources: [oasdiff("data/cases/type/request-path-param-type-integer-to-number (reduced)")],
+    docs: {
+      request: [body({ type: ["integer", "string"] }), body({ type: ["number", "string"] })],
+      response: [response({ type: ["integer", "string"] }), response({ type: ["number", "string"] })],
+    },
+    expect: {
+      request: [{ at: `${BODY}/type/0`, action: "replace", type: nonBreaking, mentions: ["integer"] }],
+      response: [{ at: `${RESPONSE}/type/0`, action: "replace", type: breaking, mentions: ["integer"] }],
+    },
+  },
+  {
+    kind: "doc",
+    id: "OAS-CMX-018",
+    area: "parameters",
+    title: "oasdiff request-path-param-type-integer-to-number",
+    before: "path parameter groupId: type [integer, string]",
+    after: "type [number, string]",
+    rationale:
+      "a generalization of the path parameter: non-breaking (oasdiff: INFO request-parameter-type-generalized)",
+    annotation: "names the replaced type and the parameter",
+    sources: [
+      oasdiff("data/cases/type/request-path-param-type-integer-to-number", "INFO request-parameter-type-generalized"),
+    ],
+    docs: original("oasdiff/type.request-path-param-type-integer-to-number"),
+    expect: [
+      {
+        at: "paths/~1api~1v1.0~1groups/post/parameters/0/schema/type/0",
+        action: "replace",
+        type: nonBreaking,
+        mentions: ["integer", "groupId"],
       },
     ],
   },

@@ -37,6 +37,7 @@
 - `unevaluatedProperties` next to `additionalProperties` (or `unevaluatedItems` next to an `items` schema) is an annotation: the other keyword already evaluates every property, so adding `unevaluatedProperties: false` there changes no valid value.
 - Path-level `parameters` added or removed as a whole on a path without operations are classified as request parameters: a new required parameter is breaking, a new optional one non-breaking. An `additionalOperations` key in an OpenAPI 3.0 / 3.1 path item is no longer read as an operation.
 - A request body rewritten as a `oneOf` whose branches each accept every previously valid payload (so every such payload now matches two branches) is breaking.
+- A type list is compared as a set: `type: [integer, string]` → `[number, string]` is non-breaking in a request (every integer is a number) instead of a breaking replacement.
 
 ## 2.0.2
 

@@ -364,14 +364,25 @@ const typeItem =
   (ctx) =>
     integerUnderNumber(ctx) ? annotation : type
 
+// the type is in the type list, `integer` also under `number`
+const typeCovered = (type: unknown, list: unknown) =>
+  isArray(list) && (list.includes(type) || (type === "integer" && list.includes("number")))
+
+// a type replaced in a type list: the list is a set, so the replaced type matters only when the other side's list
+// does not admit it (`[integer, string]` -> `[number, string]` widens; ISSUE-447)
+const replacedTypeItem =
+  (side: "before" | "after"): DiffTypeClassifier =>
+  (ctx) =>
+    typeCovered(ctx[side].value, ctx[side === "before" ? "after" : "before"].parent) ? nonBreaking : breaking
+
 // items of a `type` array: adding a type widens the accepted values, removing narrows them
 export const typeItemClassifyRule: ClassifyRule = [
   typeItem(nonBreaking),
   typeItem(breaking),
-  breaking,
+  replacedTypeItem("before"),
   typeItem(breaking),
   typeItem(nonBreaking),
-  breaking,
+  replacedTypeItem("after"),
 ]
 
 // a changed constraint value (format, pattern, const) breaks both producers and consumers
