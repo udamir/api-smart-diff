@@ -1,5 +1,6 @@
 import {
   deepEqual,
+  followRefs,
   getParentContext,
   annotation,
   breaking,
@@ -19,7 +20,7 @@ import {
   referencedSecuritySchemes,
   refResolver,
 } from "./openapi3.utils"
-import { breakingIfAfterTrue, nonDirectional } from "../jsonSchema"
+import { breakingIfAfterTrue, itemsAcceptScalarStrings, nonDirectional } from "../jsonSchema"
 import type {
   ClassifyRule,
   ClassifyTuple,
@@ -121,11 +122,19 @@ export const parameterRequiredClassifyRule: ClassifyRule = fixed([
 export const paramSchemaTypeClassifyRule: ClassifyRule = fixed([
   breaking,
   nonBreaking,
-  ({ before, after, scope }) => {
+  ({ before, after, scope, session }) => {
     const paramContext = getParentContext(before, "")
     const paramStyle = getKeyValue(paramContext?.value, "style") ?? "form"
     if (getKeyValue(paramContext?.value, "in") === "query" && paramStyle === "form") {
-      if (before.value === "string" && after.value === "array") {
+      // as long as the items accept every value of the scalar (ISSUE-442)
+      if (
+        before.value === "string" &&
+        after.value === "array" &&
+        itemsAcceptScalarStrings(
+          followRefs(getKeyValue(after.parent, "items"), session, "after", after.root),
+          before.parent,
+        )
+      ) {
         return nonBreaking
       }
     }

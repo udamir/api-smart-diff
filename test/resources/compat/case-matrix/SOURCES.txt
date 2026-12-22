@@ -3,3 +3,4 @@ references bundled, model fragments wrapped into a minimal document). Each direc
 
 openapitools  OpenAPITools/openapi-diff @ 10f9a78c8c1abe5eee499db6f21e1f47fc96a6ec, core/src/test/resources (Apache-2.0)
 fork          Netcracker/qubership-apihub-api-diff @ ce76b66795f88a32dfb688bb222dbc2ddabe1fa5, test/ (Apache-2.0)
+oasdiff       oasdiff/oasdiff @ 3e72c90f6c3b6d2f13a7e6ffe87d2c0712a20cdb, data/ and checker/ (Apache-2.0)

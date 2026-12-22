@@ -336,6 +336,36 @@ export const equalIgnoringAnnotations = (a: unknown, b: unknown, depth = 0): boo
   return true
 }
 
+/**
+ * The item schema accepts every string the scalar schema accepted: it accepts everything, or it has no `type` other than
+ * `string` and every other constraint of it is the scalar's own (ISSUE-442: a form-style query parameter changed from
+ * `string` to an array sends one value as a one-element array, which the item schema must still accept).
+ */
+export const itemsAcceptScalarStrings = (items: unknown, scalar: unknown): boolean => {
+  if (items === undefined || acceptsEverything(items)) {
+    return true
+  }
+  if (!isPlainObject(items)) {
+    return false
+  }
+  for (const key of Object.keys(items)) {
+    const value = items[key]
+    if (isAnnotationKeyword(key)) {
+      continue
+    }
+    if (key === "type") {
+      if (value !== "string" && !(isArray(value) && value.includes("string"))) {
+        return false
+      }
+      continue
+    }
+    if (!isPlainObject(scalar) || !deepEqual(value, scalar[key])) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Every value is valid against the schema (`true`, `{}`, only annotations, a type list naming every type, …). */
 export const acceptsEverything = (schema: unknown, depth = 0): boolean => {
   if (schema === true) {

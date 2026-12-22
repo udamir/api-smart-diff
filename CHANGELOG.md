@@ -32,6 +32,7 @@
 - Descriptions name the right thing: a path item with only path-level parameters reads "parameters `id` to path `/pets/{id}`" instead of an operation `PARAMETERS`, a change on the old side of a renamed component names its new key, and an added `items` or `additionalProperties` names the schema holding it instead of `[]` / `{.*}`.
 - A `oneOf` / `anyOf` branch whose target `allOf`-references the schema holding the combinator (`Pet: { oneOf: [Dog] }`, `Dog: { allOf: [Pet] }`) no longer makes the comparison run out of memory; a change inside it is reported at the component and where the branch reads it.
 - A recursive schema whose self-reference is repointed to another schema (`items: { $ref: Item }` → `{ $ref: Child }`) is compared by the referenced schemas: a property type changed behind the new reference is reported and classified, instead of one unclassified `$ref` replacement.
+- A form-style query parameter changed from `string` to an array is breaking when the item schema rejects strings it accepted (`array` of `integer`, a `pattern`); with items that accept every string it stays non-breaking.
 
 ## 2.0.2
 

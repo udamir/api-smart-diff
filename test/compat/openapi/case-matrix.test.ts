@@ -26,6 +26,19 @@ const openapitools = (ref: string, verdict?: string): CaseSource => ({
 
 const fork = (ref: string, verdict?: string): CaseSource => ({ tool: "fork", ref, ...(verdict ? { verdict } : {}) })
 
+const oasdiff = (ref: string, verdict?: string): CaseSource => ({
+  tool: "oasdiff",
+  ref,
+  ...(verdict ? { verdict } : {}),
+})
+const info = { title: "t", version: "1" }
+const ok = { 200: { description: "ok" } }
+const withQuery = (schema: unknown) => ({
+  openapi: "3.1.0",
+  info,
+  paths: { "/a": { get: { parameters: [{ name: "token", in: "query", schema }], responses: ok } } },
+})
+
 const cases: CompatCase[] = [
   // ISSUE-440: a oneOf branch whose target allOf-references the schema holding the oneOf (the polymorphism pattern
   // `Pet: { oneOf: [Dog] }`, `Dog: { allOf: [Pet] }`) made the allOf merge inline Pet into the branch, whose oneOf
@@ -269,6 +282,73 @@ const cases: CompatCase[] = [
     expect: [
       { at: "components/schemas/DictionaryItem/x-entity", action: "add", type: annotation, mentions: ["x-entity"] },
       { at: "components/schemas/DictionaryItem1", action: "remove", type: unclassified, mentions: ["DictionaryItem1"] },
+    ],
+  },
+  // ISSUE-442: a form-style query parameter changed from a string to an array was non-breaking whatever the items
+  // accept: a single value is sent as a one-element array, so it must still match the items
+  {
+    kind: "doc",
+    id: "OAS-CMX-007",
+    area: "parameters",
+    title: "query parameter string -> array of constrained items",
+    before: "token: string",
+    after: "token: array of integer (or of strings matching ^[a-z]+$); array of strings as the control",
+    rationale:
+      "token=abc was valid and is rejected by the new items: breaking; items that accept every string keep every former request valid (non-breaking)",
+    annotation: "names the parameter and both types",
+    sources: [
+      oasdiff(
+        "data/cases/type/request-query-param-scalar-to-constrained-array-breaking",
+        "ERR request-parameter-type-changed",
+      ),
+    ],
+    docs: {
+      integers: [withQuery({ type: "string" }), withQuery({ type: "array", items: { type: "integer" } })],
+      pattern: [
+        withQuery({ type: "string" }),
+        withQuery({ type: "array", items: { type: "string", pattern: "^[a-z]+$" } }),
+      ],
+      strings: [withQuery({ type: "string" }), withQuery({ type: "array", items: { type: "string" } })],
+    },
+    expect: [
+      {
+        at: "paths/~1a/get/parameters/0/schema/type",
+        action: "replace",
+        type: { integers: breaking, pattern: breaking, strings: nonBreaking },
+        mentions: ["token", "string", "array"],
+      },
+      { at: "paths/~1a/get/parameters/0/schema/items", action: "add", type: nonBreaking, mentions: ["token"] },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "OAS-CMX-008",
+    area: "parameters",
+    title: "oasdiff request-query-param-scalar-to-constrained-array-breaking",
+    before: "query parameter token: string",
+    after: "token: array of strings matching ^[a-z]+$",
+    rationale: "a value the pattern rejects (ABC) was valid before: breaking",
+    annotation: "names the parameter and both types",
+    sources: [
+      oasdiff(
+        "data/cases/type/request-query-param-scalar-to-constrained-array-breaking",
+        "ERR request-parameter-type-changed",
+      ),
+    ],
+    docs: original("oasdiff/type.request-query-param-scalar-to-constrained-array-breaking"),
+    expect: [
+      {
+        at: "paths/~1api~1v1.0~1groups/post/parameters/0/schema/type",
+        action: "replace",
+        type: breaking,
+        mentions: ["token", "array"],
+      },
+      {
+        at: "paths/~1api~1v1.0~1groups/post/parameters/0/schema/items",
+        action: "add",
+        type: nonBreaking,
+        mentions: ["token"],
+      },
     ],
   },
 ]
