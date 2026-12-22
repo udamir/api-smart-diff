@@ -419,6 +419,10 @@ const ruleSetId = (rules: MergeRules): number => {
 // lifts them into the branches by the allowed-sibling list of the rule set, as for a written schema (ISSUE-149)
 const siblingOptions = { mergeCombinarySibling: false }
 
+// the merger of the same document, rules and options that records a source map (for source paths)
+const mapMerger = (session: CompareSession, document: unknown, rules: unknown): Merger =>
+  getSessionMerger(session, document, rules as MergeRules, siblingOptions, true)
+
 // a merged conjunction no value satisfies is the boolean schema `false` (POLICY-40: a response becoming unsatisfiable)
 const unsatisfiableAsFalse = (value: unknown) => (isUnsatisfiable(value) ? false : value)
 
@@ -434,14 +438,7 @@ const mergeSide = (
   const { session } = ctx
   const output = getSessionMerger(session, source, rules, siblingOptions).merge(value, { source })
   if (session.sourcePaths) {
-    recordMerge(
-      session,
-      ctx[side],
-      () => getSessionMerger(session, source, rules, siblingOptions, true),
-      value,
-      output,
-      source,
-    )
+    recordMerge(session, ctx[side], mapMerger, rules, value, output, source)
   }
   return unsatisfiableAsFalse(output)
 }

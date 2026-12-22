@@ -22,9 +22,10 @@ import { deepEqual } from "./mapping"
  * without a source map; when a location below it is needed, the passed value is merged again by a merger that records
  * one (`mapped`), whose output is the same value.
  */
-interface MergeRecord {
-  // the merger that records a source map, for the same document, rules and options
-  mapMerger: () => Merger
+interface MergeRecord extends NodeEntry {
+  // returns the merger that records a source map, for the same document, rules and options
+  mapMerger: MapMerger
+  rules: unknown
   passed: unknown
   mapped: { merger: Merger; output: unknown } | undefined
   // the merge output (before a contradiction becomes `false`)
@@ -51,9 +52,9 @@ interface Walk {
 interface Frame {
   document: unknown
   record: MergeRecord | undefined
-  // the path (of a root frame, or once computed: see `pathOf`), else the frame is `key` below `parent`
+  // the path (of a root frame, or once computed: see `pathOf`), else the frame is `key` below `up` (or, virtual, at the
+  // location of `up`)
   path: JsonPath | undefined
-  parent: Frame | undefined
   key: string | number | undefined
   // the formatted pointer of the path, once computed
   pointer: string | undefined
@@ -161,7 +162,6 @@ const frameOf = (
   document,
   record,
   path,
-  parent: undefined,
   key: undefined,
   pointer: undefined,
   value,
@@ -177,7 +177,6 @@ const child = (frame: Frame, key: string | number): Frame => {
     document: frame.document,
     record: frame.record,
     path: undefined,
-    parent: frame,
     key: step,
     pointer: undefined,
     value: childOf(frame.value, step),
@@ -194,8 +193,10 @@ const pathOf = (frame: Frame): JsonPath => {
   const keys: (string | number)[] = []
   let f: Frame = frame
   while (!f.path) {
-    keys.push(f.key as string | number)
-    f = f.parent as Frame
+    if (!f.virtual) {
+      keys.push(f.key as string | number)
+    }
+    f = f.up as Frame
   }
   const path = [...f.path]
   for (let i = keys.length - 1; i >= 0; i--) {
@@ -207,9 +208,11 @@ const pathOf = (frame: Frame): JsonPath => {
 
 // the last key of a frame's path
 const lastKey = (frame: Frame): string | number | undefined =>
-  frame.parent ? frame.key : frame.path?.length ? frame.path[frame.path.length - 1] : undefined
+  frame.path ? (frame.path.length ? frame.path[frame.path.length - 1] : undefined) : frame.key
 
-const notWritten = (frame: Frame): Frame => (frame.written ? { ...frame, written: false, virtual: false } : frame)
+// (a virtual frame keeps its location: its path is set, as it is no longer read from `up`)
+const notWritten = (frame: Frame): Frame =>
+  frame.written ? { ...frame, path: frame.virtual ? pathOf(frame) : frame.path, written: false, virtual: false } : frame
 
 const virtualOf = (frame: Frame): Frame => ({ ...frame, up: frame, virtual: true })
 
@@ -683,8 +686,8 @@ const mergedPlaces = (
   let memoKey: string | number = ""
   if (isContainer(frame.value)) {
     owner = frame.value
-  } else if (frame.parent && !frame.path) {
-    owner = isContainer(frame.parent.value) ? frame.parent.value : undefined
+  } else if (!frame.path && !frame.virtual && frame.up) {
+    owner = isContainer(frame.up.value) ? frame.up.value : undefined
     memoKey = frame.key as string | number
   } else {
     ;[owner, memoKey] = memoKeyAt(record, pathOf(frame))
@@ -729,7 +732,7 @@ const computeMergedPlaces = (
   hops: number,
 ): Place[] | undefined => {
   let rel = full
-  const { merger, output } = mappedMerge(record)
+  const { merger, output } = mappedMerge(session, record)
   let locations = merger.sourcesOf(output, rel)
   while (!locations.length && rel.length) {
     rel = rel.slice(0, -1)
@@ -830,16 +833,18 @@ const pointerOfPath = (state: SourcePathState, path: JsonPath): string => {
 const pointerOf = (state: SourcePathState, frame: Frame): string => {
   const chain: Frame[] = []
   let f: Frame = frame
-  while (f.pointer === undefined && f.parent && !f.path) {
+  while (f.pointer === undefined && !f.path && f.up) {
     chain.push(f)
-    f = f.parent
+    f = f.up
   }
   if (f.pointer === undefined) {
     f.pointer = pointerOfPath(state, pathOf(f))
   }
   let pointer = f.pointer
   for (let i = chain.length - 1; i >= 0; i--) {
-    pointer += `/${encodeSegment(state, chain[i].key as string | number)}`
+    if (!chain[i].virtual) {
+      pointer += `/${encodeSegment(state, chain[i].key as string | number)}`
+    }
     chain[i].pointer = pointer
   }
   return pointer
@@ -988,9 +993,9 @@ export const setSourcePathChecks = (on: boolean): void => {
 }
 
 // the merge of a record run again with a source map (once, on the first location needed below it)
-const mappedMerge = (record: MergeRecord): { merger: Merger; output: unknown } => {
+const mappedMerge = (session: CompareSession, record: MergeRecord): { merger: Merger; output: unknown } => {
   if (!record.mapped) {
-    const merger = record.mapMerger()
+    const merger = record.mapMerger(session, record.document, record.rules)
     const output = merger.merge(record.passed, { source: record.document })
     if (checkRemerge && !deepEqual(output, record.output)) {
       throw new Error("sourcePaths: the merge run again for its source map returned another value")
@@ -1000,14 +1005,18 @@ const mappedMerge = (record: MergeRecord): { merger: Merger; output: unknown } =
   return record.mapped
 }
 
+/** Returns the merger for a document and merge rules that records a source map. */
+export type MapMerger = (session: CompareSession, document: unknown, rules: unknown) => Merger
+
 /**
  * Records an allOf merge of a node's value (with `sourcePaths: true`): `mapMerger` returns a merger for the same
- * document, rules and options that records a source map (created only when a location below the node is needed).
+ * document, rules and options that records a source map (called only when a location below the node is needed).
  */
 export const recordMerge = (
   session: CompareSession,
   node: NodeContext,
-  mapMerger: () => Merger,
+  mapMerger: MapMerger,
+  rules: unknown,
   passed: unknown,
   output: unknown,
   document: unknown,
@@ -1016,8 +1025,14 @@ export const recordMerge = (
   if (!state) {
     return
   }
+  // the record is the node's entry, unless the node has one already (a `$ref` target root)
+  const entry = getEntry(state, node)
   const record: MergeRecord = {
+    state,
+    anchor: undefined,
+    record: undefined,
     mapMerger,
+    rules,
     passed,
     mapped: undefined,
     output,
@@ -1026,7 +1041,12 @@ export const recordMerge = (
     base: undefined,
     walks: undefined,
   }
-  entryOf(state, node).record = record
+  if (entry) {
+    entry.record = record
+  } else {
+    record.record = record
+    ;(node as Holder)[ENTRY] = record
+  }
   if (isContainer(passed) && !state.copies.has(passed)) {
     state.copies.set(passed, record)
   }
