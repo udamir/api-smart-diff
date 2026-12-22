@@ -122,18 +122,23 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
   }
 
   // bindings are protocol-specific and unclassified (POLICY-19) at any depth; a `$ref` to `components.*Bindings` is
-  // resolved at the usage (ISSUE-108); Schema-Object fields get the schema rules of the enclosing direction (ISSUE-139)
+  // resolved at the usage (ISSUE-108); Schema-Object fields get the schema rules of the enclosing direction (ISSUE-139);
+  // an `x-*` extension at any depth is an annotation like everywhere else (POLICY-164, ISSUE-470)
+  const bindingValueRules: CompareRules = { $: allUnclassified, ...ext }
+  bindingValueRules["/*"] = bindingValueRules
   const bindingSchemaRule = staticRules(() => ({ ...schemaRules, $: schemaPresenceRule, kind: SCHEMA_KIND }))
   const protocolRules = (fields: string[] = []): CompareRules => ({
     $: allUnclassified,
     compare: refsCompareResolver,
-    "/**": { $: allUnclassified },
+    ...ext,
+    "/*": bindingValueRules,
     ...Object.fromEntries(fields.map((field) => [`/${field}`, bindingSchemaRule])),
   })
   const bindingsRules: CompareRules = {
     kind: "bindings",
     $: allUnclassified,
     compare: refsCompareResolver,
+    ...ext,
     "/*": protocolRules(),
     ...Object.fromEntries(
       Object.entries(bindingSchemaFields).map(([protocol, fields]) => [`/${protocol}`, protocolRules(fields)]),

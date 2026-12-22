@@ -786,6 +786,104 @@ const cases: CompatCase[] = [
       },
     ]
   })(),
+  // ISSUE-470 (fixed) / POLICY-164 (owner decision Q5): an `x-*` extension inside bindings is an annotation like extensions
+  // everywhere else (POLICY-06 over POLICY-19 for extensions only); it was unclassified
+  {
+    kind: "doc",
+    id: "AA-BND-026",
+    title: "value inside an x-* extension of a channel binding changed",
+    before: "bindings.kafka { topic, x-retention: { days: 7 } }",
+    after: "bindings.kafka { topic, x-retention: { days: 30 } }",
+    rationale: "an extension never changes the contract, also inside a protocol binding",
+    annotation: "names the extension and the channel",
+    sources: [asd("temp/open-questions/REPORT.md Q5")],
+    docs: {
+      "2.6": [
+        sub2({}, {}, { bindings: { kafka: { topic: "ev", "x-retention": { days: 7 } } } }),
+        sub2({}, {}, { bindings: { kafka: { topic: "ev", "x-retention": { days: 30 } } } }),
+      ],
+      "3.0": [
+        aa3({ bindings: { kafka: { topic: "ev", "x-retention": { days: 7 } } } }),
+        aa3({ bindings: { kafka: { topic: "ev", "x-retention": { days: 30 } } } }),
+      ],
+    },
+    expect: [
+      {
+        at: "channels/*/bindings/kafka/x-retention/days",
+        action: "replace",
+        type: annotation,
+        mentions: ["x-retention", CH],
+      },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "AA-BND-027",
+    title: "x-* extension added at every depth of bindings",
+    before: "operation bindings.mqtt { qos: 1, ext: { a: 1 } }, server bindings { mqtt: {} }",
+    after: "x-* added to bindings, bindings.mqtt and bindings.mqtt.ext",
+    rationale: "an extension never changes the contract, at any depth inside bindings",
+    annotation: "names the extension",
+    sources: [asd("temp/open-questions/REPORT.md Q5")],
+    docs: {
+      "2.6": [
+        sub2({ bindings: { mqtt: { qos: 1, ext: { a: 1 } } } }),
+        sub2({ bindings: { "x-a": 1, mqtt: { qos: 1, "x-b": [1], ext: { a: 1, "x-c": { d: 1 } } } } }),
+      ],
+      "3.0": [
+        aa3({}, { bindings: { mqtt: { qos: 1, ext: { a: 1 } } } }),
+        aa3({}, { bindings: { "x-a": 1, mqtt: { qos: 1, "x-b": [1], ext: { a: 1, "x-c": { d: 1 } } } } }),
+      ],
+    },
+    expect: [
+      {
+        at: ["channels/*/subscribe/bindings/x-a", "operations/onEvent/bindings/x-a"],
+        action: "add",
+        type: annotation,
+        mentions: ["x-a"],
+      },
+      {
+        at: ["channels/*/subscribe/bindings/mqtt/x-b", "operations/onEvent/bindings/mqtt/x-b"],
+        action: "add",
+        type: annotation,
+        mentions: ["x-b"],
+      },
+      {
+        at: ["channels/*/subscribe/bindings/mqtt/ext/x-c", "operations/onEvent/bindings/mqtt/ext/x-c"],
+        action: "add",
+        type: annotation,
+        mentions: ["x-c"],
+      },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "AA-BND-028",
+    title: "x-* extension of a components/channelBindings entry changed",
+    before: "components.channelBindings.Kafka.kafka.x-owner team-a",
+    after: "components.channelBindings.Kafka.kafka.x-owner team-b",
+    rationale: "an extension never changes the contract, also in a bindings component and at its usage",
+    annotation: "names the extension",
+    sources: [asd("temp/open-questions/REPORT.md Q5")],
+    docs: {
+      "2.6": [0, 1].map((i) => ({
+        ...sub2({}, {}, { bindings: { $ref: "#/components/channelBindings/Kafka" } }),
+        components: { channelBindings: { Kafka: { kafka: { partitions: 3, "x-owner": i ? "team-b" : "team-a" } } } },
+      })) as [unknown, unknown],
+      "3.0": [0, 1].map((i) => ({
+        ...aa3({ bindings: { $ref: "#/components/channelBindings/Kafka" } }),
+        components: { channelBindings: { Kafka: { kafka: { partitions: 3, "x-owner": i ? "team-b" : "team-a" } } } },
+      })) as [unknown, unknown],
+    },
+    expect: [
+      {
+        at: ["components/channelBindings/Kafka/kafka/x-owner", "channels/*/bindings/kafka/x-owner"],
+        action: "replace",
+        type: annotation,
+        mentions: ["x-owner"],
+      },
+    ],
+  },
 ]
 
 runCases("asyncapi", "bindings-traits", cases, import.meta.filename)
