@@ -486,8 +486,25 @@ const containedInOtherBranch = (branch: unknown, branches: unknown, self?: unkno
  * An `anyOf` / `oneOf` branch added or removed (ISSUE-153): removing a branch contained in a remaining one rejects no
  * value in a request, adding one contained in another branch delivers no new value in a response.
  */
+// every value the `before` branches accepted matches at least two `after` branches, so a `oneOf` rejects it
+const everyBeforeBranchOverlapped = (beforeBranches: unknown, afterBranches: unknown): boolean =>
+  isArray(beforeBranches) &&
+  isArray(afterBranches) &&
+  beforeBranches.length > 0 &&
+  beforeBranches.every(
+    (branch) => afterBranches.filter((other) => isSubschema(branch, other)).length > 1 && !isSubschema(branch, false),
+  )
+
+/**
+ * A `oneOf` branch added in a request: a widening (POLICY-24 decided (a), an overlap with an existing branch is
+ * ignored), unless every previously valid value now matches two branches and the `oneOf` rejects them all
+ * (ISSUE-446, narrows POLICY-24 (a)).
+ */
+const addedBranchClassifier: DiffTypeClassifier = ({ before, after }) =>
+  after.up?.key === "oneOf" && everyBeforeBranchOverlapped(before.parent, after.parent) ? breaking : nonBreaking
+
 export const branchClassifyRule: ClassifyRule = [
-  nonBreaking,
+  addedBranchClassifier,
   ({ before, after }) => (containedInOtherBranch(before.value, after.parent) ? nonBreaking : breaking),
   breaking,
   ({ after }) => (containedInOtherBranch(after.value, after.parent, after.key) ? nonBreaking : breaking),

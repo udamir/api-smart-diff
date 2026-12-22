@@ -561,6 +561,67 @@ const cases: CompatCase[] = [
       },
     ],
   },
+  // ISSUE-446: a request body restructured into oneOf branches that each contain the old shape: every payload that
+  // was valid now matches two branches and the oneOf rejects it; POLICY-24 decided (a) (an added branch overlapping an
+  // existing one is a widening) is narrowed to the case where some old value still matches a single branch
+  {
+    kind: "doc",
+    id: "OAS-CMX-015",
+    area: "request-body",
+    title: "request body split into overlapping oneOf branches",
+    before: "object { foo, bar }, required [foo, bar]",
+    after: "object { foo, bar }, oneOf [required [foo], required [bar]]",
+    rationale:
+      "every payload valid before has both foo and bar, so it matches both branches and the oneOf rejects it: the added branch is breaking (oasdiff: request-body-wrapped-in-one-of ERR); dropping bar from the required list of the first branch widens",
+    annotation: "names the added oneOf branch and the request body",
+    sources: [oasdiff("data/cases/properties/request-property-one-of-wrapping-is-breaking (reduced)")],
+    docs: [
+      body({
+        type: "object",
+        required: ["foo", "bar"],
+        properties: { foo: { type: "string" }, bar: { type: "string" } },
+      }),
+      body({
+        type: "object",
+        properties: { foo: { type: "string" }, bar: { type: "string" } },
+        oneOf: [{ required: ["foo"] }, { required: ["bar"] }],
+      }),
+    ],
+    expect: [
+      { at: `${BODY}/oneOf/0/required/1`, action: "remove", type: nonBreaking, mentions: ["bar"] },
+      { at: `${BODY}/oneOf/1`, action: "add", type: breaking, mentions: ["oneOf"] },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "OAS-CMX-016",
+    area: "request-body",
+    title: "oasdiff request-property-one-of-wrapping-is-breaking",
+    before: "object { foo, bar, baz }, required [foo, bar]",
+    after: "oneOf [the object with required [foo], the object with required [bar]]",
+    rationale:
+      "every payload valid before matches both branches: breaking (oasdiff: request-body-wrapped-in-one-of ERR)",
+    annotation: "names the added oneOf branch",
+    sources: [
+      oasdiff(
+        "data/cases/properties/request-property-one-of-wrapping-is-breaking",
+        "ERR request-body-wrapped-in-one-of",
+      ),
+    ],
+    docs: original("oasdiff/properties.request-property-one-of-wrapping-is-breaking"),
+    expect: [
+      {
+        at: "paths/~1example/post/requestBody/content/application~1json/schema/oneOf/0/required/1",
+        action: "remove",
+        type: nonBreaking,
+      },
+      {
+        at: "paths/~1example/post/requestBody/content/application~1json/schema/oneOf/1",
+        action: "add",
+        type: breaking,
+      },
+    ],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)

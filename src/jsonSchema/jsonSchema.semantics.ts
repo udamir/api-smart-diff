@@ -879,6 +879,9 @@ const keywordContained = (
         ("const" in inner && deepEqual(inner.const, value)) ||
         (isArray(inner.enum) && inner.enum.length > 0 && inner.enum.every((item) => deepEqual(item, value)))
       )
+    case "allOf":
+      // a conjunction: the inner schema is contained in every item
+      return isArray(value) && value.every((item) => isSubschema(inner, item, depth + 1))
     case "propertyNames":
       return isSubschema(inner.propertyNames ?? true, value, depth + 1) || effectiveMaxCount(inner, "object") === 0
     default:
