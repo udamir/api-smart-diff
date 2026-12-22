@@ -438,7 +438,8 @@ const referencedSchemeOnly =
 
 /**
  * A removed security scheme: unclassified, the security requirements that named it report the change (POLICY-150);
- * a scheme an after-document requirement still names keeps `otherwise` (the requirement itself shows no change).
+ * a scheme an after-document requirement still names is `otherwise` (breaking, POLICY-163: the requirement itself
+ * shows no change).
  */
 export const removedSecurityScheme =
   (otherwise: DiffType): DiffTypeClassifier =>

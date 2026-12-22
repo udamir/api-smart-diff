@@ -521,10 +521,11 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
 
   const securitySchemeRules: CompareRules = {
     // a renamed scheme (identical definition, requirements repointed) is an annotation (ISSUE-78)
-    // a removed scheme is unclassified unless a requirement still names it (POLICY-150)
+    // a removed scheme is unclassified unless a requirement still names it (POLICY-150); then it is breaking: clients
+    // no longer learn how to authenticate for a requirement that shows no change (POLICY-163, ISSUE-471)
     $: scheme([
       nonBreaking,
-      removedSecurityScheme(nonBreaking),
+      removedSecurityScheme(breaking),
       ({ before, after }) => (before.key !== after.key ? annotation : breaking),
     ]),
     compare: refsCompareResolver,

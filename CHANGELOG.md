@@ -5,6 +5,7 @@
 ### Changes
 
 - A removed OpenAPI or AsyncAPI component is `unclassified` instead of breaking; what the removal changes for clients is reported where the component was used (a removed operation, or an inline copy that differs from it). A component replaced by identical inline copies reports nothing else.
+- An OpenAPI security scheme removed while a security requirement still names it is `breaking` (it was non-breaking), as in AsyncAPI.
 - A change inside an `x-*` extension at any depth of AsyncAPI `bindings` is an annotation like every other extension (it was `unclassified`).
 
 ### Fixes

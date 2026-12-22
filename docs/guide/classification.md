@@ -23,7 +23,7 @@ ClassifierType.nonBreaking // "non-breaking"
 
 A change is breaking when a client that worked with the before version can fail with the after version: a request it sends is now rejected, or a response it reads no longer has the shape it expects. Typical cases:
 
-- **Requests** (what clients send): a required parameter, header or property added; a type narrowed; a bound tightened (`maxLength` lowered, `minimum` raised); an enum value removed; an operation or path removed; a security requirement added.
+- **Requests** (what clients send): a required parameter, header or property added; a type narrowed; a bound tightened (`maxLength` lowered, `minimum` raised); an enum value removed; an operation or path removed; a security requirement added, or a security scheme removed while a requirement still names it.
 - **Responses** (what clients receive): a required property removed; a type changed; a value that was always present made optional is *risky*, not breaking (see below).
 - **Messages and GraphQL**: the same logic, in the direction of the message or field (see [Direction and scopes](./scopes)).
 
