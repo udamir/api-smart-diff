@@ -1,26 +1,19 @@
 // OpenAPI scenarios of the cross-tool case matrix (every comparing test of the other diff tools run through asd): the
-// originating test documents, unchanged, from test/resources/compat/case-matrix/<tool>/<test> (the tool's license is
-// in test/resources/compat/case-matrix/SOURCES.txt), and the minimal pair the disagreement was reduced to. Each case
+// originating tests rewritten as asd's own documents (case-matrix.docs.ts, keyed by <tool>/<test>; minimal pairs with
+// asd-chosen names and texts that report the same diffs) and the minimal pair the disagreement was reduced to. Each case
 // carries the area of the existing table it belongs to.
-
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
 
 import YAML from "js-yaml"
 
 import { annotation, breaking, nonBreaking, unclassified } from "../../../src"
 import { type CaseSource, type CompatCase, risky, runCases } from "../../helpers/compat"
+import { DOCS } from "./case-matrix.docs"
 
 /** A YAML document written inline (the test helpers' `yaml`, which the case report cannot load). */
 const yaml = (strings: TemplateStringsArray): object => YAML.load(strings[0]) as object
 
-const RESOURCES = join(import.meta.dirname, "../../resources/compat/case-matrix")
-
-/** The before and after documents of an originating test, as the case matrix materialized them. */
-const original = (dir: string): [unknown, unknown] => [
-  JSON.parse(readFileSync(join(RESOURCES, dir, "before.json"), "utf8")),
-  JSON.parse(readFileSync(join(RESOURCES, dir, "after.json"), "utf8")),
-]
+/** The rewritten before and after documents of an originating test. */
+const rewritten = (key: string): [unknown, unknown] => DOCS[key]
 
 const openapitools = (ref: string, verdict?: string): CaseSource => ({
   tool: "openapi-diff",
@@ -133,25 +126,25 @@ const cases: CompatCase[] = [
     id: "OAS-CMX-002",
     area: "refs-components",
     title: "OpenAPITools testDiffSameWithOneOf: a oneOf branch component renamed, every child allOf-references Pet",
-    before: "Pet: oneOf [Cat, Dog, Lizard] with a discriminator; each child allOf [Pet]",
-    after: "Dog renamed to MyDog with every reference",
+    before: "Amber: oneOf [Cat, Garnet, Lizard] with a discriminator; each child allOf [Amber]",
+    after: "Garnet renamed to Jasper with every reference",
     rationale: "the same schemas under a new name: the comparison ends and reports the rename only",
     annotation: "names both component keys",
     sources: [
       openapitools("OneOfDiffTest.java testDiffSameWithOneOf (oneOf_diff_2.yaml -> oneOf_diff_3.yaml)", "no changes"),
     ],
-    docs: original("openapitools/OneOfDiffTest.testDiffSameWithOneOf"),
-    expect: [{ at: "components/schemas", action: "rename", type: annotation, mentions: ["Dog", "MyDog"] }],
+    docs: rewritten("openapitools/OneOfDiffTest.testDiffSameWithOneOf"),
+    expect: [{ at: "components/schemas", action: "rename", type: annotation, mentions: ["Garnet", "Jasper"] }],
   },
   {
     kind: "doc",
     id: "OAS-CMX-003",
     area: "refs-components",
     title: "OpenAPITools testDiffDifferentMapping: a discriminator mapping added to a recursive polymorphic schema",
-    before: "Pet: oneOf [Cat, Dog, Lizard], discriminator { propertyName }; each child allOf [Pet]",
-    after: "discriminator mapping { dog: Dog } added",
+    before: "Amber: oneOf [Garnet, Harbor, Indigo], discriminator { propertyName }; each child allOf [Amber]",
+    after: "discriminator mapping { harbor: Harbor } added",
     rationale:
-      "the comparison ends; a mapping is added (non-breaking in the response): at Pet, at the response that uses it, and in every child that inlines Pet through its allOf",
+      "the comparison ends; a mapping is added (non-breaking in the response): at Amber, at the response that uses it, and in every child that inlines Amber through its allOf",
     annotation: "names the discriminator mapping",
     sources: [
       openapitools(
@@ -159,15 +152,15 @@ const cases: CompatCase[] = [
         "changed operation",
       ),
     ],
-    docs: original("openapitools/OneOfDiffTest.testDiffDifferentMapping"),
+    docs: rewritten("openapitools/OneOfDiffTest.testDiffDifferentMapping"),
     expect: [
       {
-        at: "paths/~1pet~1findByStatus/get/responses/200/content/application~1json/schema/properties/pets/items/discriminator/mapping",
+        at: "paths/~1amber~1birch/get/responses/200/content/application~1json/schema/properties/ember/items/discriminator/mapping",
         action: "add",
         type: nonBreaking,
         mentions: ["discriminator mapping"],
       },
-      { at: "components/schemas/Pet/discriminator/mapping", action: "add", type: nonBreaking },
+      { at: "components/schemas/Amber/discriminator/mapping", action: "add", type: nonBreaking },
       {
         at: ["**/oneOf/*/discriminator/mapping", "components/schemas/*/discriminator/mapping"],
         action: "add",
@@ -180,8 +173,8 @@ const cases: CompatCase[] = [
     id: "OAS-CMX-004",
     area: "refs-components",
     title: "OpenAPITools testComposedSchema: a response schema gains oneOf of children that allOf-reference it",
-    before: "Pet: object with pet_type; Cat, Dog, Lizard: allOf [Pet] + own property",
-    after: "Pet gains oneOf [Cat, Dog, Lizard] and a discriminator",
+    before: "Amber: object with fable; Garnet, Harbor, Jasper: allOf [Amber] + own property",
+    after: "Amber gains oneOf [Garnet, Harbor, Jasper] and a discriminator",
     rationale:
       "the comparison ends; the response may now take the shapes of the new branches (breaking in the response, as the originating test asserts incompatible)",
     annotation: "names the oneOf schema",
@@ -191,12 +184,12 @@ const cases: CompatCase[] = [
         "incompatible",
       ),
     ],
-    docs: original("openapitools/OneOfDiffTest.testComposedSchema"),
+    docs: rewritten("openapitools/OneOfDiffTest.testComposedSchema"),
     expect: [
       {
         at: [
-          "paths/~1pet~1findByStatus/get/responses/200/content/application~1json/schema/oneOf/1",
-          "paths/~1pet~1findByStatus/get/responses/200/content/application~1json/schema/oneOf/2",
+          "paths/~1amber~1birch/get/responses/200/content/application~1json/schema/oneOf/1",
+          "paths/~1amber~1birch/get/responses/200/content/application~1json/schema/oneOf/2",
         ],
         action: "add",
         type: breaking,
@@ -303,16 +296,16 @@ const cases: CompatCase[] = [
     id: "OAS-CMX-006",
     area: "refs-components",
     title: "fork: a recursive component behind a $ref chain inlined into the referencing component",
-    before: "DictionaryItem: $ref DictionaryItem1; DictionaryItem1 { item: [$ref DictionaryItem1] }",
-    after: "DictionaryItem { x-entity, item: [$ref DictionaryItem] }, DictionaryItem1 removed",
+    before: "DictionaryItem: $ref Garnet; Garnet { ember: [$ref Garnet] }",
+    after: "DictionaryItem { x-harbor, ember: [$ref DictionaryItem] }, Garnet removed",
     rationale:
       "the same recursive structure: only the extension is added (an annotation, reported at the declaration) and the component that is no longer used is removed (unclassified, POLICY-150)",
     annotation: "names the extension and the component",
     sources: [fork("test/bugs.test.ts Real Data Ref with array to self - cycled path")],
-    docs: original("fork/bugs.real-data-ref-with-array-to-self-cycled-path"),
+    docs: rewritten("fork/bugs.real-data-ref-with-array-to-self-cycled-path"),
     expect: [
-      { at: "components/schemas/DictionaryItem/x-entity", action: "add", type: annotation, mentions: ["x-entity"] },
-      { at: "components/schemas/DictionaryItem1", action: "remove", type: unclassified, mentions: ["DictionaryItem1"] },
+      { at: "components/schemas/DictionaryItem/x-harbor", action: "add", type: annotation, mentions: ["x-harbor"] },
+      { at: "components/schemas/Garnet", action: "remove", type: unclassified, mentions: ["Garnet"] },
     ],
   },
   // ISSUE-442: a form-style query parameter changed from a string to an array was non-breaking whatever the items
@@ -356,8 +349,8 @@ const cases: CompatCase[] = [
     id: "OAS-CMX-008",
     area: "parameters",
     title: "oasdiff request-query-param-scalar-to-constrained-array-breaking",
-    before: "query parameter token: string",
-    after: "token: array of strings matching ^[a-z]+$",
+    before: "query parameter delta: string",
+    after: "delta: array of strings matching ^[a-z]+$",
     rationale: "a value the pattern rejects (ABC) was valid before: breaking",
     annotation: "names the parameter and both types",
     sources: [
@@ -366,19 +359,19 @@ const cases: CompatCase[] = [
         "ERR request-parameter-type-changed",
       ),
     ],
-    docs: original("oasdiff/type.request-query-param-scalar-to-constrained-array-breaking"),
+    docs: rewritten("oasdiff/type.request-query-param-scalar-to-constrained-array-breaking"),
     expect: [
       {
-        at: "paths/~1api~1v1.0~1groups/post/parameters/0/schema/type",
+        at: "paths/~1amber~1birch.0~1cedar/post/parameters/0/schema/type",
         action: "replace",
         type: breaking,
-        mentions: ["token", "array"],
+        mentions: ["delta", "array"],
       },
       {
-        at: "paths/~1api~1v1.0~1groups/post/parameters/0/schema/items",
+        at: "paths/~1amber~1birch.0~1cedar/post/parameters/0/schema/items",
         action: "add",
         type: nonBreaking,
-        mentions: ["token"],
+        mentions: ["delta"],
       },
     ],
   },
@@ -444,10 +437,10 @@ const cases: CompatCase[] = [
     area: "request-body",
     title:
       "oasdiff TestOpenAPI31_UnevaluatedPropertiesBool: unevaluatedProperties: false next to additionalProperties: true",
-    before: "object, additionalProperties: true, allOf [$ref Base] (request and response)",
+    before: "object, additionalProperties: true, allOf [$ref Birch] (request and response)",
     after: "unevaluatedProperties: false added",
     rationale:
-      "additionalProperties already evaluates every property Base does not name, so unevaluatedProperties applies to none: an annotation (oasdiff's test asserts the keyword diff only)",
+      "additionalProperties already evaluates every property Birch does not name, so unevaluatedProperties applies to none: an annotation (oasdiff's test asserts the keyword diff only)",
     annotation: "names unevaluated properties",
     sources: [
       oasdiff(
@@ -455,12 +448,12 @@ const cases: CompatCase[] = [
         "UnevaluatedPropertiesAllowedDiff (no level)",
       ),
     ],
-    docs: original("oasdiff/openapi31_test.TestOpenAPI31_UnevaluatedPropertiesBool"),
+    docs: rewritten("oasdiff/openapi31_test.TestOpenAPI31_UnevaluatedPropertiesBool"),
     expect: [
       {
         at: [
-          "paths/~1test/post/requestBody/content/application~1json/schema/unevaluatedProperties",
-          "paths/~1test/post/responses/200/content/application~1json/schema/unevaluatedProperties",
+          "paths/~1amber/post/requestBody/content/application~1json/schema/unevaluatedProperties",
+          "paths/~1amber/post/responses/200/content/application~1json/schema/unevaluatedProperties",
         ],
         action: "add",
         type: annotation,
@@ -523,12 +516,12 @@ const cases: CompatCase[] = [
     area: "parameters",
     title: "libopenapi TestComparePathItem_V3_AddParamRequired",
     before: "path item /x without operations, with a summary only",
-    after: "parameters with a required parameter burgerId (in: head) added",
+    after: "parameters with a required parameter amber (in: head) added",
     rationale: "a required path-level request parameter added: breaking (libopenapi: 1 breaking change)",
     annotation: "names the parameter",
     sources: [libopenapi("what-changed/model/path_item_test.go TestComparePathItem_V3_AddParamRequired", "breaking 1")],
-    docs: original("libopenapi/path_item_test.TestComparePathItem_V3_AddParamRequired"),
-    expect: [{ at: "paths/~1x/parameters/0", action: "add", type: breaking, mentions: ["burgerId"] }],
+    docs: rewritten("libopenapi/path_item_test.TestComparePathItem_V3_AddParamRequired"),
+    expect: [{ at: "paths/~1x/parameters/0", action: "add", type: breaking, mentions: ["amber"] }],
   },
   {
     kind: "doc",
@@ -546,14 +539,14 @@ const cases: CompatCase[] = [
         "WARN request-parameter-removed, INFO new-optional-request-parameter",
       ),
     ],
-    docs: original("oasdiff/parameters.optional-request-parameters-added"),
+    docs: rewritten("oasdiff/parameters.optional-request-parameters-added"),
     expect: [
       {
         at: [
-          "paths/~1api~1test1/get/parameters/0",
-          "paths/~1api~1test1/post/parameters/0",
-          "paths/~1api~1test2/get/parameters/0",
-          "paths/~1api~1test4/parameters/0",
+          "paths/~1amber~1birch/get/parameters/0",
+          "paths/~1amber~1birch/post/parameters/0",
+          "paths/~1amber~1delta/get/parameters/0",
+          "paths/~1amber~1garnet/parameters/0",
         ],
         action: "remove",
         type: breaking,
@@ -561,9 +554,9 @@ const cases: CompatCase[] = [
       },
       {
         at: [
-          "paths/~1api~1test1/get/parameters/0",
-          "paths/~1api~1test2/get/parameters/0",
-          "paths/~1api~1test3/get/parameters/0",
+          "paths/~1amber~1birch/get/parameters/0",
+          "paths/~1amber~1delta/get/parameters/0",
+          "paths/~1amber~1fable/get/parameters/0",
         ],
         action: "add",
         type: nonBreaking,
@@ -607,8 +600,8 @@ const cases: CompatCase[] = [
     id: "OAS-CMX-016",
     area: "request-body",
     title: "oasdiff request-property-one-of-wrapping-is-breaking",
-    before: "object { foo, bar, baz }, required [foo, bar]",
-    after: "oneOf [the object with required [foo], the object with required [bar]]",
+    before: "object { amber, birch, cedar }, required [amber, birch]",
+    after: "oneOf [the object with required [amber], the object with required [birch]]",
     rationale:
       "every payload valid before matches both branches: breaking (oasdiff: request-body-wrapped-in-one-of ERR)",
     annotation: "names the added oneOf branch",
@@ -618,7 +611,7 @@ const cases: CompatCase[] = [
         "ERR request-body-wrapped-in-one-of",
       ),
     ],
-    docs: original("oasdiff/properties.request-property-one-of-wrapping-is-breaking"),
+    docs: rewritten("oasdiff/properties.request-property-one-of-wrapping-is-breaking"),
     expect: [
       {
         at: "paths/~1example/post/requestBody/content/application~1json/schema/oneOf/0/required/1",
@@ -667,10 +660,10 @@ const cases: CompatCase[] = [
     sources: [
       oasdiff("data/cases/type/request-path-param-type-integer-to-number", "INFO request-parameter-type-generalized"),
     ],
-    docs: original("oasdiff/type.request-path-param-type-integer-to-number"),
+    docs: rewritten("oasdiff/type.request-path-param-type-integer-to-number"),
     expect: [
       {
-        at: "paths/~1api~1v1.0~1groups/post/parameters/0/schema/type/0",
+        at: "paths/~1cedar~1delta.0~1ember/post/parameters/0/schema/type/0",
         action: "replace",
         type: nonBreaking,
         mentions: ["integer", "groupId"],
@@ -710,15 +703,13 @@ const cases: CompatCase[] = [
     id: "OAS-CMX-020",
     area: "security",
     title: "oasdiff component-security-api-key-header-name-case-changed",
-    before: "apiKey scheme api_key in header X-API-Key, used by the root security",
-    after: "name x-api-key",
+    before: "apiKey scheme amber in header X-BIRCH-Key, used by the root security",
+    after: "name x-birch-key",
     rationale: "the same header: no API change (oasdiff: no change; asd reports the case change as an annotation)",
     annotation: "names the scheme",
     sources: [oasdiff("data/cases/security/component-security-api-key-header-name-case-changed", "no change")],
-    docs: original("oasdiff/security.component-security-api-key-header-name-case-changed"),
-    expect: [
-      { at: "components/securitySchemes/api_key/name", action: "replace", type: annotation, mentions: ["api_key"] },
-    ],
+    docs: rewritten("oasdiff/security.component-security-api-key-header-name-case-changed"),
+    expect: [{ at: "components/securitySchemes/amber/name", action: "replace", type: annotation, mentions: ["amber"] }],
   },
   // ISSUE-449: a tuple whose entries equal the items schema next to it validates every position as before
   {
@@ -761,12 +752,12 @@ const cases: CompatCase[] = [
     rationale: "the same arrays are valid: no API change (oasdiff: no change; asd: annotation)",
     annotation: "names the tuple item schemas",
     sources: [oasdiff("data/cases/prefix-items/body-prefix-items-same-as-items", "no change")],
-    docs: original("oasdiff/prefix-items.body-prefix-items-same-as-items"),
+    docs: rewritten("oasdiff/prefix-items.body-prefix-items-same-as-items"),
     expect: [
       {
         at: [
-          "paths/~1products/post/requestBody/content/application~1json/schema/prefixItems",
-          "paths/~1products/post/responses/200/content/application~1json/schema/prefixItems",
+          "paths/~1amber/post/requestBody/content/application~1json/schema/prefixItems",
+          "paths/~1amber/post/responses/200/content/application~1json/schema/prefixItems",
         ],
         action: "add",
         type: annotation,
@@ -832,7 +823,7 @@ const cases: CompatCase[] = [
     rationale: "the same payloads are accepted: no API change (oasdiff: no change; asd: annotation)",
     annotation: "names the schema and the media type",
     sources: [oasdiff(`data/cases/media-type/${name}`, "no change")],
-    docs: original(`oasdiff/media-type.${name}`),
+    docs: rewritten(`oasdiff/media-type.${name}`),
     expect: [
       {
         at: [
@@ -878,9 +869,9 @@ const cases: CompatCase[] = [
     id: "OAS-CMX-027",
     area: "refs-components",
     title: "libopenapi TestCompareSchemas_InlineObjectWrappedInOneOfRefIsNotBreaking",
-    before: "Widget.config: type [object, null] with properties, used in a request and a response",
-    after: "Widget.config: oneOf [$ref Config, { type: null }], Config the same object",
-    rationale: "the same values are accepted: not breaking (libopenapi: 0 breaking changes); only Config is added",
+    before: "Amber.birch: type [object, null] with properties, used in a request and a response",
+    after: "Amber.birch: oneOf [$ref Birch, { type: null }], Birch the same object",
+    rationale: "the same values are accepted: not breaking (libopenapi: 0 breaking changes); only Birch is added",
     annotation: "names the component",
     sources: [
       libopenapi(
@@ -888,10 +879,10 @@ const cases: CompatCase[] = [
         "breaking 0",
       ),
     ],
-    docs: original(
+    docs: rewritten(
       "libopenapi/schema_composition_wrap_test.TestCompareSchemas_InlineObjectWrappedInOneOfRefIsNotBreaking",
     ),
-    expect: [{ at: "components/schemas/Config", action: "add", type: nonBreaking, mentions: ["Config"] }],
+    expect: [{ at: "components/schemas/Birch", action: "add", type: nonBreaking, mentions: ["Birch"] }],
   },
   // ISSUE-452: a webhook or callback request is sent by the API: its parameters follow response rules (POLICY-12 (a)),
   // as its body and parameter schemas already did; the parameter rules were fixed to the request direction
@@ -933,8 +924,8 @@ const cases: CompatCase[] = [
     id: "OAS-CMX-029",
     area: "callbacks-webhooks-links",
     title: "oasdiff TestRequestParameterWebhookPathLevel",
-    before: "OpenAPI 3.0.3 document with webhooks.newPet and a path-level query parameter limit, optional",
-    after: "limit required",
+    before: "OpenAPI 3.0.3 document with webhooks.amber and a path-level query parameter birch, optional",
+    after: "birch required",
     rationale: "`webhooks` is not an OpenAPI 3.0 field: unclassified (oasdiff: INFO request-parameter-became-required)",
     annotation: "names the parameter position and the webhook",
     sources: [
@@ -943,9 +934,9 @@ const cases: CompatCase[] = [
         "INFO request-parameter-became-required",
       ),
     ],
-    docs: original("oasdiff/request_parameter_positions_test.TestRequestParameterWebhookPathLevel"),
+    docs: rewritten("oasdiff/request_parameter_positions_test.TestRequestParameterWebhookPathLevel"),
     expect: [
-      { at: "webhooks/newPet/parameters/0/required", action: "replace", type: unclassified, mentions: ["newPet"] },
+      { at: "webhooks/amber/parameters/0/required", action: "replace", type: unclassified, mentions: ["amber"] },
     ],
   },
   // ISSUE-455: a oneOf branch (or an allOf) contradicting the keywords next to it merges into `false` on both sides,
@@ -993,7 +984,7 @@ const cases: CompatCase[] = [
   },
   ...(
     [
-      ["AddExamplesMap", "oneOf/0/example/oh", "replace", 1],
+      ["AddExamplesMap", "oneOf/0/example/birch", "replace", 1],
       ["AddExamplesArray", "oneOf/0/example/*", "add", 2],
       ["AddExamplesArray_AllOf", "allOf/0/example/*", "add", 2],
     ] as const
@@ -1002,16 +993,14 @@ const cases: CompatCase[] = [
     id: `OAS-CMX-0${31 + i}`,
     area: "refs-components",
     title: `libopenapi TestCompareSchemas_Schema_${name}`,
-    before: "SomePayload: type object with a contradicting array subschema carrying an example (no operation uses it)",
+    before: "Amber: type object with a contradicting array subschema carrying an example (no operation uses it)",
     after: "the example changed",
     rationale:
       "a documentation change of an unused component: unclassified (libopenapi: 1 non-breaking change); before, two unsatisfiable schemas were equal and nothing was reported",
     annotation: "names the example and the component",
     sources: [libopenapi(`what-changed/model/schema_test.go TestCompareSchemas_Schema_${name}`, "non-breaking")],
-    docs: original(`libopenapi/schema_test.TestCompareSchemas_Schema_${name}`),
-    expect: [
-      { at: `components/schemas/SomePayload/${at}`, action, type: unclassified, count, mentions: ["SomePayload"] },
-    ],
+    docs: rewritten(`libopenapi/schema_test.TestCompareSchemas_Schema_${name}`),
+    expect: [{ at: `components/schemas/Amber/${at}`, action, type: unclassified, count, mentions: ["Amber"] }],
   })),
   // ISSUE-439 (fixed) re-checked for the case matrix: inside a renamed component the inner diffs name the new
   // component and the old one; they sit at the before path (the after path is in `origin`), as every mapped node
@@ -1088,7 +1077,7 @@ const cases: CompatCase[] = [
         "no changes",
       ),
     ],
-    docs: original("fork/json-schema.array-of-types.null-moves-in-combiner-hierarchy"),
+    docs: rewritten("fork/json-schema.array-of-types.null-moves-in-combiner-hierarchy"),
     expect: [],
   },
   // ISSUE-441 (follow-up): a reference that leads only to references back to itself (`OK: { $ref: OK }`) has no schema
@@ -1099,14 +1088,14 @@ const cases: CompatCase[] = [
     area: "refs-components",
     title: "libopenapi TestCompareSchemas_CheckRefChangeCircular_Left",
     before: "OK: { $ref: OK } (a reference to itself), used by a request and a response",
-    after: "OK: { $ref: Yo }, Yo: { type: int }",
+    after: "OK: { $ref: Amber }, Amber: { type: int }",
     rationale:
       "the before schema is no schema (a reference loop): the reference is replaced, unclassified, at the component and at each usage",
     annotation: "names the reference",
     sources: [
       libopenapi("what-changed/model/schema_test.go TestCompareSchemas_CheckRefChangeCircular_Left", "modified"),
     ],
-    docs: original("libopenapi/schema_test.TestCompareSchemas_CheckRefChangeCircular_Left"),
+    docs: rewritten("libopenapi/schema_test.TestCompareSchemas_CheckRefChangeCircular_Left"),
     expect: [
       {
         at: [
@@ -1234,7 +1223,7 @@ const cases: CompatCase[] = [
     ],
   },
   {
-    // ISSUE-456 (fixed): the OpenAPI 3.1 form of ORIG-OAT-0068 (a reference with a sibling description, which the
+    // ISSUE-456 (fixed): the OpenAPI 3.1 form of AD-COMBINATORS-143 (openapitools RecursiveSchemaTest testDiffAllOfWrappedAgainstBareCycle) (a reference with a sibling description, which the
     // normalization turns into an allOf wrapper, replaced by the bare reference inside a recursion)
     kind: "doc",
     id: "OAS-CMX-039",
@@ -1245,7 +1234,12 @@ const cases: CompatCase[] = [
     rationale:
       "only the description is removed: the recursion behind the reference is the same on both sides and unrolls to the same depth",
     annotation: "names the property and the component",
-    sources: [{ tool: "asd", ref: "temp/originals-fixes/i456b (OpenAPI 3.1 form of ORIG-OAT-0068)" }],
+    sources: [
+      {
+        tool: "asd",
+        ref: "temp/originals-fixes/i456b (OpenAPI 3.1 form of AD-COMBINATORS-143 (openapitools RecursiveSchemaTest testDiffAllOfWrappedAgainstBareCycle))",
+      },
+    ],
     docs: [true, false].map((described) => ({
       openapi: "3.1.0",
       info,
@@ -1293,7 +1287,7 @@ const cases: CompatCase[] = [
     ],
   },
   {
-    // ISSUE-459 (fixed): the reverse direction of ORIG-OD-0822 (oasdiff TestCircularSchemaRefs); a reference closing a
+    // ISSUE-459 (fixed): the reverse direction of AD-REFS-COMPONENTS-072 (oasdiff TestCircularSchemaRefs); a reference closing a
     // cycle replaced by an inline schema was compared opaquely (the `$ref` removed, the inline keywords added)
     kind: "doc",
     id: "OAS-CMX-040",

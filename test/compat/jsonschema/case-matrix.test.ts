@@ -1,5 +1,5 @@
 // JSON Schema scenarios of the cross-tool case matrix (every comparing test of the other diff tools run through asd):
-// the originating test schemas (small ones written out here, with the tool, revision and test named in `sources`) and
+// the originating test schemas rewritten with asd's own names and texts (the tool, revision and test named in `sources`) and
 // the minimal pair the disagreement was reduced to. Each case carries the area of the existing table it belongs to.
 
 import { annotation, breaking, nonBreaking } from "../../../src"
@@ -66,15 +66,15 @@ const cases: CompatCase[] = [
     id: "JS-CMX-004",
     area: "types",
     title: "getsentry json-schema-diff type/extend_from_const.json",
-    before: "const hello",
+    before: "const amber",
     after: "type [string]",
     rationale:
-      "hello is a string: every string is accepted now, a widening (getsentry: TypeAdd string, TypeRemove of the other types, ConstRemove; non-breaking)",
+      "amber is a string: every string is accepted now, a widening (getsentry: TypeAdd string, TypeRemove of the other types, ConstRemove; non-breaking)",
     annotation: "names the removed constant and the added type",
     sources: [sentry("type/extend_from_const.json", "non-breaking")],
-    schema: [{ const: "hello" }, { type: ["string"] }],
+    schema: [{ const: "amber" }, { type: ["string"] }],
     expect: [
-      { at: "const", action: "remove", type: { request: nonBreaking, response: breaking }, mentions: ["hello"] },
+      { at: "const", action: "remove", type: { request: nonBreaking, response: breaking }, mentions: ["amber"] },
       { at: "type", action: "add", type: nonBreaking, mentions: ["type"] },
     ],
   },
@@ -114,24 +114,24 @@ const cases: CompatCase[] = [
     id: "JS-CMX-006",
     area: "combinators",
     title: "getsentry json-schema-diff any_of/objects_2.json",
-    before: "anyOf [{ properties { foo } }, { properties { type: const bar } }]",
-    after: "anyOf [boolean, { title replay_recording, type object, properties { foo } }, the second branch]",
+    before: "anyOf [{ properties { amber } }, { properties { type: const birch } }]",
+    after: "anyOf [boolean, { title event record, type object, properties { amber } }, the second branch]",
     rationale:
       "the union only widens (getsentry: no breaking change); asd pairs the edited branch with its new position and reports the inserted boolean branch",
     annotation: "names the title, the type and the added anyOf branch",
     sources: [sentry("any_of/objects_2.json", "no breaking change")],
     schema: [
-      { anyOf: [{ properties: { foo: {} } }, { properties: { type: { const: "bar" } } }] },
+      { anyOf: [{ properties: { amber: {} } }, { properties: { type: { const: "birch" } } }] },
       {
         anyOf: [
           { type: "boolean" },
-          { title: "replay_recording", type: "object", properties: { foo: {} } },
-          { properties: { type: { const: "bar" } } },
+          { title: "event record", type: "object", properties: { amber: {} } },
+          { properties: { type: { const: "birch" } } },
         ],
       },
     ],
     expect: [
-      { at: "anyOf/1/title", action: "add", type: annotation, mentions: ["replay_recording"] },
+      { at: "anyOf/1/title", action: "add", type: annotation, mentions: ["event record"] },
       { at: "anyOf/1/type", action: "add", type: { request: breaking, response: nonBreaking }, mentions: ["object"] },
       { at: "anyOf/0", action: "add", type: nonBreaking, mentions: ["anyOf"] },
     ],
