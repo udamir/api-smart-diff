@@ -25526,6 +25526,7 @@ export const cases: AdoptedCase[] = [
       "RC-conv-lifecycle-annotation",
       "RC-tool-oasdiff-misses-dangling-required",
       "RC-harness-cli-options",
+      "ISSUE-475",
     ],
     docs: [
       {
@@ -26386,7 +26387,7 @@ export const cases: AdoptedCase[] = [
         1,
       ],
       ["paths/~1basil/post/requestBody/content/application~1json/schema/properties/name/pattern", "replace", "B", 1],
-      ["paths/~1dahlia/post/requestBody/content/application~1json/schema/properties/name/pattern", "replace", "B", 1],
+      ["paths/~1dahlia/post/requestBody/content/application~1json/schema/properties/name/pattern", "replace", "N", 1],
       [
         "paths/~1fennel~1ginger~1hazel.0~1iris/post/requestBody/content/application~1json/schema/properties/kelp",
         "remove",
@@ -26703,7 +26704,7 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Timber/properties/umber/pattern", "replace", "B", 1],
       ["components/schemas/Zephyr/properties/acorn/pattern", "remove", "B", 1],
       ["components/schemas/Cobalt/properties/name/pattern", "replace", "B", 1],
-      ["components/schemas/Egret/properties/name/pattern", "replace", "B", 1],
+      ["components/schemas/Egret/properties/name/pattern", "replace", "N", 1],
       ["components/schemas/Juniper/properties/kelp", "remove", "B", 1],
       ["components/schemas/Juniper/required/0", "remove", "B", 1],
       ["components/schemas/Quince/properties/radish", "remove", "B", 1],

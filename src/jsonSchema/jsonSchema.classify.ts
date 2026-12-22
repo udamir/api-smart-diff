@@ -216,8 +216,9 @@ const generalizes = (before: unknown, after: unknown, key: unknown): boolean => 
     return false
   }
   if (key === "pattern") {
-    // a pattern that matches every string generalizes any other
-    return /^\^?\.\*\$?$/.test(after)
+    // a pattern that matches every string generalizes any other: `.*` and its anchored forms, or a pattern that
+    // finds an empty match at any position (``, `^`, `$`; ISSUE-475)
+    return /^\^?\.\*\$?$/.test(after) || /^[$^]?$/.test(after)
   }
   return !!formatGeneralizations[before]?.includes(after)
 }
