@@ -191,8 +191,14 @@ describe("Block B9 — finite value sets", () => {
     expect(
       types({ type: "string", format: "email", enum: ["a"] }, { type: "string", format: "email", enum: ["a", "b"] }),
     ).toEqual([nonBreaking])
+    // ISSUE-477: an enum branch whose values the other branches accept one by one leaves the union the same
+    // (POLICY-160), so this combinator is decided: the value "b" the first branch gains is already accepted
     expect(
       types({ anyOf: [{ enum: ["a"] }, { enum: ["b"] }] }, { anyOf: [{ enum: ["a", "b"] }, { enum: ["b"] }] }),
+    ).toEqual([annotation])
+    // a value no other branch accepts is a real widening
+    expect(
+      types({ anyOf: [{ enum: ["a"] }, { enum: ["b"] }] }, { anyOf: [{ enum: ["a", "c"] }, { enum: ["b"] }] }),
     ).toEqual([nonBreaking])
   })
 })

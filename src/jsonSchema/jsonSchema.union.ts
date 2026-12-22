@@ -214,12 +214,41 @@ const typeParts = (combiner: string, branches: unknown[]): unknown[][] | undefin
   return result
 }
 
+// the JSON type of a value (`number` for every number, as in `TYPES`)
+const typeOfValue = (value: unknown): string =>
+  value === null ? "null" : isArray(value) ? "array" : typeof value === "object" ? "object" : typeof value
+
+// the values a part admits when it lists them (`const`, `enum`), restricted to its JSON type; undefined otherwise
+const finiteValues = (part: unknown, type: string): unknown[] | undefined => {
+  if (!isPlainObject(part)) {
+    return
+  }
+  const values = "const" in part ? [part.const] : isArray(part.enum) ? part.enum : undefined
+  return values?.filter((value) => typeOfValue(value) === type)
+}
+
+// every value of a part is accepted by an outer part: the part as a whole by one of them, or, when it lists its values,
+// each value by one of them (a branch split into several, ISSUE-477)
+const partContained = (part: unknown, outerParts: unknown[], type: string): boolean => {
+  if (outerParts.some((other) => isSubschema(part, other))) {
+    return true
+  }
+  const values = outerParts.length > 1 ? finiteValues(part, type) : undefined
+  return (
+    !!values &&
+    values.every((value) => {
+      const single = { type: type === "number" && Number.isInteger(value) ? "integer" : type, const: value }
+      return outerParts.some((other) => isSubschema(single, other))
+    })
+  )
+}
+
 // every value of every inner part is accepted by an outer part, type by type
 const partsContained = (inner: unknown[][], outer: unknown[][]): boolean => {
   for (let t = 0; t < inner.length; t++) {
     const outerParts = outer[t]
     for (const part of inner[t]) {
-      if (!outerParts.some((other) => isSubschema(part, other))) {
+      if (!partContained(part, outerParts, TYPES[t])) {
         return false
       }
     }
