@@ -339,11 +339,45 @@ const isNarrowing = (before: unknown, after: unknown) => before === "number" && 
  * `type` keyword: adding a type restricts (breaking in a request), removing it loosens, replacing it is breaking in
  * both directions except for the integer/number lattice (widening is harmless for a request, narrowing for a response).
  */
+// the JSON type of a value, `integer` for a number without fraction
+const instanceType = (value: unknown): string =>
+  value === null
+    ? "null"
+    : isArray(value)
+      ? "array"
+      : typeof value === "number"
+        ? Number.isInteger(value)
+          ? "integer"
+          : "number"
+        : typeof value
+
+// the values a schema admits by its `const` / `enum`, `undefined` when it has neither
+const enumeratedValues = (schema: unknown): unknown[] | undefined => {
+  const values =
+    getKeyValue(schema, "const") !== undefined ? [getKeyValue(schema, "const")] : getKeyValue(schema, "enum")
+  return isArray(values) ? values : undefined
+}
+
+/**
+ * A `type` added to a schema whose `const` / `enum` admitted values of that type only: the type rejects none of them
+ * (ISSUE-453): an annotation when the enumeration stays, else the removal of the enumeration carries the widening.
+ */
+const typeAdded =
+  (request: boolean): DiffTypeClassifier =>
+  ({ before, after }) => {
+    const values = enumeratedValues(before.parent)
+    const types = isString(after.value) ? [after.value] : isArray(after.value) ? after.value : undefined
+    if (!values || !types || !values.every((value) => typeCovered(instanceType(value), types))) {
+      return request ? breaking : nonBreaking
+    }
+    return deepEqual(values, enumeratedValues(after.parent)) ? annotation : nonBreaking
+  }
+
 export const typeChangeClassifyRule: ClassifyRule = [
-  breaking,
+  typeAdded(true),
   nonBreaking,
   ({ before, after }) => (isWidening(before.value, after.value) ? nonBreaking : breaking),
-  nonBreaking,
+  typeAdded(false),
   breaking,
   ({ before, after }) => (isNarrowing(before.value, after.value) ? nonBreaking : breaking),
 ]
