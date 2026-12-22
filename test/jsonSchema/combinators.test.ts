@@ -5,6 +5,7 @@ import {
   compareJsonSchema,
   jsonSchemaRules,
   nonBreaking,
+  risky,
   unclassified,
 } from "../../src"
 
@@ -170,8 +171,10 @@ describe("Block B3 — combinators (oneOf / anyOf / allOf / not)", () => {
           metaKey,
         },
       )
+      // ISSUE-428 (fixed), owner decision 2026-12-22: `scope` names the direction of the location; the opposite
+      // direction is used for the classification only (it read `response` for a request body before)
       expect(diffs.map((d) => [d.path[0], d.type, d.scope])).toEqual([
-        ["paths", type, response ? "request" : "response"],
+        ["paths", type, response ? "response" : "request"],
         ["components", type, "components"],
       ])
     }
@@ -495,8 +498,20 @@ describe("Block B3 — an annotation inside a degenerate subschema (ISSUE-426)",
     ["not: {}", { not: {} }, { not: { "x-ext": 1 } }, "not/x-ext", "add"],
     ["anyOf: [{}]", { anyOf: [{}] }, { anyOf: [{ "x-ext": 1 }] }, "anyOf/0/x-ext", "add"],
     ["oneOf: [{}]", { oneOf: [{}] }, { oneOf: [{ "x-ext": 1 }] }, "oneOf/0/x-ext", "add"],
-    ["not: {} with a description", { not: {}, description: "a" }, { not: {}, description: "b" }, "description", "replace"],
-    ["not: { description }", { not: { description: "a" } }, { not: { description: "b" } }, "not/description", "replace"],
+    [
+      "not: {} with a description",
+      { not: {}, description: "a" },
+      { not: {}, description: "b" },
+      "description",
+      "replace",
+    ],
+    [
+      "not: { description }",
+      { not: { description: "a" } },
+      { not: { description: "b" } },
+      "not/description",
+      "replace",
+    ],
   ]
   for (const version of ["3.0.3", "3.1.0"]) {
     for (const response of [false, true]) {
@@ -516,4 +531,71 @@ describe("Block B3 — an annotation inside a degenerate subschema (ISSUE-426)",
     expect(diffs.map((d) => [d.path.join("/"), d.action, d.type])).toEqual([["", "replace", annotation]])
     expect(diffs[0].description).toMatch(/equivalent/)
   })
+})
+
+// ISSUE-428 (fixed): a diff inside `not` reported the scope its subtree is classified in (the opposite direction), so a
+// change in a request body read `scope: "response"`; the scope now names the direction of the location, the inverted
+// scope is kept for the classification only (as `components-negated` was already reported as `components`)
+describe("Block B3 — the scope of a diff inside `not` (ISSUE-428)", () => {
+  const doc = (version: string, schema: unknown, components: Record<string, unknown> = {}) => ({
+    openapi: version,
+    info: { title: "t", version: "1" },
+    paths: {
+      "/p": {
+        post: {
+          requestBody: { content: { "application/json": { schema } } },
+          responses: { 200: { description: "ok", content: { "application/json": { schema } } } },
+        },
+      },
+    },
+    components: { schemas: components },
+  })
+  const run = (version: string, before: unknown, after: unknown, components?: [object, object]) =>
+    apiCompare(doc(version, before, components?.[0]), doc(version, after, components?.[1]), { metaKey }).diffs.map(
+      (d) => [
+        d.path[0] === "components" ? "components" : d.path.includes("requestBody") ? "request" : "response",
+        d.path.slice(-2).join("/"),
+        d.scope,
+        d.type,
+      ],
+    )
+
+  for (const version of ["3.0.3", "3.1.0"]) {
+    it(`B3.35 ${version}: a change inside not keeps the class of B3.10 and names the direction of its location`, () => {
+      const before = { not: { type: "number", maximum: 10 } }
+      const after = { not: { type: "number", maximum: 20 } }
+      expect(run(version, before, after)).toEqual([
+        ["request", "not/maximum", "request", breaking],
+        ["response", "not/maximum", "response", nonBreaking],
+      ])
+    })
+
+    it(`B3.36 ${version}: not added, an annotation inside not, and a double negation`, () => {
+      expect(run(version, s, { ...s, not: { enum: ["x"] } })).toEqual([
+        ["request", "schema/not", "request", breaking],
+        ["response", "schema/not", "response", nonBreaking],
+      ])
+      expect(run(version, { not: s }, { not: { ...s, "x-ext": 1 } })).toEqual([
+        ["request", "not/x-ext", "request", annotation],
+        ["response", "not/x-ext", "response", annotation],
+      ])
+      const twice = (maximum: number) => ({ not: { not: { type: "number", maximum } } })
+      expect(run(version, twice(10), twice(20))).toEqual([
+        ["request", "not/maximum", "request", nonBreaking],
+        // a raised maximum of a response, read in its own direction again (POLICY-05)
+        ["response", "not/maximum", "response", risky],
+      ])
+    })
+
+    it(`B3.37 ${version}: a change inside not in a component is reported in the components scope`, () => {
+      const ref = { $ref: "#/components/schemas/A" }
+      const A = (maximum: number) => ({ not: { type: "number", maximum } })
+      const diffs = run(version, ref, ref, [{ A: A(10) }, { A: A(20) }])
+      expect(diffs.map(([where, , scope]) => [where, scope])).toEqual([
+        ["request", "request"],
+        ["response", "response"],
+        ["components", "components"],
+      ])
+    })
+  }
 })

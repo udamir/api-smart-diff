@@ -18,7 +18,7 @@ type Diff = {
   before?: any                  // the before value (removed and replaced nodes; the old key of a rename)
   after?: any                   // the after value (added and replaced nodes; the new key of a rename)
   type: DiffType                // "breaking" | "risky" | "non-breaking" | "deprecated" | "annotation" | "unclassified"
-  scope: CompareScope           // the scope the node was compared in: "request", "response", "components", ...
+  scope: CompareScope           // the direction of the location: "request", "response", "components", ...
   origin?: { before: JsonPath; after: JsonPath } // declaration paths, only when they differ from `path`
   description?: string          // human-readable description (always set by the built-in engines)
 }
@@ -27,7 +27,7 @@ type Diff = {
 - **`action`** — `add` and `remove` for keys or items that exist on one side only, `replace` for a changed value (including a changed type of node, an object replaced by a string for example), `rename` for a renamed path, component, security scheme, channel or message (one diff at the map; `before` and `after` are the old and the new key, see [Renames](./renames)).
 - **`path`** — always a path in the **before** document, except for added nodes, which only exist in the after document. Keys are matched before they are compared, so a renamed path template or a reordered parameter list still produces diffs at the right place; the item of a reordered array is identified by its before index (and a change inside a reordered `oneOf` / `anyOf` branch by the branch's after index).
 - **`type`** — the [classification](./classification).
-- **`scope`** — where the node was classified; see [Direction and scopes](./scopes).
+- **`scope`** — the direction of the location (inside `not` too, where the classification reads the opposite direction); see [Direction and scopes](./scopes).
 - **`origin`** — a change inside a `$ref` target is reported at the usage location (`path`) with `origin` pointing at the declaration it comes from. See [Components and $ref](./components).
 - **`description`** — see [Descriptions](./descriptions).
 

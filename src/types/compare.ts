@@ -16,7 +16,7 @@ export type Diff = {
   before?: any
   after?: any
   description?: string
-  // scope the node was compared in (always present)
+  // the direction of the node's location (always present; inside `not` the classification reads the opposite one)
   scope: CompareScope
   // declaration paths of the value when they differ from `path` (inside $ref targets)
   origin?: { before: JsonPath; after: JsonPath }

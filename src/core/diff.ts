@@ -12,6 +12,7 @@ import type {
   TransformResolver,
   ActionType,
   CompareSession,
+  CompareScope,
 } from "../types"
 import {
   DiffAction,
@@ -23,6 +24,7 @@ import {
   unclassified,
   isComponentsScope,
   CompareScopes,
+  oppositeScopes,
 } from "./constants"
 import { getKeyValue, joinPath, isFunc, isObject } from "../utils"
 import { resolveClassifyTuple, ruleView } from "./rules"
@@ -186,9 +188,29 @@ const samePath = (a: JsonPath, b: JsonPath) => {
   return true
 }
 
-// a negated component subtree is reported in the `components` scope (its classification is usage-derived)
-const diffScope = (ctx: CompareContext) =>
-  ctx.scope === CompareScopes.negatedComponents ? CompareScopes.components : ctx.scope
+/**
+ * The scope a diff reports: the direction of its location. Inside `not` a subtree is classified in the opposite scope
+ * (`request` read as `response`, `components` as `components-negated`); the reported scope is the one of the parent
+ * of the outermost `not` that inverted it (ISSUE-428), so a change in a request body reads `request` however deeply
+ * it is negated. The walk up the parent chain runs only for a path through a `not` key.
+ */
+const diffScope = (ctx: CompareContext): CompareScope => {
+  let scope = ctx.scope
+  if (ctx.before.path.includes("not")) {
+    for (let node: NodeContext | undefined = ctx.before; node; node = node.up) {
+      const up = node.up
+      if (
+        node.key === "not" &&
+        up?.scope !== undefined &&
+        node.scope !== up.scope &&
+        oppositeScopes[up.scope] === node.scope
+      ) {
+        scope = up.scope
+      }
+    }
+  }
+  return scope === CompareScopes.negatedComponents ? CompareScopes.components : scope
+}
 
 export const createDiff = (diff: Omit<Diff, "type" | "scope">, ctx: CompareContext): Diff =>
   completeDiff({ ...diff, type: classifyDiff(diff.action, ctx), scope: diffScope(ctx) }, ctx)
