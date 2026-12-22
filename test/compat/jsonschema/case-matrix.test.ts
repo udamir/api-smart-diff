@@ -136,6 +136,21 @@ const cases: CompatCase[] = [
       { at: "anyOf/0", action: "add", type: nonBreaking, mentions: ["anyOf"] },
     ],
   },
+  // ISSUE-453 (follow-up): the reverse of JS-CMX-002, found by the mutation oracle (the forward change was an
+  // annotation, the reverse breaking in a response)
+  {
+    kind: "schema",
+    id: "JS-CMX-007",
+    area: "types",
+    title: "type removed next to an enum of values of that type",
+    before: "type string, enum [a, b]",
+    after: "enum [a, b]",
+    rationale: "the enum admits strings only either way: the same values are valid (annotation)",
+    annotation: "names the removed type",
+    sources: [{ tool: "asd", ref: "temp/logic-audit mutate.cjs (type removed next to an enum)" }],
+    schema: [{ type: "string", enum: ["a", "b"] }, { enum: ["a", "b"] }],
+    expect: [{ at: "type", action: "remove", type: annotation, mentions: ["type"] }],
+  },
 ]
 
 runCases("jsonschema", "case-matrix", cases, import.meta.filename)

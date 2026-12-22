@@ -359,26 +359,28 @@ const enumeratedValues = (schema: unknown): unknown[] | undefined => {
 }
 
 /**
- * A `type` added to a schema whose `const` / `enum` admitted values of that type only: the type rejects none of them
- * (ISSUE-453): an annotation when the enumeration stays, else the removal of the enumeration carries the widening.
+ * A `type` added to (or removed from) a schema whose `const` / `enum` admits values of that type only: the type rejects
+ * none of them (ISSUE-453): an annotation when the enumeration stays, else the change of the enumeration carries the
+ * widening or narrowing.
  */
-const typeAdded =
-  (request: boolean): DiffTypeClassifier =>
-  ({ before, after }) => {
-    const values = enumeratedValues(before.parent)
-    const types = isString(after.value) ? [after.value] : isArray(after.value) ? after.value : undefined
-    if (!values || !types || !values.every((value) => typeCovered(instanceType(value), types))) {
-      return request ? breaking : nonBreaking
+const typeNextToEnum =
+  (side: "before" | "after", otherwise: DiffType): DiffTypeClassifier =>
+  (ctx) => {
+    const values = enumeratedValues(ctx[side === "after" ? "before" : "after"].parent)
+    const value = ctx[side].value
+    const types = isString(value) ? [value] : isArray(value) ? value : undefined
+    if (!values || !types || !values.every((item) => typeCovered(instanceType(item), types))) {
+      return otherwise
     }
-    return deepEqual(values, enumeratedValues(after.parent)) ? annotation : nonBreaking
+    return deepEqual(values, enumeratedValues(ctx[side].parent)) ? annotation : nonBreaking
   }
 
 export const typeChangeClassifyRule: ClassifyRule = [
-  typeAdded(true),
-  nonBreaking,
+  typeNextToEnum("after", breaking),
+  typeNextToEnum("before", nonBreaking),
   ({ before, after }) => (isWidening(before.value, after.value) ? nonBreaking : breaking),
-  typeAdded(false),
-  breaking,
+  typeNextToEnum("after", nonBreaking),
+  typeNextToEnum("before", breaking),
   ({ before, after }) => (isNarrowing(before.value, after.value) ? nonBreaking : breaking),
 ]
 
