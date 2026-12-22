@@ -17,6 +17,7 @@ import {
   dependentKeywordChange,
   enumKeywordChange,
   schemaAnnotationChange,
+  unknownKeywordChange,
   schemaExampleChange,
   schemaExtensionChange,
   jsonSchemaKeyChange,
@@ -312,7 +313,7 @@ export const jsonSchemaRules = ({
 
     // unknown tags
     "/**": {
-      annotate: schemaAnnotationChange,
+      annotate: unknownKeywordChange,
       $: allUnclassified,
     },
     // `x-*` keywords: annotations naming the keyword (POLICY-06), custom extension rules merged over the built-in one

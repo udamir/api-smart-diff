@@ -249,6 +249,13 @@ export const schemaAnnotationChange: ChangeAnnotationResolver = applicatorAware(
   return t(action, { text: t("annotation", { key }), target: getTarget(path, schemaRootOf(ctx)), ...values })
 })
 
+/**
+ * A change under a key that is no schema keyword (a `defs` container, an object of a document without a specification
+ * marker): no template names it, so the generated description names the key, its location and its values (ISSUE-458:
+ * "[Replaced] `type`" did not say where).
+ */
+export const unknownKeywordChange: ChangeAnnotationResolver = () => undefined
+
 export const schemaExampleChange: ChangeAnnotationResolver = applicatorAware(({ action, path }, ctx) => {
   return t(action, { text: t("annotation", { key: "example" }), target: getTarget(path, schemaRootOf(ctx)) })
 })

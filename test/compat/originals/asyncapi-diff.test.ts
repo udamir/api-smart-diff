@@ -3,7 +3,7 @@
 // expectation is asd's output where it is correct per the specification; the case rationale names the review verdict
 // and, for a convention or a wrong originating tool, the root cause (temp/case-matrix/REPORT.md sections 7 and 8).
 // Verdicts: agree 9, convention 1.
-// ISSUE-458: a change under a key the JSON Schema engine does not know (`defs`, or a document without a specification marker) is described by the key alone: no location, a weak description (ORIG-AAD-0004; `it.fails`, the expectation is the correct output)
+// ISSUE-458 (fixed): a change under a key the JSON Schema engine does not know (`defs`, or a document without a specification marker) is described by the key alone: no location, a weak description (ORIG-AAD-0004; promoted to `it`)
 
 import { runCases } from "../../helpers/compat"
 import { originalCases } from "../../helpers/originals"
