@@ -212,6 +212,98 @@ const cases: CompatCase[] = [
     ],
     expect: [{ at: `${USERS}/get/parameters/1`, action: "add", type: nonBreaking, mentions: ["`a`"] }],
   },
+  // ISSUE-432: the result of a `$ref` compared at one usage was reused at the other usages of the same scope with the
+  // classes of the first: a classifier that reads the usage (the parameter's `in` and `style`, parameter schema vs body
+  // schema rules) classified every usage like the one compared first
+  ...((): CompatCase[] => {
+    const ids = (type: string) => ({
+      schemas: { Ids: type === "string" ? { type } : { type, items: { type: "string" } } },
+    })
+    const sref = { $ref: "#/components/schemas/Ids" }
+    const query = { name: "ids", in: "query", schema: sref }
+    const header = { name: "X-Ids", in: "header", schema: sref }
+    const body = { content: { "application/json": { schema: sref } } }
+    const params = (...parameters: unknown[]) => ({ "/items": { get: { parameters, responses: ok } } })
+    const paramsAt = (path: string, parameter: unknown) => ({
+      [`/${path}`]: { post: { parameters: [parameter], responses: ok } },
+    })
+    const bodyAt = (path: string) => ({ [`/${path}`]: { post: { requestBody: body, responses: ok } } })
+    const pair = (paths: Record<string, unknown>): [unknown, unknown] => [
+      oas(paths, ids("string")),
+      oas(paths, ids("array")),
+    ]
+    const items = (at: string) => ({ at: `${at}/items`, action: "add" as const, type: nonBreaking })
+    const component = [
+      { at: "components/schemas/Ids/type", action: "replace" as const, type: breaking },
+      items("components/schemas/Ids"),
+    ]
+    const P = "paths/~1items/get/parameters"
+    const BODY = (path: string) => `paths/~1${path}/post/requestBody/content/application~1json/schema`
+    const QUERY = (path: string) => `paths/~1${path}/post/parameters/0/schema`
+    return [
+      {
+        kind: "doc" as const,
+        id: "OAS-RCH-008",
+        title: "a schema used by a form query parameter and a header parameter changes string -> array",
+        before:
+          "GET /items parameters [query ids, header X-Ids] (or the reverse order), both schema $ref Ids { type string }",
+        after: "Ids { type array, items string }",
+        rationale:
+          "a form query parameter serializes a single value like a one-item array (non-breaking); a header parameter does not (breaking); each usage is classified by its own parameter, whatever the order",
+        annotation: "names each parameter",
+        sources: [{ tool: "asd", ref: "temp/logic-audit P08a, P08b" }],
+        docs: { "query first": pair(params(query, header)), "header first": pair(params(header, query)) },
+        expect: {
+          "query first": [
+            { at: `${P}/0/schema/type`, action: "replace" as const, type: nonBreaking, mentions: ["`ids`"] },
+            items(`${P}/0/schema`),
+            { at: `${P}/1/schema/type`, action: "replace" as const, type: breaking, mentions: ["`X-Ids`"] },
+            items(`${P}/1/schema`),
+            ...component,
+          ],
+          "header first": [
+            { at: `${P}/0/schema/type`, action: "replace" as const, type: breaking, mentions: ["`X-Ids`"] },
+            items(`${P}/0/schema`),
+            { at: `${P}/1/schema/type`, action: "replace" as const, type: nonBreaking, mentions: ["`ids`"] },
+            items(`${P}/1/schema`),
+            ...component,
+          ],
+        },
+      },
+      {
+        kind: "doc" as const,
+        id: "OAS-RCH-009",
+        title: "a schema used by a request body and a form query parameter changes string -> array",
+        before:
+          "POST /a and POST /b: one request body and one query parameter ids (either order), schema $ref Ids { type string }",
+        after: "Ids { type array, items string }",
+        rationale:
+          "a request body that must be an array rejects every string sent before (breaking); a form query parameter accepts the single value (non-breaking), whatever the order",
+        annotation: "names the request body and the parameter",
+        sources: [{ tool: "asd", ref: "temp/logic-audit P08c, P08d" }],
+        docs: {
+          "body first": pair({ ...bodyAt("a"), ...paramsAt("b", query) }),
+          "query first": pair({ ...paramsAt("a", query), ...bodyAt("b") }),
+        },
+        expect: {
+          "body first": [
+            { at: `${BODY("a")}/type`, action: "replace" as const, type: breaking, mentions: ["Request Body"] },
+            items(BODY("a")),
+            { at: `${QUERY("b")}/type`, action: "replace" as const, type: nonBreaking, mentions: ["`ids`"] },
+            items(QUERY("b")),
+            ...component,
+          ],
+          "query first": [
+            { at: `${QUERY("a")}/type`, action: "replace" as const, type: nonBreaking, mentions: ["`ids`"] },
+            items(QUERY("a")),
+            { at: `${BODY("b")}/type`, action: "replace" as const, type: breaking, mentions: ["Request Body"] },
+            items(BODY("b")),
+            ...component,
+          ],
+        },
+      },
+    ]
+  })(),
 ]
 
 runCases("openapi", "reference-edges", cases, import.meta.filename)

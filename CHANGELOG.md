@@ -22,6 +22,7 @@
 - A path-level parameter of a path without operations is compared as a request parameter: a changed type or a new required parameter there is reported as breaking (before, nothing was reported).
 - An AsyncAPI 3 `$ref` to a security scheme, tag or external documentation replaced with an inline copy (or the reverse) is compared by content: an identical copy reports nothing where it is used.
 - An OpenAPI parameter, request body or header declared through a chain of `$ref`s or in an external document is identified by its own `in` and `name`: a path-level parameter is no longer dropped, reordered parameters report nothing, and a required one is classified as required.
+- A schema `$ref` used in several kinds of places (a query parameter, a header, a request body) is classified at each place by that place's rules: `string` → `array` is no longer non-breaking in a request body because a query parameter using the same schema came first.
 
 ## 2.0.2
 

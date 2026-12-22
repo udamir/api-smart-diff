@@ -18,6 +18,7 @@ import {
   allAnnotation,
   renamedReference,
   isEqualWithRefs,
+  classifyDiff,
 } from "../core"
 import { getCompareId } from "./jsonSchema.utils"
 import { booleanSchemaClassifyRule } from "./jsonSchema.classify"
@@ -657,6 +658,65 @@ const componentDirection = (ctx: CompareContext): string =>
     ? [...componentUsageScopes(ctx)].sort().join(",")
     : ""
 
+// identity of a rule tree, for the key of a cached `$ref` result
+const ruleTreeIds = new WeakMap<object, number>()
+let nextRuleTreeId = 1
+const ruleTreeId = (rules: unknown): number => {
+  if (typeof rules !== "object" || rules === null) {
+    return 0
+  }
+  let id = ruleTreeIds.get(rules)
+  if (id === undefined) {
+    id = nextRuleTreeId++
+    ruleTreeIds.set(rules, id)
+  }
+  return id
+}
+
+// results of one `$ref` pair cached side by side for usages that classify its diffs differently (ISSUE-432)
+const MAX_RESULT_VARIANTS = 8
+const VARIANT_SUFFIX = /#\d+$/
+
+interface RebasedResult {
+  contexts: CompareContext[]
+  suppressedContexts: CompareContext[]
+}
+
+/**
+ * The contexts of a cached `$ref` result re-based onto the usage `ctx`, or `undefined` when a diff classifies
+ * differently there: an emitted diff of another class, or a diff left to the declaration (an annotation) that is not
+ * one here. Classifiers may read the usage above the reference (ISSUE-432), so the cached classes hold only where they
+ * classify the same.
+ */
+const rebaseCachedResult = (ctx: CompareContext, cached: CachedCompareResult): RebasedResult | undefined => {
+  const { before, after } = ctx
+  const bChain = new Map<NodeContext, NodeContext>()
+  const aChain = new Map<NodeContext, NodeContext>()
+  const rebase = (cachedCtx: CompareContext): CompareContext => ({
+    ...cachedCtx,
+    before: rebaseNode(cachedCtx.before, cached.bPath, before, bChain),
+    after: rebaseNode(cachedCtx.after, cached.aPath, after, aChain),
+  })
+  const contexts: CompareContext[] = []
+  for (let i = 0; i < cached.diffs.length; i++) {
+    const diff = cached.diffs[i]
+    const _ctx = rebase(cached.contexts[i])
+    if (classifyDiff(diff.action, _ctx) !== diff.type) {
+      return
+    }
+    contexts.push(_ctx)
+  }
+  const suppressedContexts: CompareContext[] = []
+  for (let i = 0; i < cached.suppressedDiffs.length; i++) {
+    const _ctx = rebase(cached.suppressedContexts[i])
+    if (classifyDiff(cached.suppressedDiffs[i].action, _ctx) !== cached.suppressedDiffs[i].type) {
+      return
+    }
+    suppressedContexts.push(_ctx)
+  }
+  return { contexts, suppressedContexts }
+}
+
 /**
  * Compares `$ref` nodes by their resolved content, reporting the changes at the usage path. Results of a `$ref` pair
  * are cached per session, scope and direction (`componentDirection`); cycles are detected with the session's
@@ -747,9 +807,11 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
 
   // at a usage location, the content of a declaration referenced on both sides is compared without its annotation
   // diffs: those are reported once, at the declaration (POLICY-57, ISSUE-190); results computed in this mode (also
-  // inherited by references nested in it) are cached apart from the full ones
+  // inherited by references nested in it) are cached apart from the full ones. The rule tree of the reference is part
+  // of the key: a parameter schema and a body schema compare the same target with different rules (ISSUE-432)
   const declarationOnly = sameDeclaration || session.declarationOnly > 0
-  let cacheKey = bRef && aRef ? `${scope}|${getCompareId(bRef, aRef)}${declarationOnly ? "|d" : ""}` : ""
+  let cacheKey =
+    bRef && aRef ? `${scope}|${ruleTreeId(rules)}|${getCompareId(bRef, aRef)}${declarationOnly ? "|d" : ""}` : ""
   let cached = cacheKey ? session.refResults.get(cacheKey) : undefined
   // a result without diffs does not depend on the direction; one with diffs is reused in the same direction only
   // (the usage index is built by then: the cached diffs were classified with it)
@@ -762,7 +824,7 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
   }
   // an unchanged reference stays a reference in `merged` (decision §11.1: original values; the resolved target is
   // inlined only where it carries changes)
-  if (cached && !cached.diffs.length && !cached.rootMergeMeta) {
+  if (cached && !cached.diffs.length && !cached.rootMergeMeta && !cached.suppressedDiffs.length) {
     return { diffs: [], merged: mergedValue(ctx, after, after.value) }
   }
   // a reference nested in the content of a usage that names the same declaration on both sides: nominal at the
@@ -774,7 +836,25 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
   if (cached && !nominal && session.nominalNesting === 0 && cached.nestedNominal === undefined) {
     cached = undefined
   }
-  if (cached) {
+  // the cached diffs re-based onto this usage keep their classes only where the classifiers read nothing of the usage
+  // that differs from the usage the result was computed at (a parameter's `in` / `style`, a `not` or a read-only
+  // property above the reference): a result whose diffs classify differently here is compared again, and the results
+  // of the usages that classify differently are cached side by side (ISSUE-432)
+  let reused: RebasedResult | undefined
+  for (let variant = 1; cached; variant++) {
+    reused = rebaseCachedResult(ctx, cached)
+    if (reused || variant > MAX_RESULT_VARIANTS) {
+      break
+    }
+    cacheKey = `${cacheKey.replace(VARIANT_SUFFIX, "")}#${variant}`
+    cached = session.refResults.get(cacheKey)
+  }
+  if (cached && !reused) {
+    // more usage-dependent results than are cached: compared without caching
+    cacheKey = ""
+    cached = undefined
+  }
+  if (cached && reused) {
     if (nominal) {
       session.nominalDiffs += cached.diffs.length + cached.suppressedDiffs.length
     } else if (session.nominalNesting === 0) {
@@ -782,19 +862,16 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
     }
     for (let k = 0; k < cached.suppressedDiffs.length; k++) {
       session.suppressedDiffs.push(cached.suppressedDiffs[k])
-      session.suppressedContexts.push(cached.suppressedContexts[k])
+      session.suppressedContexts.push(reused.suppressedContexts[k])
+    }
+    if (!cached.diffs.length && !cached.rootMergeMeta) {
+      return { diffs: [], merged: mergedValue(ctx, after, after.value) }
     }
     // the contexts of the cached diffs are re-based onto this usage: paths and the parent chain above the
     // reference, so a description names this usage's media type, status code, header or channel (ISSUE-55)
-    const bChain = new Map<NodeContext, NodeContext>()
-    const aChain = new Map<NodeContext, NodeContext>()
+    const contexts = reused.contexts
     const diffs = cached.diffs.map((diff, i) => {
-      const cachedCtx = cached.contexts[i]
-      const _ctx: CompareContext = {
-        ...cachedCtx,
-        before: rebaseNode(cachedCtx.before, cached.bPath, before, bChain),
-        after: rebaseNode(cachedCtx.after, cached.aPath, after, aChain),
-      }
+      const _ctx = contexts[i]
       // without the cached description (a `delete` would turn every re-based diff into a slow dictionary object)
       const { description: _description, ...rest } = diff
       const _diff: Diff = { ...rest, path: rebasePath(diff.path, cached.bPath, before.path) }
@@ -805,6 +882,8 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
       session.diffCount++
       return _diff
     })
+    // the cached contexts (as computed): the declaration-only check of the caller reads their declaration paths, which
+    // re-basing does not change (ISSUE-432 needs the re-based ones for classifying and describing only)
     return {
       diffs,
       contexts: cached.contexts,
