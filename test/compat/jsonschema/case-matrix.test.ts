@@ -78,6 +78,64 @@ const cases: CompatCase[] = [
       { at: "type", action: "add", type: nonBreaking, mentions: ["type"] },
     ],
   },
+  // ISSUE-454: an anyOf branch that gains a title and a type was paired with a branch inserted before it, which
+  // differs from it in as many keywords; an annotation diff now weighs half in the pairing. The class of the added
+  // `type: object` (narrowing a branch whose objects the sibling branches still accept) is left as it is: case-matrix
+  // open question Q1 (anyOf narrowing covered by a sibling branch)
+  {
+    kind: "schema",
+    id: "JS-CMX-005",
+    area: "combinators",
+    title: "anyOf branch gaining a title and a type with a branch inserted before it",
+    before: "anyOf [{ properties { foo } }, { properties { type: const bar } }]",
+    after: "anyOf [boolean, { title, type object, properties { foo } }, { properties { type: const bar } }]",
+    rationale:
+      "the first branch is the second one now (a title and a type added); the boolean branch is new (a response gains no value: the third branch accepts every boolean); nothing is removed from the first branch",
+    annotation: "names the title, the type and the added anyOf branch",
+    sources: [sentry("any_of/objects_2.json (reduced)")],
+    schema: [
+      { anyOf: [{ properties: { foo: {} } }, { properties: { type: { const: "bar" } } }] },
+      {
+        anyOf: [
+          { type: "boolean" },
+          { title: "t", type: "object", properties: { foo: {} } },
+          { properties: { type: { const: "bar" } } },
+        ],
+      },
+    ],
+    expect: [
+      { at: "anyOf/1/title", action: "add", type: annotation, mentions: ["title"] },
+      { at: "anyOf/1/type", action: "add", type: { request: breaking, response: nonBreaking }, mentions: ["object"] },
+      { at: "anyOf/0", action: "add", type: nonBreaking, mentions: ["anyOf"] },
+    ],
+  },
+  {
+    kind: "schema",
+    id: "JS-CMX-006",
+    area: "combinators",
+    title: "getsentry json-schema-diff any_of/objects_2.json",
+    before: "anyOf [{ properties { foo } }, { properties { type: const bar } }]",
+    after: "anyOf [boolean, { title replay_recording, type object, properties { foo } }, the second branch]",
+    rationale:
+      "the union only widens (getsentry: no breaking change); asd pairs the edited branch with its new position and reports the inserted boolean branch",
+    annotation: "names the title, the type and the added anyOf branch",
+    sources: [sentry("any_of/objects_2.json", "no breaking change")],
+    schema: [
+      { anyOf: [{ properties: { foo: {} } }, { properties: { type: { const: "bar" } } }] },
+      {
+        anyOf: [
+          { type: "boolean" },
+          { title: "replay_recording", type: "object", properties: { foo: {} } },
+          { properties: { type: { const: "bar" } } },
+        ],
+      },
+    ],
+    expect: [
+      { at: "anyOf/1/title", action: "add", type: annotation, mentions: ["replay_recording"] },
+      { at: "anyOf/1/type", action: "add", type: { request: breaking, response: nonBreaking }, mentions: ["object"] },
+      { at: "anyOf/0", action: "add", type: nonBreaking, mentions: ["anyOf"] },
+    ],
+  },
 ]
 
 runCases("jsonschema", "case-matrix", cases, import.meta.filename)

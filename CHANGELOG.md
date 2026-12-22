@@ -44,6 +44,7 @@
 - `type: [object, "null"]` rewritten as `oneOf: [{ $ref: C }, { type: "null" }]` with the same object in `C` (or the reverse) reports no change at the usage, as with an inline object branch.
 - Parameters of an OpenAPI 3.1 webhook or callback request (sent by the API) follow response rules: a parameter made required or added is non-breaking, a required one removed is breaking.
 - A `type` added to a schema whose `const` / `enum` values are all of that type is not a narrowing: `enum: [a, b]` → `type: string` is non-breaking in a request, and adding `type: string` next to the same enum is an annotation.
+- An `anyOf` / `oneOf` branch that gains a `title` is paired with its own new position when another branch is inserted before it, instead of with the inserted branch.
 
 ## 2.0.2
 
