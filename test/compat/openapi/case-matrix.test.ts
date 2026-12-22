@@ -1233,6 +1233,65 @@ const cases: CompatCase[] = [
       },
     ],
   },
+  {
+    // ISSUE-456 (fixed): the OpenAPI 3.1 form of ORIG-OAT-0068 (a reference with a sibling description, which the
+    // normalization turns into an allOf wrapper, replaced by the bare reference inside a recursion)
+    kind: "doc",
+    id: "OAS-CMX-039",
+    area: "refs-components",
+    title: "a description next to a reference into a recursion removed",
+    before: "Entry.first: { $ref: First, description }, First.second: Second, Second.first: First",
+    after: "Entry.first: { $ref: First }",
+    rationale:
+      "only the description is removed: the recursion behind the reference is the same on both sides and unrolls to the same depth",
+    annotation: "names the property and the component",
+    sources: [{ tool: "asd", ref: "temp/originals-fixes/i456b (OpenAPI 3.1 form of ORIG-OAT-0068)" }],
+    docs: [true, false].map((described) => ({
+      openapi: "3.1.0",
+      info,
+      paths: {
+        "/a": {
+          get: {
+            responses: {
+              200: {
+                description: "ok",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Entry" } } },
+              },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          Entry: {
+            type: "object",
+            properties: {
+              first: { $ref: "#/components/schemas/First", ...(described ? { description: "d" } : {}) },
+            },
+          },
+          First: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              second: { $ref: "#/components/schemas/Second", description: "s" },
+            },
+          },
+          Second: {
+            type: "object",
+            properties: { first: { $ref: "#/components/schemas/First", description: "f" } },
+          },
+        },
+      },
+    })) as [unknown, unknown],
+    expect: [
+      {
+        at: "components/schemas/Entry/properties/first/description",
+        action: "remove",
+        type: annotation,
+        mentions: ["first"],
+      },
+    ],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)

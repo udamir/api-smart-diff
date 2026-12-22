@@ -3,7 +3,7 @@
 // expectation is asd's output where it is correct per the specification; the case rationale names the review verdict
 // and, for a convention or a wrong originating tool, the root cause (temp/case-matrix/REPORT.md sections 7 and 8).
 // Verdicts: agree 203, convention 30, harness-artifact 10, tool-error 5.
-// ISSUE-456: an allOf wrapper around a $ref (with a title and a description) replaced by the bare $ref inside a recursive schema: the comparison unrolls the recursion and reports a removed type, removed properties and an added allOf five levels down; only the removed title and description are changes (ORIG-OAT-0068; `it.fails`, the expectation is the correct output)
+// ISSUE-456 (fixed): an allOf wrapper around a $ref (with a title and a description) replaced by the bare $ref inside a recursive schema: the comparison unrolls the recursion and reports a removed type, removed properties and an added allOf five levels down; only the removed title and description are changes (ORIG-OAT-0068; promoted to `it`)
 
 import { runCases } from "../../helpers/compat"
 import { originalCases } from "../../helpers/originals"

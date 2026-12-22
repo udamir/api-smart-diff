@@ -39,6 +39,8 @@ interface OriginalCase {
   kinds?: string[]
   covers: string[]
   issue?: string
+  /** the ISSUE id of a defect this case found, fixed since (the case runs as a plain `it`) */
+  fixed?: string
   /** open question of temp/case-matrix/REPORT.md waiting for the owner (asd's current output is expected) */
   pending?: string
   /** the documents have unresolvable references (asd reports them in `errors`) */
@@ -83,6 +85,7 @@ const rationale = (c: OriginalCase, tool: string): string => {
             ? `the originating expectation is a harness artifact (${c.rootCause})${why}; asd's output checked`
             : `asd bug of the case matrix (${c.rootCause}), fixed`,
   ]
+  if (c.fixed) parts.push(`${c.fixed} fixed`)
   if (c.pending) parts.push(`pending owner decision (${c.pending}: ${PENDING[c.pending]}); asd's current output`)
   if (c.documentErrors) parts.push("the documents have unresolvable references")
   return parts.join("; ")

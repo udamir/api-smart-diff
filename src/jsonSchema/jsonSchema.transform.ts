@@ -356,6 +356,13 @@ export const mergeRulesForDraft = (version: JsonSchemaDraft): MergeRules => {
 
 const MERGER_CACHE_KEY = "allof-mergers"
 
+// a plain reference to a resolvable target that does not close a cycle at this node
+const isMergeableRef = (ctx: CompareContext, side: "before" | "after", value: unknown): boolean =>
+  isRefNode(value) &&
+  isPlainRef(value) &&
+  !!ctx.session.resolveNodeRef(side, ctx[side].root, value.$ref) &&
+  !isCyclicRef(ctx, side, value.$ref)
+
 // only a node that carries an allOf needs the merger; nested allOf nodes are merged when the walk reaches them
 const hasAllOf = (value: unknown): value is Record<string, unknown> => isPlainObject(value) && "allOf" in value
 
@@ -427,8 +434,19 @@ export const jsonSchemaMergeAllOf =
       return [merger.merge(before), merger.merge(after)]
     }
     // an allOf holding a self-reference is not merged: the merge would inline the referenced ancestor (ISSUE-421)
-    const bMerge = hasAllOf(before) && !hasCyclicAllOfItem(ctx, "before", before)
-    const aMerge = hasAllOf(after) && !hasCyclicAllOfItem(ctx, "after", after)
+    let bMerge = hasAllOf(before) && !hasCyclicAllOfItem(ctx, "before", before)
+    let aMerge = hasAllOf(after) && !hasCyclicAllOfItem(ctx, "after", after)
+    // a plain reference facing a merged allOf is merged as the allOf of that one reference: both sides are expanded
+    // by the same merger, so a recursive target unrolls to the same depth on both sides and its cycle closes at the
+    // same node (ISSUE-456: an allOf wrapper around a reference replaced by the bare reference reported the recursion
+    // unrolled one level deeper on one side as removed and added keywords)
+    if (bMerge && !aMerge && isMergeableRef(ctx, "after", after)) {
+      after = { allOf: [after] }
+      aMerge = true
+    } else if (aMerge && !bMerge && isMergeableRef(ctx, "before", before)) {
+      before = { allOf: [before] }
+      bMerge = true
+    }
     if (!bMerge && !aMerge) {
       return [before, after]
     }
