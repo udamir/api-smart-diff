@@ -550,7 +550,12 @@ describe("Block B3 — the scope of a diff inside `not` (ISSUE-428)", () => {
     },
     components: { schemas: components },
   })
-  const run = (version: string, before: unknown, after: unknown, components?: [object, object]) =>
+  const run = (
+    version: string,
+    before: unknown,
+    after: unknown,
+    components?: [Record<string, unknown>, Record<string, unknown>],
+  ) =>
     apiCompare(doc(version, before, components?.[0]), doc(version, after, components?.[1]), { metaKey }).diffs.map(
       (d) => [
         d.path[0] === "components" ? "components" : d.path.includes("requestBody") ? "request" : "response",

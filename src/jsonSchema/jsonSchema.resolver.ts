@@ -1,4 +1,4 @@
-import { isRefNode } from "../own"
+import { hasOwnKey, isRefNode } from "../own"
 
 import {
   diffFactory,
@@ -527,8 +527,7 @@ const liftedItemPath = (
       }
       return parent.findIndex((item) => deepEqual(item, value))
     }
-    const index =
-      diff.action === "remove" ? indexIn(bParent, bOwn, diff.before) : indexIn(aParent, aOwn, diff.after)
+    const index = diff.action === "remove" ? indexIn(bParent, bOwn, diff.before) : indexIn(aParent, aOwn, diff.after)
     return index < 0 ? undefined : [key, index]
   }
   if (isPlainObject(bParent) || isPlainObject(aParent)) {
@@ -546,7 +545,7 @@ const liftedItemPath = (
   return
 }
 
-const hasOwn = (value: Record<string, unknown>, key: string | number) => Object.hasOwn(value, key)
+const hasOwn = (value: Record<string, unknown>, key: string | number) => hasOwnKey(value, String(key))
 
 // schema keywords next to the combinator in either original parent node (except the combinator itself and the allowed
 // siblings): the keys the normalization lifts into every branch (a key that is no schema keyword stays at the parent

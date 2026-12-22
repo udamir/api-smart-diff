@@ -323,7 +323,10 @@ export const equalIgnoringAnnotations = (a: unknown, b: unknown, depth = 0): boo
       }
     } else if (SUBSCHEMA_MAPS.has(key) && isPlainObject(x) && isPlainObject(y)) {
       const names = Object.keys(x)
-      if (names.length !== Object.keys(y).length || !names.every((name) => hasOwnKey(y, name) && same(x[name], y[name]))) {
+      if (
+        names.length !== Object.keys(y).length ||
+        !names.every((name) => hasOwnKey(y, name) && same(x[name], y[name]))
+      ) {
         return false
       }
     } else if (!deepEqual(x, y)) {
