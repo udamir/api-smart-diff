@@ -31,6 +31,7 @@ import { resolveClassifyTuple, ruleView } from "./rules"
 import { componentUsageScopes, findComponentRoot } from "./usage"
 import { mergedDeclarationPaths } from "./provenance"
 import { inRenamedEntry } from "./renames"
+import { addSourcePaths } from "./sourcePaths"
 
 const actionIndex = (action: ActionType): 0 | 1 | 2 =>
   action === DiffAction.add ? 0 : action === DiffAction.remove ? 1 : 2
@@ -269,6 +270,10 @@ const completeDiff = (_diff: Diff, ctx: CompareContext): Diff => {
     if (!samePath(before, _diff.path) || !samePath(after, _diff.path)) {
       _diff.origin = { before, after }
     }
+  }
+
+  if (ctx.session.sourcePaths) {
+    addSourcePaths(_diff, ctx)
   }
 
   const { annotateHook } = ctx.session

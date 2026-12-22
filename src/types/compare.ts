@@ -20,6 +20,11 @@ export type Diff = {
   scope: CompareScope
   // declaration paths of the value when they differ from `path` (inside $ref targets)
   origin?: { before: JsonPath; after: JsonPath }
+  // with `sourcePaths: true`: where the before / after value is written in the input documents, as a URI reference
+  // (`#/components/schemas/Pet/allOf/1/properties/name`, or `<externalSources key>#/...` for an external document);
+  // a value that is not written on a side (added, removed, a default) points at its nearest written ancestor there
+  beforePath?: string
+  afterPath?: string
 }
 
 export type DiffMeta = {
@@ -97,6 +102,9 @@ export type CompareOptions = {
 
   // force an engine in `apiCompare` instead of detecting it from the documents
   engine?: CompareEngineName
+
+  // add `beforePath` / `afterPath` to every diff: where its values are written in the input documents (default false)
+  sourcePaths?: boolean
 }
 
 export type CompareEngine = (

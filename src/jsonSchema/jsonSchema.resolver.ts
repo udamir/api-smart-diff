@@ -1245,6 +1245,7 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
         before: bTarget ? bTarget.path : (before.origin ?? before.path),
         after: aTarget ? aTarget.path : (after.origin ?? after.path),
       },
+      targets: session.sourcePaths ? { before: bTarget, after: aTarget } : undefined,
     })
     // one shape for every cached result
     result = {
