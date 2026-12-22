@@ -1040,7 +1040,24 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
     ) {
       return { diffs: [], merged: mergedValue(ctx, after, after.value) }
     }
-    if (
+    // an inline schema facing a reference that closes a cycle (an inline value replaced by a reference to the schema
+    // that contains it): the target is compared with the inline value, the reference side re-entering its cycle once
+    // more (ISSUE-459: the inline `type` was reported removed and the `$ref` added, the target was not compared). The
+    // pair of the inline location and the target ends the comparison when it is met again.
+    const inlineReentry =
+      bCyclic !== aCyclic &&
+      (bCyclic ? !aRef && isPlainObject(after.value) : !bRef && isPlainObject(before.value)) &&
+      !isRefLoop(ctx, bCyclic ? "before" : "after", bCyclic ? bRef : aRef)
+    if (inlineReentry) {
+      const bEnd = bRef ? chainEnd(ctx, "before", bRef) : ownLocation(ctx, "before")
+      const aEnd = aRef ? chainEnd(ctx, "after", aRef) : ownLocation(ctx, "after")
+      if (!bEnd || !aEnd) {
+        return
+      }
+      if (session.refPairs.has(`${bEnd}|${aEnd}`)) {
+        return { diffs: [], merged: mergedValue(ctx, after, after.value) }
+      }
+    } else if (
       bCyclic === aCyclic ||
       !bRef ||
       !aRef ||

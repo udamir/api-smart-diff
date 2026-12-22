@@ -8,6 +8,7 @@
 
 ### Fixes
 
+- An inline schema replaced by a `$ref` to the schema that contains it (or the reverse) is compared by content: `items: { type: object }` → `items: { $ref: Node }` inside `Node` reports the properties the items gain, not a removed `type` and an added `$ref`.
 - A change under a key that is not a schema keyword (a `defs` container, a document without a specification marker) is described with its location and values: "[Replaced] `type` of defs.A from `string` to `integer`" instead of "[Replaced] `type`".
 - A change inside an `x-*` extension of a schema's `discriminator`, `externalDocs` or `xml` object is an annotation like the extension itself (it was `unclassified`), and a change in the `externalDocs` of an AsyncAPI schema is an annotation.
 - An `allOf` wrapper around a `$ref` (or a `$ref` with sibling keywords) replaced by the bare `$ref` into a recursive schema reports only the removed sibling keywords, not keywords deep inside the recursion.

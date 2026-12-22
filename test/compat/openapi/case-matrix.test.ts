@@ -1292,6 +1292,64 @@ const cases: CompatCase[] = [
       },
     ],
   },
+  {
+    // ISSUE-459 (fixed): the reverse direction of ORIG-OD-0822 (oasdiff TestCircularSchemaRefs); a reference closing a
+    // cycle replaced by an inline schema was compared opaquely (the `$ref` removed, the inline keywords added)
+    kind: "doc",
+    id: "OAS-CMX-040",
+    area: "refs-components",
+    title: "a reference to the containing schema replaced by an inline schema",
+    before: "Node.children.items: { $ref: Node }",
+    after: "Node.children.items: { type: object, properties: { name } }",
+    rationale:
+      "the inline schema is compared with the content of the schema the reference named: the nested `children` property is removed, no `$ref` or `type` diff",
+    annotation: "names the property and its location",
+    sources: [{ tool: "oasdiff", ref: "diff/diff_test.go TestCircularSchemaRefs (reversed)" }],
+    docs: [true, false].map((recursive) => ({
+      openapi: "3.0.1",
+      info,
+      paths: {
+        "/a": {
+          get: {
+            responses: {
+              200: {
+                description: "ok",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Node" } } },
+              },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          Node: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              children: {
+                type: "array",
+                items: recursive
+                  ? { $ref: "#/components/schemas/Node" }
+                  : { type: "object", properties: { name: { type: "string" } } },
+              },
+            },
+          },
+        },
+      },
+    })) as [unknown, unknown],
+    expect: [
+      {
+        at: [
+          "components/schemas/Node/properties/children/items/properties/children",
+          `${RESPONSE}/properties/children/items/properties/children`,
+        ],
+        action: "remove",
+        type: nonBreaking,
+        mentions: ["children"],
+        count: 2,
+      },
+    ],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)
