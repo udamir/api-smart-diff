@@ -658,6 +658,35 @@ export const isCyclicRef = (
   )
 }
 
+// the reference at the end of a chain of plain references (`A: { $ref: B }`): the object both stand for
+const chainEnd = (ctx: CompareContext, side: CompareSide, ref: string): string => {
+  let current = ref
+  for (let hop = 0; hop < 32; hop++) {
+    const target = ctx.session.resolveRef(side, ctx[side].root, current)
+    const value = target?.value
+    if (!target || !isRefNode(value) || !isString(value.$ref) || Object.keys(value).length !== 1) {
+      return target?.ref ?? current
+    }
+    current = refInside(target.ref, value.$ref)
+  }
+  return current
+}
+
+// a reference to the location of a value written in place in the root document
+const ownLocation = (ctx: CompareContext, side: CompareSide): string => {
+  if (ctx.session.base[side] !== undefined) {
+    return ""
+  }
+  const node = ctx[side]
+  const path = node.origin ?? node.path
+  return `#${path.map((step) => `/${String(step).replace(/~/g, "~0").replace(/\//g, "~1")}`).join("")}`
+}
+
+// the pair of references (or of the objects they stand for) is being compared higher up the current path
+const isPairInProgress = (ctx: CompareContext, bRef: string, aRef: string): boolean =>
+  ctx.session.refPairs.has(`${bRef}|${aRef}`) ||
+  ctx.session.refPairs.has(`${chainEnd(ctx, "before", bRef)}|${chainEnd(ctx, "after", aRef)}`)
+
 const INLINED_REFS_KEY = "allof-inlined-refs"
 
 interface InlinedRefsCache {
@@ -909,39 +938,43 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
   // a reference that is being resolved higher up the current path, or that points at an ancestor of the node
   // (e.g. "#"): compared as an opaque node; when both sides close their cycle on the pair being compared up there
   // (a reference retargeted between two recursive components), the change is the one that comparison reports
-  // (ISSUE-99)
-  // a reference the allOf merge of an ancestor already inlined closes the same kind of cycle (ISSUE-440)
-  if (
-    (bRef && (session.refStack.before.has(bRef) || isInlinedAbove(ctx, "before", bRef))) ||
-    (aRef && (session.refStack.after.has(aRef) || isInlinedAbove(ctx, "after", aRef)))
-  ) {
+  // (ISSUE-99); a reference the allOf merge of an ancestor already inlined closes the same kind of cycle (ISSUE-440).
+  // Only a target in the node's own document can be its ancestor: a whole external document (`pet.json`, `pet.json#`)
+  // resolves to the path `[]` of that document, which is no ancestor (ISSUE-417; a cycle through external documents is
+  // caught by the reference stack)
+  const bStacked = !!bRef && (session.refStack.before.has(bRef) || isInlinedAbove(ctx, "before", bRef))
+  const aStacked = !!aRef && (session.refStack.after.has(aRef) || isInlinedAbove(ctx, "after", aRef))
+  const bCyclic =
+    bStacked ||
+    (!!bTarget &&
+      bTarget.document === session.nodeDocument("before", before.root) &&
+      isPathPrefix(bTarget.path, before.origin ?? before.path))
+  const aCyclic =
+    aStacked ||
+    (!!aTarget &&
+      aTarget.document === session.nodeDocument("after", after.root) &&
+      isPathPrefix(aTarget.path, after.origin ?? after.path))
+  // a back-edge repointed to another target (only one side closes its cycle here): the targets are compared, the side
+  // that closes its cycle once more (ISSUE-441: `items: $ref Item` -> `$ref Child` was one unclassified `$ref` replace,
+  // the changes behind it were not reported). Each such step adds a reference of the other side to its stack, and a
+  // pair already compared higher up is unchanged, so the comparison ends.
+  let reentered = false
+  if (bCyclic || aCyclic) {
     // ISSUE-310: a reference repointed through a rename names the same declaration, also when only one side closes its
-    // cycle here (an inline copy of a renamed recursive component)
+    // cycle here (an inline copy of a renamed recursive component); a reference to a renamed ancestor (a recursive
+    // component renamed with its references) is unchanged (POLICY-101)
     if (
       bRef &&
       aRef &&
-      (session.refPairs.has(`${bRef}|${aRef}`) || (bRef !== aRef && renamedReference(ctx, bRef) === aRef))
+      ((bStacked || aStacked ? isPairInProgress(ctx, bRef, aRef) : false) ||
+        (bRef !== aRef && renamedReference(ctx, bRef) === aRef))
     ) {
       return { diffs: [], merged: mergedValue(ctx, after, after.value) }
     }
-    return
-  }
-  // only a target in the node's own document can be its ancestor: a whole external document (`pet.json`, `pet.json#`)
-  // resolves to the path `[]` of that document, which is no ancestor (ISSUE-417; a cycle through external documents is
-  // caught by the reference stack above)
-  if (
-    (bTarget &&
-      bTarget.document === session.nodeDocument("before", before.root) &&
-      isPathPrefix(bTarget.path, before.origin ?? before.path)) ||
-    (aTarget &&
-      aTarget.document === session.nodeDocument("after", after.root) &&
-      isPathPrefix(aTarget.path, after.origin ?? after.path))
-  ) {
-    // a reference to a renamed ancestor (a recursive component renamed with its references) is unchanged (POLICY-101)
-    if (bRef && aRef && bRef !== aRef && renamedReference(ctx, bRef) === aRef) {
-      return { diffs: [], merged: mergedValue(ctx, after, after.value) }
+    if (bCyclic === aCyclic || !bRef || !aRef || bRef === aRef || isPairInProgress(ctx, bRef, aRef)) {
+      return
     }
-    return
+    reentered = true
   }
 
   // inside the `components` section (schemas, responses, parameters, request bodies, messages, ...), a reference to
@@ -978,8 +1011,11 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
   // inherited by references nested in it) are cached apart from the full ones. The rule tree of the reference is part
   // of the key: a parameter schema and a body schema compare the same target with different rules (ISSUE-432)
   const declarationOnly = sameDeclaration || session.declarationOnly > 0
+  // a re-entered cycle depends on the references being compared higher up: not cached (ISSUE-441)
   let cacheKey =
-    bRef && aRef ? `${scope}|${ruleTreeId(rules)}|${getCompareId(bRef, aRef)}${declarationOnly ? "|d" : ""}` : ""
+    bRef && aRef && !reentered
+      ? `${scope}|${ruleTreeId(rules)}|${getCompareId(bRef, aRef)}${declarationOnly ? "|d" : ""}`
+      : ""
   let cached = cacheKey ? session.refResults.get(cacheKey) : undefined
   // a result without diffs does not depend on the direction; one with diffs is reused in the same direction only
   // (the usage index is built by then: the cached diffs were classified with it)
@@ -1063,16 +1099,29 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
   const _before = bTarget ? bTarget.value : before.value
   const _after = aTarget ? aTarget.value : after.value
 
-  if (bRef) {
+  // the side that re-enters its cycle keeps the entry of the comparison higher up
+  const bPushed = !!bRef && !session.refStack.before.has(bRef)
+  const aPushed = !!aRef && !session.refStack.after.has(aRef)
+  if (bPushed) {
     session.refStack.before.add(bRef)
   }
-  if (aRef) {
+  if (aPushed) {
     session.refStack.after.add(aRef)
   }
   const pair = bRef && aRef ? `${bRef}|${aRef}` : ""
   const newPair = !!pair && !session.refPairs.has(pair)
   if (newPair) {
     session.refPairs.add(pair)
+  }
+  // the pair of the objects the references stand for (the ends of `$ref` chains; a value written in place stands for
+  // its own location): a cycle that closes through another reference of a chain, or on a declaration compared with a
+  // reference, closes on the same comparison (ISSUE-441)
+  const bEnd = bRef ? chainEnd(ctx, "before", bRef) : ownLocation(ctx, "before")
+  const aEnd = aRef ? chainEnd(ctx, "after", aRef) : ownLocation(ctx, "after")
+  const endPair = bEnd && aEnd ? `${bEnd}|${aEnd}` : ""
+  const newEndPair = endPair !== pair && !!endPair && !session.refPairs.has(endPair)
+  if (newEndPair) {
+    session.refPairs.add(endPair)
   }
   if (sameDeclaration) {
     session.declarationOnly++
@@ -1129,10 +1178,13 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
     if (newPair) {
       session.refPairs.delete(pair)
     }
-    if (bRef) {
+    if (newEndPair) {
+      session.refPairs.delete(endPair)
+    }
+    if (bPushed) {
       session.refStack.before.delete(bRef)
     }
-    if (aRef) {
+    if (aPushed) {
       session.refStack.after.delete(aRef)
     }
   }

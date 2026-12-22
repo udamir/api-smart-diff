@@ -24,6 +24,8 @@ const openapitools = (ref: string, verdict?: string): CaseSource => ({
   ...(verdict ? { verdict } : {}),
 })
 
+const fork = (ref: string, verdict?: string): CaseSource => ({ tool: "fork", ref, ...(verdict ? { verdict } : {}) })
+
 const cases: CompatCase[] = [
   // ISSUE-440: a oneOf branch whose target allOf-references the schema holding the oneOf (the polymorphism pattern
   // `Pet: { oneOf: [Dog] }`, `Dog: { allOf: [Pet] }`) made the allOf merge inline Pet into the branch, whose oneOf
@@ -160,6 +162,113 @@ const cases: CompatCase[] = [
       // the children inline Pet through their allOf, so they change with it; their diffs are classified by the
       // response that uses Pet
       { at: "**", type: {} },
+    ],
+  },
+  // ISSUE-441: the reference closing a recursion repointed to another schema was compared as an opaque node, one
+  // unclassified `$ref` replace: the type change behind it was not reported
+  {
+    kind: "doc",
+    id: "OAS-CMX-005",
+    area: "refs-components",
+    title: "back-edge of a recursive schema repointed to a schema with another property type",
+    before: "Item { name: string, children: [$ref Item] } in a response",
+    after: "children: [$ref Child], Child { name: integer }",
+    rationale:
+      "the items of children are compared by their targets: name string -> integer in a response is breaking, the nested children property is removed (non-breaking in a response)",
+    annotation: "names the property and the type change",
+    sources: [
+      fork("test/bugs.test.ts Real Data Ref with array to self - cycled path (reduced)"),
+      { tool: "oasdiff", ref: "response-property-type-changed", verdict: "ERR" },
+    ],
+    docs: [
+      yaml`
+        openapi: 3.0.3
+        info: {title: t, version: '1'}
+        paths:
+          /items:
+            get:
+              responses:
+                '200':
+                  description: ok
+                  content:
+                    application/json:
+                      schema: {$ref: '#/components/schemas/Item'}
+        components:
+          schemas:
+            Item:
+              type: object
+              properties:
+                name: {type: string}
+                children:
+                  type: array
+                  items: {$ref: '#/components/schemas/Item'}
+      `,
+      yaml`
+        openapi: 3.0.3
+        info: {title: t, version: '1'}
+        paths:
+          /items:
+            get:
+              responses:
+                '200':
+                  description: ok
+                  content:
+                    application/json:
+                      schema: {$ref: '#/components/schemas/Item'}
+        components:
+          schemas:
+            Item:
+              type: object
+              properties:
+                name: {type: string}
+                children:
+                  type: array
+                  items: {$ref: '#/components/schemas/Child'}
+            Child:
+              type: object
+              properties:
+                name: {type: integer}
+      `,
+    ],
+    expect: [
+      {
+        at: [
+          "paths/~1items/get/responses/200/**/children/items/properties/name/type",
+          "components/schemas/Item/properties/children/items/properties/name/type",
+        ],
+        action: "replace",
+        type: breaking,
+        mentions: ["name", "integer"],
+        count: 2,
+      },
+      {
+        at: [
+          "paths/~1items/get/responses/200/**/children/items/properties/children",
+          "components/schemas/Item/properties/children/items/properties/children",
+        ],
+        action: "remove",
+        type: nonBreaking,
+        mentions: ["children"],
+        count: 2,
+      },
+      { at: "components/schemas/Child", action: "add", type: nonBreaking, mentions: ["Child"] },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "OAS-CMX-006",
+    area: "refs-components",
+    title: "fork: a recursive component behind a $ref chain inlined into the referencing component",
+    before: "DictionaryItem: $ref DictionaryItem1; DictionaryItem1 { item: [$ref DictionaryItem1] }",
+    after: "DictionaryItem { x-entity, item: [$ref DictionaryItem] }, DictionaryItem1 removed",
+    rationale:
+      "the same recursive structure: only the extension is added (an annotation, reported at the declaration) and the component that is no longer used is removed (unclassified, POLICY-150)",
+    annotation: "names the extension and the component",
+    sources: [fork("test/bugs.test.ts Real Data Ref with array to self - cycled path")],
+    docs: original("fork/bugs.real-data-ref-with-array-to-self-cycled-path"),
+    expect: [
+      { at: "components/schemas/DictionaryItem/x-entity", action: "add", type: annotation, mentions: ["x-entity"] },
+      { at: "components/schemas/DictionaryItem1", action: "remove", type: unclassified, mentions: ["DictionaryItem1"] },
     ],
   },
 ]

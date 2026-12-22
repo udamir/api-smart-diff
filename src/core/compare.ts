@@ -359,12 +359,16 @@ const enterNode = (
   if (bIsObject && aIsObject) {
     const bContainer = before as Record<string | number, unknown>
     const aContainer = after as Record<string | number, unknown>
-    // a container already being compared higher up the current path (cyclic object graph): treated as unchanged
-    // (a short array: paths are shallow, and a linear scan of it is cheaper than a set)
+    // a pair of containers already being compared higher up the current path (cyclic object graph): treated as
+    // unchanged. Only the pair: one side met again while the other goes on (a recursion repointed on one side) is
+    // compared, and the pairs of two finite graphs are finite (ISSUE-441). (A short array of pairs: paths are shallow,
+    // and a linear scan of it is cheaper than a set.)
     const { pathStack } = session
-    if (pathStack.includes(bContainer) || pathStack.includes(aContainer)) {
-      write(slot, mergedValue(ctx, ctx.after, after))
-      return
+    for (let i = 0; i < pathStack.length; i += 2) {
+      if (pathStack[i] === bContainer && pathStack[i + 1] === aContainer) {
+        write(slot, mergedValue(ctx, ctx.after, after))
+        return
+      }
     }
     pathStack.push(bContainer, aContainer)
     return openContainer(ctx, bContainer, aContainer, slot, sink, hint)
