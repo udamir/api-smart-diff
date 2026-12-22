@@ -15,6 +15,8 @@ import {
   pointerOfPath,
   renamesIn,
   findRenames,
+  isExtractedComponent,
+  isExtractedComponentMap,
   isRenamedEntry,
   localReferenceSitesOf,
   mostSevere,
@@ -577,15 +579,18 @@ export const channelAddressRule: ClassifyRule = fixed([
 
 /**
  * A removed component, or a whole removed map of components, is unclassified: a component has no effect of its own,
- * the effects of the change are reported at its usages (POLICY-150).
+ * the effects of the change are reported at its usages (POLICY-150); so is an added component extracted from identical
+ * inline values (ISSUE-436).
  */
 export const removedComponent = (base: ClassifyRule): ClassifyRule =>
-  overrideRule(base, (_ctx, action) => (action === 1 ? unclassified : undefined))
+  overrideRule(base, (ctx, action) =>
+    action === 1 || (action === 0 && isExtractedComponent(ctx)) ? unclassified : undefined,
+  )
 
 /**
  * A whole `components.*` map added or removed (decision §11.4, ISSUE-143): an added map is classified by `base` when
- * an entry of it is referenced, unclassified when nothing references any of its entries; a removed map is unclassified
- * (POLICY-150).
+ * an entry of it is referenced, unclassified when nothing references any of its entries or every entry was extracted
+ * from identical inline values (ISSUE-436); a removed map is unclassified (POLICY-150).
  */
 export const componentMapRule = (base: ClassifyTuple = [nonBreaking, breaking, breaking]): ClassifyRule =>
   overrideRule(fixed(base), (ctx, action) => {
@@ -595,6 +600,10 @@ export const componentMapRule = (base: ClassifyTuple = [nonBreaking, breaking, b
     const node: NodeContext = action === 0 ? ctx.after : ctx.before
     if (!isObject(node.value)) {
       return
+    }
+    // every entry extracted from identical inline values (ISSUE-436)
+    if (isExtractedComponentMap(ctx)) {
+      return unclassified
     }
     const index = getUsageIndex(ctx.session, [ctx.before.root, ctx.after.root], ctx.options.rules)
     const path = node.origin ?? node.path

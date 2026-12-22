@@ -4,6 +4,7 @@ import {
   annotation,
   breaking,
   invertedScopes,
+  isExtractedComponent,
   isRenamedEntry,
   nonBreaking,
   risky,
@@ -449,13 +450,18 @@ export const removedComponent = (rule: ClassifyRule): ClassifyRule =>
 
 /**
  * A component entry (`components.<kind>.<name>`): classified by the scopes that reference it (decision §11.4); its
- * removal is unclassified (POLICY-150).
+ * removal is unclassified (POLICY-150), and so is its addition when it was extracted from identical inline values
+ * (ISSUE-436).
  */
 export const componentOf = (rule: ClassifyRule): ClassifyRule =>
   transformClassifyRule(rule, (type, ctx, action) =>
     // a component renamed with every reference repointed is an annotation; its content is compared on its own
     // (POLICY-101; a rename is read through the replace slot)
-    action === "replace" && isRenamedEntry(ctx) ? annotation : action === "remove" ? unclassified : type,
+    action === "replace" && isRenamedEntry(ctx)
+      ? annotation
+      : action === "remove" || (action === "add" && type !== unclassified && isExtractedComponent(ctx))
+        ? unclassified
+        : type,
   )
 
 export const componentRule: ClassifyRule = componentOf(fixed([nonBreaking, breaking, breaking]))

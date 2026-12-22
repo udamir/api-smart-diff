@@ -1,4 +1,4 @@
-import { breaking, nonBreaking } from "../../../src"
+import { breaking, nonBreaking, unclassified } from "../../../src"
 import { type CompatCase, runCases } from "../../helpers/compat"
 
 // Structural preconditions no other case table has: parameters, request bodies and headers reached through a chain of
@@ -299,6 +299,108 @@ const cases: CompatCase[] = [
             { at: `${BODY("b")}/type`, action: "replace" as const, type: breaking, mentions: ["Request Body"] },
             items(BODY("b")),
             ...component,
+          ],
+        },
+      },
+    ]
+  })(),
+  // ISSUE-436: an added component was classified like an addition at its usages even when every usage replaced an
+  // identical inline value (extraction): the symmetric case of POLICY-150 (a removed component is unclassified)
+  ...((): CompatCase[] => {
+    const tenant = { name: "tenant", in: "query", required: true, schema: { type: "string" } }
+    const petSchema = { type: "object", required: ["name"], properties: { name: { type: "string" } } }
+    const rate = { required: true, schema: { type: "integer" } }
+    const json = (schema: unknown) => ({ content: { "application/json": { schema } } })
+    const get = (o: Record<string, unknown>) => ({ "/items": { get: { ...o, responses: o.responses ?? ok } } })
+    const base = { kind: "doc" as const, sources: [{ tool: "asd", ref: "temp/logic-audit P03g, F6" }] }
+    return [
+      {
+        ...base,
+        id: "OAS-RCH-010",
+        title: "inline values extracted into components (pure refactoring)",
+        before: "inline required query parameter / request and response schema / required response header",
+        after: "the same values moved into components and referenced",
+        rationale:
+          "no request or response changes: the added component is unclassified, like a removed one (POLICY-150), and the usages report nothing",
+        annotation: "names the added component",
+        docs: {
+          parameter: [
+            oas(get({ parameters: [tenant] })),
+            oas(get({ parameters: [{ $ref: "#/components/parameters/Tenant" }] }), { parameters: { Tenant: tenant } }),
+          ],
+          schema: [
+            oas({
+              "/pets": {
+                post: { requestBody: json(petSchema), responses: { 200: { description: "ok", ...json(petSchema) } } },
+              },
+            }),
+            oas(
+              {
+                "/pets": {
+                  post: {
+                    requestBody: json({ $ref: "#/components/schemas/Pet" }),
+                    responses: { 200: { description: "ok", ...json({ $ref: "#/components/schemas/Pet" }) } },
+                  },
+                },
+              },
+              { schemas: { Pet: petSchema } },
+            ),
+          ],
+          header: [
+            oas(get({ responses: { 200: { description: "ok", headers: { "X-Rate": rate } } } })),
+            oas(
+              get({
+                responses: { 200: { description: "ok", headers: { "X-Rate": { $ref: "#/components/headers/Rate" } } } },
+              }),
+              {
+                headers: { Rate: rate },
+              },
+            ),
+          ],
+        },
+        expect: {
+          parameter: [
+            { at: "components/parameters/Tenant", action: "add", type: unclassified, mentions: ["`tenant`"] },
+          ],
+          schema: [{ at: "components/schemas/Pet", action: "add", type: unclassified, mentions: ["`Pet`"] }],
+          header: [{ at: "components/headers/Rate", action: "add", type: unclassified, mentions: ["Rate"] }],
+        },
+      },
+      {
+        ...base,
+        id: "OAS-RCH-011",
+        title: "an added component used by a new parameter, or extracted at one usage and new at another",
+        before: "GET /items without parameters (or with the inline tenant parameter, and POST /items without it)",
+        after: "GET /items (and POST /items) parameters [$ref Tenant (required)]",
+        rationale:
+          "a real addition: the usage reports the added required parameter (breaking), and the component keeps the class of its usages",
+        annotation: "names the added parameter and the component",
+        docs: {
+          new: [
+            oas(get({})),
+            oas(get({ parameters: [{ $ref: "#/components/parameters/Tenant" }] }), { parameters: { Tenant: tenant } }),
+          ],
+          partial: [
+            oas({ "/items": { get: { parameters: [tenant], responses: ok }, post: { responses: ok } } }),
+            oas(
+              {
+                "/items": {
+                  get: { parameters: [{ $ref: "#/components/parameters/Tenant" }], responses: ok },
+                  post: { parameters: [{ $ref: "#/components/parameters/Tenant" }], responses: ok },
+                },
+              },
+              { parameters: { Tenant: tenant } },
+            ),
+          ],
+        },
+        expect: {
+          new: [
+            { at: "paths/~1items/get/parameters/0", action: "add", type: breaking, mentions: ["`tenant`"] },
+            { at: "components/parameters/Tenant", action: "add", type: breaking, mentions: ["`tenant`"] },
+          ],
+          partial: [
+            { at: "paths/~1items/post/parameters/0", action: "add", type: breaking, mentions: ["`tenant`"] },
+            { at: "components/parameters/Tenant", action: "add", type: breaking, mentions: ["`tenant`"] },
           ],
         },
       },

@@ -1387,6 +1387,44 @@ const cases: CompatCase[] = [
       { at: "components/securitySchemes/key", action: "remove", type: unclassified, mentions: ["`key`"] },
     ],
   },
+  // ISSUE-436: an added component that replaces identical inline values at every usage (extraction) is unclassified,
+  // the symmetric case of POLICY-150
+  {
+    kind: "doc",
+    id: "AA-CMP-041",
+    title: "an inline message and payload schema extracted into components",
+    before: "2.6 publish message { payload User inline } / 3.0 channel message with inline payload",
+    after: "the message (2.6) or the payload schema (3.0) moved into components and referenced",
+    rationale: "nothing a client sees changes: the added component is unclassified, like a removed one",
+    annotation: "names the added component",
+    sources: [{ tool: "asd", ref: "temp/logic-audit F6" }],
+    docs: (() => {
+      const user = obj({ id: { type: "string" } }, ["id"])
+      const message = { payload: user }
+      return {
+        "2.6": [
+          aa2({ "user/signedup": { publish: { message } } }, {}),
+          aa2({ "user/signedup": { publish: { message: ref("messages/Signup") } } }, { messages: { Signup: message } }),
+        ],
+        "3.0": [
+          aa3(
+            { users: { address: "users", messages: { user: { payload: user } } } },
+            { onUser: op3("receive", "users", ["user"]) },
+            {},
+          ),
+          aa3(
+            { users: { address: "users", messages: { user: { payload: ref("schemas/User") } } } },
+            { onUser: op3("receive", "users", ["user"]) },
+            { schemas: { User: user } },
+          ),
+        ],
+      }
+    })(),
+    expect: {
+      "2.6": [{ at: "components/messages", action: "add", type: unclassified, mentions: ["Signup"] }],
+      "3.0": [{ at: "components/schemas", action: "add", type: unclassified, mentions: ["User"] }],
+    },
+  },
 ]
 
 runCases("asyncapi", "components", cases, import.meta.filename)

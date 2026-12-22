@@ -9,8 +9,9 @@ import type {
   MappingResolver,
   NodeContext,
 } from "../types"
-import { isObject, isString } from "../utils"
+import { getKeyValue, isObject, isString } from "../utils"
 import { mergedValue } from "./compare"
+import { followRefs, parseRefCached } from "./ref"
 import { deepEqual, equalKeysShortcut, identityOnEqualKeys, objectMappingResolver } from "./mapping"
 import { documentReferences } from "./usage"
 
@@ -962,3 +963,75 @@ export const repointedStringResolver =
     }
     return { diffs: [], merged: mergedValue(ctx, ctx.after, a) }
   }
+
+// ---------------------------------------------------------------------------------------------------------------
+// extracted components (ISSUE-436)
+
+// the reference sites of each pointer in the after document (`localReferenceSitesOf`), per session
+const sitesByRef = (session: CompareSession, root: unknown): Map<string, JsonPath[]> => {
+  const key = "extracted-component-sites"
+  let byRoot = session.caches.get(key) as WeakMap<object, Map<string, JsonPath[]>> | undefined
+  if (!byRoot) {
+    byRoot = new WeakMap()
+    session.caches.set(key, byRoot)
+  }
+  const index = isObject(root) ? byRoot.get(root) : undefined
+  if (index) {
+    return index
+  }
+  const result = new Map<string, JsonPath[]>()
+  for (const { site, ref } of localReferenceSitesOf(session, root)) {
+    const path = parseRefCached(site).jsonPath
+    const sites = result.get(ref)
+    if (sites) {
+      sites.push(path)
+    } else {
+      result.set(ref, [path])
+    }
+  }
+  if (isObject(root)) {
+    byRoot.set(root, result)
+  }
+  return result
+}
+
+/**
+ * An added component every reference to which replaces, at the same place, a value of the same content on the before
+ * side (the value itself or the end of its reference chain): the component was extracted from inline values (or the
+ * usages repointed to an identical copy), so nothing a client sees changes and the addition is unclassified, the
+ * symmetric case of a removed component (POLICY-150, ISSUE-436). A component without references, or with one at a new
+ * place or replacing a different value, is a real addition, classified by its usages.
+ */
+export const isExtractedComponent = (ctx: CompareContext): boolean =>
+  isExtracted(ctx, ctx.after.origin ?? ctx.after.path, ctx.after.value)
+
+/** A whole map of components added (`components.messages`): every entry of it extracted (`isExtractedComponent`). */
+export const isExtractedComponentMap = (ctx: CompareContext): boolean => {
+  const map = ctx.after.value
+  if (!isObject(map) || Array.isArray(map)) {
+    return false
+  }
+  const path = ctx.after.origin ?? ctx.after.path
+  const keys = Object.keys(map)
+  return keys.length > 0 && keys.every((key) => isExtracted(ctx, [...path, key], map[key]))
+}
+
+const isExtracted = (ctx: CompareContext, path: JsonPath, content: unknown): boolean => {
+  const { before, after, session } = ctx
+  const sites = sitesByRef(session, after.root).get(pointerOfPath(path))
+  if (!sites?.length) {
+    return false
+  }
+  for (const site of sites) {
+    const holder = getKeyValue(after.root, ...site)
+    // a reference with siblings (an OpenAPI 3.1 summary / description override) is not the component as written
+    if (!isObject(holder) || Object.keys(holder).length !== 1) {
+      return false
+    }
+    const previous = getKeyValue(before.root, ...site)
+    if (previous === undefined || !deepEqual(followRefs(previous, session, "before", before.root), content)) {
+      return false
+    }
+  }
+  return true
+}
