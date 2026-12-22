@@ -592,12 +592,29 @@ const itemsGovern = (schema: unknown): boolean => {
  * `prefixItems` as a whole (ISSUE-90): a tuple added narrows a request; where `items` governed the positions, the
  * tuple replaces it there (breaking in both directions); removing a tuple without `items` widens the positions.
  */
+// every tuple entry accepts what the `items` schema next to it accepts: the tuple constrains no position differently
+// (`prefixItems: [S]` next to `items: S`; ISSUE-449)
+const tupleSameAsItems = (side: NodeContext): boolean => {
+  const items = getKeyValue(side.parent, "items")
+  return (
+    isArray(side.value) &&
+    items !== undefined &&
+    !isArray(items) &&
+    side.value.every((entry) => isSubschema(entry, items) && isSubschema(items, entry))
+  )
+}
+
+const tupleChange =
+  (side: "before" | "after", classifier: DiffTypeClassifier): DiffTypeClassifier =>
+  (ctx) =>
+    tupleSameAsItems(ctx[side]) ? annotation : classifier(ctx)
+
 export const prefixItemsKeywordRule: ClassifyRule = [
+  tupleChange("after", () => breaking),
+  tupleChange("before", ({ after }) => breakingIf(itemsGovern(after.parent))),
   breaking,
-  ({ after }) => breakingIf(itemsGovern(after.parent)),
-  breaking,
-  ({ after }) => breakingIf(itemsGovern(after.parent)),
-  breaking,
+  tupleChange("after", ({ after }) => breakingIf(itemsGovern(after.parent))),
+  tupleChange("before", () => breaking),
   breaking,
 ]
 

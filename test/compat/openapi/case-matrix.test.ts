@@ -716,6 +716,60 @@ const cases: CompatCase[] = [
       { at: "components/securitySchemes/api_key/name", action: "replace", type: annotation, mentions: ["api_key"] },
     ],
   },
+  // ISSUE-449: a tuple whose entries equal the items schema next to it validates every position as before
+  {
+    kind: "doc",
+    id: "OAS-CMX-021",
+    area: "request-body",
+    title: "prefixItems equal to items added or removed",
+    before: "array, items string",
+    after: "array, items string, prefixItems [string] (or the reverse)",
+    rationale: "position 0 is validated by the same schema either way: the same arrays are valid (annotation)",
+    annotation: "names the tuple item schemas",
+    sources: [oasdiff("data/cases/prefix-items/body-prefix-items-same-as-items (reduced)")],
+    docs: {
+      added: [
+        body({ type: "array", items: { type: "string" } }),
+        body({ type: "array", items: { type: "string" }, prefixItems: [{ type: "string" }] }),
+      ],
+      removed: [
+        body({ type: "array", items: { type: "string" }, prefixItems: [{ type: "string" }] }),
+        body({ type: "array", items: { type: "string" } }),
+      ],
+      response: [
+        response({ type: "array", items: { type: "string" } }),
+        response({ type: "array", items: { type: "string" }, prefixItems: [{ type: "string" }] }),
+      ],
+    },
+    expect: {
+      added: [{ at: `${BODY}/prefixItems`, action: "add", type: annotation, mentions: ["tuple"] }],
+      removed: [{ at: `${BODY}/prefixItems`, action: "remove", type: annotation, mentions: ["tuple"] }],
+      response: [{ at: `${RESPONSE}/prefixItems`, action: "add", type: annotation, mentions: ["tuple"] }],
+    },
+  },
+  {
+    kind: "doc",
+    id: "OAS-CMX-022",
+    area: "request-body",
+    title: "oasdiff body-prefix-items-same-as-items",
+    before: "request and response arrays with items string",
+    after: "prefixItems [string] added next to items",
+    rationale: "the same arrays are valid: no API change (oasdiff: no change; asd: annotation)",
+    annotation: "names the tuple item schemas",
+    sources: [oasdiff("data/cases/prefix-items/body-prefix-items-same-as-items", "no change")],
+    docs: original("oasdiff/prefix-items.body-prefix-items-same-as-items"),
+    expect: [
+      {
+        at: [
+          "paths/~1products/post/requestBody/content/application~1json/schema/prefixItems",
+          "paths/~1products/post/responses/200/content/application~1json/schema/prefixItems",
+        ],
+        action: "add",
+        type: annotation,
+        count: 2,
+      },
+    ],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)

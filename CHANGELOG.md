@@ -39,6 +39,7 @@
 - A request body rewritten as a `oneOf` whose branches each accept every previously valid payload (so every such payload now matches two branches) is breaking.
 - A type list is compared as a set: `type: [integer, string]` → `[number, string]` is non-breaking in a request (every integer is a number) instead of a breaking replacement.
 - The `name` of an apiKey security scheme sent in a header is compared case-insensitively: `X-API-Key` → `x-api-key` is an annotation, not a breaking change.
+- `prefixItems` whose entries equal the `items` schema next to them (`prefixItems: [S]`, `items: S`) is reported as an annotation when added or removed: the same arrays are valid.
 
 ## 2.0.2
 
