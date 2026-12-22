@@ -159,15 +159,16 @@ describe("Block B7 — JSON Schema change descriptions", () => {
   it("B7.9 combinator, items and pattern property changes", () => {
     expect(descriptions({ oneOf: [s] }, { oneOf: [s, n] })).toEqual(["[Added] oneOf schema"])
     expect(descriptions({ anyOf: [s, n] }, { anyOf: [s] })).toEqual(["[Removed] anyOf schema"])
+    // ISSUE-439: the tuple lies in the root schema, so the description names no target (it read "to `[]`")
     expect(descriptions({ type: "array", items: [s] }, { type: "array", items: [s, n] })).toEqual([
-      "[Added] array item with index `1` to `[]`",
+      "[Added] array item with index `1`",
     ])
     expect(descriptions({ type: "object" }, { type: "object", patternProperties: { "^x": s } })).toEqual([
       "[Added] property with key pattern `^x`",
     ])
-    // cosmetic: the target is computed from the node's own path, so it reads "to `{.*}`"
+    // ISSUE-439: the target is the schema holding the keyword (the root here); it read "to `{.*}`"
     expect(descriptions({ type: "object" }, { type: "object", additionalProperties: s })).toEqual([
-      "[Added] schema for additional properties to `{.*}`",
+      "[Added] schema for additional properties",
     ])
   })
 

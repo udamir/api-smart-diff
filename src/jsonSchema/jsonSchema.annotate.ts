@@ -323,7 +323,8 @@ export const jsonSchemaKeyChange: ChangeAnnotationResolver = applicatorAware((di
   // ISSUE-57: `const` is named with its value
   const text = key === "const" ? t("constValue") : keywordText(key)
   return t(action, {
-    target: getTarget(path, schemaRootOf(ctx)),
+    // the schema holding the keyword (`items` itself is not part of its target, ISSUE-439)
+    target: getTarget(path.slice(0, -1), schemaRootOf(ctx)),
     text,
     ...keywordValues(diff, ctx, key === "const" || key === "default"),
   })
@@ -368,7 +369,10 @@ export const schemaKeyItemChange: ChangeAnnotationResolver = applicatorAware(({ 
       return isString(key) ? t(action, { text: t("property", { key }), target: parentTarget }) : undefined
     case "items":
     case "prefixItems":
-      return isNumber(key) ? t(action, { text: t("arrayItem", { key }), target: parentTarget }) : undefined
+      // the schema holding the tuple (ISSUE-439)
+      return isNumber(key)
+        ? t(action, { text: t("arrayItem", { key }), target: getTarget(path.slice(0, -2), schemaRootOf(ctx)) })
+        : undefined
     case "patternProperties":
       return isString(key) ? t(action, { text: t("patternProperty", { key }), target: parentTarget }) : undefined
     case "oneOf":
@@ -415,7 +419,8 @@ const schemaSubject = (path: (string | number)[]) => {
     }
   }
   if (isString(key) && key in jsonSchemaAnnotations && key !== "schema") {
-    return { subject: t(key), target: path }
+    // the schema holding the keyword (ISSUE-439)
+    return { subject: t(key), target: path.slice(0, -1) }
   }
   return { subject: t("schema"), target: path }
 }

@@ -406,6 +406,21 @@ const locateFrom = (start: NodeContext | undefined, ctx?: CompareContext): OpenA
   const renamed = ctx && component && component.node !== start ? renamedEntryOf(ctx, component.node) : undefined
   if (component && renamed) {
     location.renamed = { kind: component.kind, ...renamed }
+    // walked on the before side (a removal): the component is named by its new key there too (ISSUE-439)
+    const from = component.name
+    if (from !== renamed.name) {
+      location.component = { ...component, name: renamed.name }
+      const kind = component.kind
+      if (kind === "schemas" && location.componentName === from) {
+        location.componentName = renamed.name
+      } else if (kind === "requestBodies" && location.requestBodyName === from) {
+        location.requestBodyName = renamed.name
+      } else if (kind === "headers" && location.headerName === from) {
+        location.headerName = renamed.name
+      } else if (kind === "responses" && location.responseCode === from) {
+        location.responseCode = renamed.name
+      }
+    }
   }
   return location
 }
@@ -615,7 +630,10 @@ export const documentChangeAnnotation: ChangeAnnotationResolver = (diff, ctx) =>
   return t(action, { text, ...valuesOf(diff, ctx, path[path.length - 1]) })
 }
 
-/** The entries of a list of servers added or removed as a whole, at the root, a path item or an operation. */
+/**
+ * The entries of a list added or removed as a whole, named with its owner: servers at the root, a path item or an
+ * operation; the path-level parameters of a path item (ISSUE-439: "[Added] parameters `id` to path `/pets/{id}`").
+ */
 export const serversChangeAnnotation: ChangeAnnotationResolver = (diff, ctx) => {
   const { action, path } = diff
   const key = path[path.length - 1]

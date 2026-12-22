@@ -452,7 +452,8 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
     "/summary": { $: allAnnotation, annotate: pathItemChangeAnnotation },
     "/description": { $: allAnnotation, annotate: pathItemChangeAnnotation },
     "/servers": serversRules,
-    "/parameters": parametersRules(direction.request),
+    // a path-level list, not an operation (the `/*` operation rules are merged into it)
+    "/parameters": { ...parametersRules(direction.request), annotate: serversChangeAnnotation },
     ...(profile.additionalOperations
       ? {
           "/additionalOperations": {
