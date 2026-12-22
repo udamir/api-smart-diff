@@ -9,6 +9,12 @@
 - A change inside a recursive schema whose self-reference has sibling keywords or sits in an `allOf` is reported once per location instead of three times.
 - In a `oneOf` / `anyOf` with many changed branches, each `$ref` branch is paired with the same `$ref`, and the pairing no longer depends on the order of the operations in the document.
 - Large `oneOf` / `anyOf` schemas with many changed branches compare several times faster.
+- A schema with only a description that becomes an `anyOf` of every type is reported as an equivalent schema, also when the branches carry descriptions.
+- A `oneOf` / `anyOf` of `$ref`s into a non-standard container (`#/defs/A`) reports a change of the targets at the usage; extensions next to a combinator stay where they are written.
+- A `required` name added next to a `oneOf` whose branch has its own `required` is reported once, at the parent.
+- An extension or description added inside `not: {}` or `anyOf: [{}]` is reported where it is written, not as an equivalent replacement of the whole schema.
+- A change in a component used through `allOf: [{ $ref: ... }]` has `origin` pointing at that component.
+- A change inside `not` reports the scope of its location (`request` in a request body); the classification is unchanged.
 
 ## 2.0.2
 

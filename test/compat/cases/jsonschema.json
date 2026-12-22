@@ -4753,6 +4753,140 @@
     ]
   },
   {
+    "id": "JS-CMB-063",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "3.0: described schema -> an anyOf naming every type with described branches",
+    "before": "{ description }",
+    "after": "anyOf [every type, each with the same description]",
+    "rationale": "annotations do not restrict values: both accept every value (OpenAPI 3.0 has no null type)",
+    "annotation": "states that the schema was replaced with an equivalent one",
+    "sources": [{ "tool": "fork", "ref": "api-diff test/corner-cases.test.ts anyOf of all types" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "", "action": "replace", "type": { "request": "A", "response": "A" } }]
+  },
+  {
+    "id": "JS-CMB-064",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "3.1: described schema -> an anyOf naming every type with described branches",
+    "before": "{ description }",
+    "after": "anyOf [every type, each with the same description]",
+    "rationale": "annotations do not restrict values: both accept every value (OpenAPI 3.0 has no null type)",
+    "annotation": "states that the schema was replaced with an equivalent one",
+    "sources": [{ "tool": "fork", "ref": "api-diff test/corner-cases.test.ts anyOf of all types" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "",
+        "action": "replace",
+        "type": { "request": "A", "response": "A", "aa2-pub": "A", "aa3-receive": "A", "aa2-sub": "A", "aa3-send": "A" }
+      }
+    ]
+  },
+  {
+    "id": "JS-CMB-065",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "3.0: required added next to a oneOf whose branch declares required itself",
+    "before": "object, oneOf [{ object, required [memberId, memberName] }, { object }]",
+    "after": "object, required [eventType], oneOf [the same branches]",
+    "rationale": "every alternative now requires `eventType`: one change of the schema, request breaking, response non-breaking",
+    "annotation": "names the property made required and the location",
+    "sources": [
+      {
+        "tool": "fork",
+        "ref": "test/bugs.test.ts should report single diff when required property is changed for the combiner"
+      }
+    ],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "required/0", "action": "add", "type": { "request": "B", "response": "N" } }]
+  },
+  {
+    "id": "JS-CMB-066",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "3.1: required added next to a oneOf whose branch declares required itself",
+    "before": "object, oneOf [{ object, required [memberId, memberName] }, { object }]",
+    "after": "object, required [eventType], oneOf [the same branches]",
+    "rationale": "every alternative now requires `eventType`: one change of the schema, request breaking, response non-breaking",
+    "annotation": "names the property made required and the location",
+    "sources": [
+      {
+        "tool": "fork",
+        "ref": "test/bugs.test.ts should report single diff when required property is changed for the combiner"
+      }
+    ],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "required/0",
+        "action": "add",
+        "type": { "request": "B", "response": "N", "aa2-pub": "B", "aa3-receive": "B", "aa2-sub": "N", "aa3-send": "N" }
+      }
+    ]
+  },
+  {
+    "id": "JS-CMB-067",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "extension added inside not {}",
+    "before": "not {}",
+    "after": "not {} with x-ext",
+    "rationale": "an extension never changes validation: one annotation where it is written",
+    "annotation": "names the extension and the location",
+    "sources": [{ "tool": "fork", "ref": "test/openapi.specificationExtensions.test.ts schema/not, schema/anyOf" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "not/x-ext",
+        "action": "add",
+        "type": { "request": "A", "response": "A", "aa2-pub": "A", "aa3-receive": "A", "aa2-sub": "A", "aa3-send": "A" }
+      }
+    ]
+  },
+  {
+    "id": "JS-CMB-068",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "extension added inside anyOf [{}]",
+    "before": "anyOf [{}]",
+    "after": "anyOf [{}] with x-ext",
+    "rationale": "an extension never changes validation: one annotation where it is written",
+    "annotation": "names the extension and the location",
+    "sources": [{ "tool": "fork", "ref": "test/openapi.specificationExtensions.test.ts schema/not, schema/anyOf" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "anyOf/0/x-ext",
+        "action": "add",
+        "type": { "request": "A", "response": "A", "aa2-pub": "A", "aa3-receive": "A", "aa2-sub": "A", "aa3-send": "A" }
+      }
+    ]
+  },
+  {
     "id": "JS-DRF-001",
     "family": "jsonschema",
     "area": "drafts",

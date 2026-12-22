@@ -11,12 +11,12 @@
       "passing": 728
     },
     "asyncapi-payload": {
-      "cases": 455,
-      "variants": 1810,
-      "detected": 1810,
-      "classified": 1810,
-      "annotated": 1810,
-      "passing": 1810
+      "cases": 459,
+      "variants": 1826,
+      "detected": 1826,
+      "classified": 1826,
+      "annotated": 1826,
+      "passing": 1826
     },
     "core": {
       "cases": 11,
@@ -35,12 +35,12 @@
       "passing": 349
     },
     "jsonschema": {
-      "cases": 563,
-      "variants": 1175,
-      "detected": 1175,
-      "classified": 1175,
-      "annotated": 1175,
-      "passing": 1175
+      "cases": 569,
+      "variants": 1187,
+      "detected": 1187,
+      "classified": 1187,
+      "annotated": 1187,
+      "passing": 1187
     },
     "openapi": {
       "cases": 531,
