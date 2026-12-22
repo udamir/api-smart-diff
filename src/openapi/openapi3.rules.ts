@@ -1,6 +1,7 @@
 import {
   caseInsensitiveValue,
   componentOf,
+  mediaTypeRemoveClassifier,
   mediaTypeRenameClassifier,
   responseRemoveClassifier,
   responseRenameClassifier,
@@ -280,7 +281,7 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
       annotate: contentChangeAnnotation,
       $: allAnnotation,
     },
-    $: fixed([nonBreaking, breaking, mediaTypeRenameClassifier]),
+    $: fixed([nonBreaking, mediaTypeRemoveClassifier, mediaTypeRenameClassifier]),
     compare: refsCompareResolver,
     ...ext,
     "/schema": staticRules(() => schemaRule()),

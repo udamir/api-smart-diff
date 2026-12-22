@@ -27,6 +27,7 @@
 - A JSON Schema anchor reference (`$ref: "#item"` to `$anchor: item`, also `$dynamicAnchor` and a draft-07 `$id: "#item"`) is followed: a change behind it is reported where it is used; a reference to an unknown or ambiguous anchor is reported in `errors`.
 - AsyncAPI traits are classified by the merged message or operation (2.x: the trait wins, 3.0: the object wins): a trait field the object overrides, an object field a 2.x trait overrides, or a field moved between a message and its trait component is an annotation instead of breaking.
 - An OpenAPI or AsyncAPI component added by extracting identical inline values (every usage reads the same value as before) is `unclassified` instead of breaking or non-breaking. A component used by a new or changed usage keeps the class of its usages.
+- A removed media type or response code that a wildcard (`application/*`) or range (`4XX`) added in its place still covers is classified like the change to that wildcard or range: a removed `application/xml` request body still accepted through `application/*` is no longer breaking, and a removed `404` covered by a new `4XX` is classified like the change from `404` to `4XX`.
 
 ## 2.0.2
 

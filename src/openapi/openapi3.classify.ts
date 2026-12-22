@@ -524,8 +524,7 @@ const isSuccessCode = (code: unknown) => statusClass(code) === "2"
  * Removing a response: a success outcome clients rely on is breaking, a non-success or `default` response is
  * non-breaking (POLICY-13 decided (b), ISSUE-134).
  */
-export const responseRemoveClassifier: DiffTypeClassifier = ({ before }) =>
-  isSuccessCode(before.key) ? breaking : nonBreaking
+const plainResponseRemoval: DiffTypeClassifier = ({ before }) => (isSuccessCode(before.key) ? breaking : nonBreaking)
 
 /**
  * A response mapped to another key: a case-only change of a range is an annotation; an explicit code replaced by its
@@ -541,5 +540,48 @@ export const responseRenameClassifier: DiffTypeClassifier = caseOnlyRename(({ be
   }
   return breaking
 })
+
+/** A removed response: as its code, or as a rename to a range that still covers it (ISSUE-437). */
+export const responseRemoveClassifier: DiffTypeClassifier = (ctx) =>
+  coveredRemoval(plainResponseRemoval, responseRenameClassifier, rangeCovers)(ctx)
+
+/**
+ * A removed key that a wildcard media type or a status range of the other side still covers (`application/xml` with
+ * `application/*`, `201` with `2XX`): the mapping pairs one key with the wildcard, the others are classified like a key
+ * renamed to it (`rename`, read with the covering key as the after key), not as a removal (ISSUE-437).
+ */
+const coveredRemoval =
+  (
+    remove: DiffType | DiffTypeClassifier,
+    rename: DiffTypeClassifier,
+    covers: (wide: string, key: string) => boolean,
+  ): DiffTypeClassifier =>
+  (ctx) => {
+    const { before, after } = ctx
+    const map = after.parent
+    const key = before.key
+    if (isObject(map) && !Array.isArray(map) && (isString(key) || typeof key === "number")) {
+      for (const wide of Object.keys(map)) {
+        if (wide !== String(key) && covers(wide, String(key))) {
+          return rename({ ...ctx, after: { ...after, key: wide, value: map[wide] } })
+        }
+      }
+    }
+    return typeof remove === "function" ? remove(ctx) : remove
+  }
+
+const mediaTypeCovers = (wide: string, key: string) => {
+  const w = baseMediaType(wide)
+  return w.includes("*") && w !== baseMediaType(key) && coversMediaType(w, baseMediaType(key))
+}
+
+const rangeCovers = (wide: string, key: string) => isRangeCode(wide) && !isRangeCode(key) && wide[0] === key[0]
+
+/** A removed media type: breaking, or as a rename to a wildcard that still covers it (ISSUE-437). */
+export const mediaTypeRemoveClassifier: DiffTypeClassifier = coveredRemoval(
+  breaking,
+  mediaTypeRenameClassifier,
+  mediaTypeCovers,
+)
 
 export { fixed }

@@ -93,7 +93,8 @@ describe("Openapi request body changes", () => {
 
     expect(merged.paths["/pet"].put.requestBody.content[metaKey]).toMatchObject({
       "application/*": { action: DiffAction.rename, type: nonBreaking },
-      "application/xml": { action: DiffAction.remove, type: breaking },
+      // ISSUE-437: application/xml is still accepted through application/*, so its removal is classified like the rename to the wildcard
+      "application/xml": { action: DiffAction.remove, type: nonBreaking },
     })
 
     expect(merged.paths["/pet"].put.requestBody.content["application/*"][metaKey]).toMatchObject({
