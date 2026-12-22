@@ -39,6 +39,14 @@ const withQuery = (schema: unknown) => ({
   paths: { "/a": { get: { parameters: [{ name: "token", in: "query", schema }], responses: ok } } },
 })
 
+const body = (schema: unknown, components?: unknown) => ({
+  openapi: "3.1.0",
+  info,
+  paths: { "/a": { post: { requestBody: { content: { "application/json": { schema } } }, responses: ok } } },
+  ...(components ? { components } : {}),
+})
+const BODY = "paths/~1a/post/requestBody/content/application~1json/schema"
+
 const cases: CompatCase[] = [
   // ISSUE-440: a oneOf branch whose target allOf-references the schema holding the oneOf (the polymorphism pattern
   // `Pet: { oneOf: [Dog] }`, `Dog: { allOf: [Pet] }`) made the allOf merge inline Pet into the branch, whose oneOf
@@ -350,6 +358,62 @@ const cases: CompatCase[] = [
         mentions: ["token"],
       },
     ],
+  },
+  // ISSUE-443: `unevaluatedProperties` next to `allOf` was lifted into an allOf item of its own, which evaluates no
+  // property (it rejected every property), and the merge kept such an allOf unmerged: the merged properties of the
+  // before side were reported as removed and the closing of the object was missed
+  {
+    kind: "doc",
+    id: "OAS-CMX-009",
+    area: "request-body",
+    title: "unevaluatedProperties: false added next to allOf",
+    before: "request body allOf [$ref Base { name }]",
+    after: "unevaluatedProperties: false added next to the allOf; the Base property changed as a second variant",
+    rationale:
+      "the object is closed to properties Base does not name: breaking in a request; nothing of Base is removed, and a change inside Base is reported at the merged property",
+    annotation: "names unevaluated properties",
+    sources: [
+      oasdiff(
+        "diff/openapi31_test.go TestOpenAPI31_UnevaluatedPropertiesBool (reduced)",
+        "WARN request-body-unevaluated-properties-narrowed",
+      ),
+    ],
+    docs: {
+      closed: [
+        body(
+          { allOf: [{ $ref: "#/components/schemas/Base" }] },
+          { schemas: { Base: { type: "object", properties: { name: { type: "string" } } } } },
+        ),
+        body(
+          { unevaluatedProperties: false, allOf: [{ $ref: "#/components/schemas/Base" }] },
+          { schemas: { Base: { type: "object", properties: { name: { type: "string" } } } } },
+        ),
+      ],
+      inner: [
+        body(
+          { unevaluatedProperties: false, allOf: [{ $ref: "#/components/schemas/Base" }] },
+          { schemas: { Base: { type: "object", properties: { name: { type: "string" } } } } },
+        ),
+        body(
+          { unevaluatedProperties: false, allOf: [{ $ref: "#/components/schemas/Base" }] },
+          { schemas: { Base: { type: "object", properties: { name: { type: "integer" } } } } },
+        ),
+      ],
+    },
+    expect: {
+      closed: [
+        { at: `${BODY}/unevaluatedProperties`, action: "add", type: breaking, mentions: ["unevaluated properties"] },
+      ],
+      inner: [
+        { at: `${BODY}/properties/name/type`, action: "replace", type: breaking, mentions: ["name", "integer"] },
+        {
+          at: "components/schemas/Base/properties/name/type",
+          action: "replace",
+          type: breaking,
+          mentions: ["name", "integer"],
+        },
+      ],
+    },
   },
 ]
 

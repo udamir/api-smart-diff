@@ -33,6 +33,7 @@
 - A `oneOf` / `anyOf` branch whose target `allOf`-references the schema holding the combinator (`Pet: { oneOf: [Dog] }`, `Dog: { allOf: [Pet] }`) no longer makes the comparison run out of memory; a change inside it is reported at the component and where the branch reads it.
 - A recursive schema whose self-reference is repointed to another schema (`items: { $ref: Item }` → `{ $ref: Child }`) is compared by the referenced schemas: a property type changed behind the new reference is reported and classified, instead of one unclassified `$ref` replacement.
 - A form-style query parameter changed from `string` to an array is breaking when the item schema rejects strings it accepted (`array` of `integer`, a `pattern`); with items that accept every string it stays non-breaking.
+- `unevaluatedProperties` / `unevaluatedItems` next to `allOf`, `$ref` or `oneOf` / `anyOf` is compared with what the other keywords evaluate: adding `unevaluatedProperties: false` next to an `allOf` is breaking in a request, and the properties of the `allOf` are no longer reported as removed.
 
 ## 2.0.2
 

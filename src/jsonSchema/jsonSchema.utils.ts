@@ -123,24 +123,33 @@ export const getRef = ($ref?: string) => {
  * The keys of a schema node next to `exclude`, split into the schema keywords to lift into the compared conjunction
  * (`lifted`) and the keys that stay where they are written (`kept`): the allowed siblings and every key that is not a
  * schema keyword (an extension, a container of declarations such as `defs`), which has no meaning for the values a
- * branch accepts (ISSUE-424: it was lifted into every branch).
+ * branch accepts (ISSUE-424: it was lifted into every branch). `unevaluatedProperties` / `unevaluatedItems` (`outer`)
+ * read what the other keywords of their node evaluate, so they stay next to the conjunction, never become an allOf item
+ * of their own (ISSUE-443: as an item they evaluated nothing, so `unevaluatedProperties: false` rejected every property,
+ * and the allOf merge kept the allOf unmerged).
  */
 const splitSiblings = (value: Record<string, unknown>, exclude: string, allowedSibling: string[]) => {
   let lifted: Record<string, unknown> | undefined
   let kept: Record<string, unknown> | undefined
+  let outer: Record<string, unknown> | undefined
   for (const key of Object.keys(value)) {
     if (key === exclude) {
       continue
     }
     if (isSchemaKeyword(key) && !allowedSibling.includes(key)) {
-      lifted ??= {}
-      lifted[key] = value[key]
+      if (key === "unevaluatedProperties" || key === "unevaluatedItems") {
+        outer ??= {}
+        outer[key] = value[key]
+      } else {
+        lifted ??= {}
+        lifted[key] = value[key]
+      }
     } else {
       kept ??= {}
       kept[key] = value[key]
     }
   }
-  return { lifted, kept }
+  return { lifted, kept, outer }
 }
 
 export const mergeCombinarySibling = (
@@ -148,25 +157,28 @@ export const mergeCombinarySibling = (
   combiner: string,
   allowedSibling: string[] = [],
 ) => {
-  const { lifted, kept } = splitSiblings(value, combiner, allowedSibling)
-  if (!lifted) {
+  const { lifted, kept, outer } = splitSiblings(value, combiner, allowedSibling)
+  if (!lifted && !outer) {
     return value
   }
   const list = value[combiner]
   return {
-    ...(Array.isArray(list) ? { [combiner]: list.map((item) => ({ allOf: [item, lifted] })) } : lifted),
+    ...(Array.isArray(list)
+      ? { [combiner]: list.map((item) => ({ allOf: lifted ? [item, lifted] : [item], ...outer })) }
+      : { ...lifted, ...outer }),
     ...kept,
   }
 }
 
 export const mergeAllOfSibling = (value: Record<string, unknown>, allowedSibling: string[] = []) => {
-  const { lifted, kept } = splitSiblings(value, "allOf", allowedSibling)
+  const { lifted, kept, outer } = splitSiblings(value, "allOf", allowedSibling)
   if (!lifted) {
     return value
   }
   const { allOf } = value
   return {
     ...(Array.isArray(allOf) ? { allOf: [...allOf, lifted] } : lifted),
+    ...outer,
     ...kept,
   }
 }
@@ -193,14 +205,15 @@ export const mergeRefSibling = (value: Record<string, unknown>, allowedSibling: 
   if (only$ref) {
     return value
   }
-  const { lifted, kept } = splitSiblings(value, "$ref", allowedSibling)
+  const { lifted, kept, outer } = splitSiblings(value, "$ref", allowedSibling)
   // a reference with keys that are no schema keywords is still compared through the merge (as written next to the
   // target's keywords), the keys themselves stay at the node
-  if (!lifted && !hasForeignKey(kept, allowedSibling)) {
+  if (!lifted && !outer && !hasForeignKey(kept, allowedSibling)) {
     return value
   }
   return {
     allOf: lifted ? [{ $ref: value.$ref }, lifted] : [{ $ref: value.$ref }],
+    ...outer,
     ...kept,
   }
 }
