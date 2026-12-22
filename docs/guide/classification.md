@@ -5,7 +5,7 @@ Every diff has one of six types (`DiffType`). Each is decided from the **consume
 | Type | Meaning | Examples |
 | --- | --- | --- |
 | <span class="asd-type breaking">breaking</span> | existing clients can fail | a required request parameter or property added, an operation removed, a required response property removed, a type changed, a request bound tightened |
-| <span class="asd-type risky">risky</span> | valid for most clients, can break some | an enum value, union member or message alternative added on the output side, a numeric bound loosened in a response, required → optional in a response, an optional request property removed, a GraphQL argument added with a default, an OAuth URL changed |
+| <span class="asd-type risky">risky</span> | valid for most clients, can break some | an enum value, union member or message alternative added on the output side, a numeric bound loosened in a response, required → optional in a response, an optional request property removed, a request default changed, a GraphQL argument added with a default, an OAuth URL changed |
 | <span class="asd-type non-breaking">non-breaking</span> | existing clients keep working | an optional parameter or property added, an operation added, a request enum value added, an optional response property removed |
 | <span class="asd-type deprecated">deprecated</span> | a deprecation flag or reason changed | `deprecated: true` on an operation, parameter or schema, a GraphQL `@deprecated` |
 | <span class="asd-type annotation">annotation</span> | documentation and metadata only | `description`, `summary`, `title`, examples, `x-*` extensions, servers, a rename |
@@ -35,6 +35,7 @@ A change is breaking when a client that worked with the before version can fail 
 - a numeric bound **loosened in a response** (`maximum` raised, `minimum` lowered);
 - a property that was required in a **response** made optional;
 - an optional **request** property removed — clients that still send it may be rejected, the others keep working;
+- a **request default** changed or removed (a schema `default` in a request body, parameter or published message) — every request stays valid, but a client that leaves the value out gets another behavior; a default in a response is an annotation;
 - a GraphQL argument or input field **added with a default** or a changed default, an interface implemented by a type;
 - an OAuth / OpenID Connect URL changed, a 3.2 `defaultMapping` added in a response.
 

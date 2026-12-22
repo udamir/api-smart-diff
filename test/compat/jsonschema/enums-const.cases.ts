@@ -27,8 +27,9 @@ const str = (extra: Record<string, unknown> = {}) => ({ type: "string", ...extra
 // POLICY-05 decided (b): a new value on the response side is risky (a client with an exhaustive switch over the old
 // values may fail; fork risky, oasdiff ERR, openapi-diff); the request keeps its definite class (ISSUE-130 (fixed));
 // ISSUE-57 (fixed) (P8a): the enum descriptions name the value with its action
-// POLICY-23 decided (c): request add non-breaking, remove / replace breaking; response annotation (a response default
-// carries no server-side behavior for the client)
+// POLICY-23 decided (c): request add non-breaking, response annotation (a response default carries no server-side
+// behavior for the client); POLICY-161 (owner decision Q2) replaces "remove / replace breaking": a request default
+// removed or changed is risky (every request stays valid, clients that omit the value get another behavior)
 export const cases: SchemaCase[] = [
   ...both(
     {
@@ -328,7 +329,8 @@ export const cases: SchemaCase[] = [
     stems: ["default-value-removed"],
     schema: [str({ default: "alpha" }), str()],
     expect: {
-      request: [{ at: "default", action: "remove", type: breaking, mentions: ["default"] }],
+      // POLICY-161 (owner decision Q2): risky (the former expectation was breaking)
+      request: [{ at: "default", action: "remove", type: risky, mentions: ["default"] }],
       response: [{ at: "default", action: "remove", type: annotation, mentions: ["default"] }],
     },
     // ISSUE-133 (fixed) (P5): POLICY-23 decided (c), a response default is an annotation
@@ -352,7 +354,8 @@ export const cases: SchemaCase[] = [
     stems: ["default-value-changed"],
     schema: [str({ default: "alpha" }), str({ default: "beta" })],
     expect: {
-      request: [{ at: "default", action: "replace", type: breaking, mentions: ["default"] }],
+      // POLICY-161 (owner decision Q2): risky (the former expectation was breaking)
+      request: [{ at: "default", action: "replace", type: risky, mentions: ["default"] }],
       response: [{ at: "default", action: "replace", type: annotation, mentions: ["default"] }],
     },
     // ISSUE-133 (fixed) (P5): POLICY-23 decided (c), a response default is an annotation

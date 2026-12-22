@@ -1,5 +1,5 @@
 import { annotation, breaking, nonBreaking, unclassified } from "../../../src"
-import { type CompatCase, runCases } from "../../helpers/compat"
+import { type CompatCase, risky, runCases } from "../../helpers/compat"
 
 // Parameters (structural attributes): add / remove, required, in / name, header case, path-level vs operation-level,
 // style / explode / allowReserved / allowEmptyValue, content instead of schema, description, example(s), $ref
@@ -1443,6 +1443,43 @@ const cases: CompatCase[] = [
       },
     ],
     // ISSUE-87 (fixed)
+  },
+  // POLICY-161 (owner decision Q2): a request default changed or removed is risky (it was breaking): every request
+  // stays valid, clients that omit the value get another behavior; a required parameter keeps the same class
+  {
+    kind: "doc",
+    id: "OAS-PARAM-056",
+    title: "default of a query parameter changed or removed",
+    before: "query limit { type: integer, default: 10 } (optional / required)",
+    after: "default 20 / no default",
+    rationale: "every request accepted before is still accepted; a client that leaves the value out gets another value",
+    annotation: "names the default and the parameter",
+    sources: [
+      { tool: "oasdiff", ref: "data/cases::default/request-parameter-default-value-changed", verdict: "INFO" },
+      { tool: "oasdiff", ref: "data/cases::default/request-parameter-default-value-removed", verdict: "INFO" },
+      { tool: "asd", ref: "temp/open-questions/REPORT.md Q2" },
+    ],
+    docs: {
+      changed: [
+        withParams(query("limit", { schema: { type: "integer", default: 10 } })),
+        withParams(query("limit", { schema: { type: "integer", default: 20 } })),
+      ],
+      removed: [
+        withParams(query("limit", { schema: { type: "integer", default: 10 } })),
+        withParams(query("limit", { schema: { type: "integer" } })),
+      ],
+      "required-changed": [
+        withParams(query("limit", { required: true, schema: { type: "integer", default: 10 } })),
+        withParams(query("limit", { required: true, schema: { type: "integer", default: 20 } })),
+      ],
+    },
+    expect: {
+      changed: [{ at: `${P0}/schema/default`, action: "replace", type: risky, mentions: ["default", "limit"] }],
+      removed: [{ at: `${P0}/schema/default`, action: "remove", type: risky, mentions: ["default", "limit"] }],
+      "required-changed": [
+        { at: `${P0}/schema/default`, action: "replace", type: risky, mentions: ["default", "limit"] },
+      ],
+    },
   },
 ]
 

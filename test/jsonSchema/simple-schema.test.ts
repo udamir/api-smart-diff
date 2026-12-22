@@ -1,4 +1,4 @@
-import { annotation, breaking, compareJsonSchema, deprecated, nonBreaking, unclassified } from "../../src"
+import { annotation, breaking, compareJsonSchema, deprecated, nonBreaking, risky, unclassified } from "../../src"
 
 const metaKey = Symbol("diff")
 
@@ -42,7 +42,7 @@ describe("Compare simple jsonSchema", () => {
       const: { action: "add", type: breaking },
       title: { action: "replace", replaced: "Boolean", type: annotation },
       description: { action: "replace", replaced: "Boolean schema", type: annotation },
-      default: { action: "remove", type: breaking },
+      default: { action: "remove", type: risky }, // POLICY-161 (owner decision Q2): was breaking
       // POLICY-10 decided (a) (ISSUE-133 fixed): a validator of another type has no effect, an annotation (was
       // unclassified)
       maximum: { action: "remove", type: annotation },
