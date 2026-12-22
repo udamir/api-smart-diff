@@ -1396,3 +1396,171 @@ export const hasSetLevelKeyword = (schema: unknown): boolean =>
     ownValue(schema, "additionalProperties") === false ||
     ownValue(schema, "maxProperties") === 0 ||
     isArray(ownValue(schema, "type")))
+
+// ---------------------------------------------------------------------------------------------------------------
+// finite value sets (ISSUE-460)
+
+/** `value` is a multiple of `of` (within floating-point tolerance). */
+export const isMultipleOf = (value: number, of: number): boolean => {
+  const ratio = value / of
+  return Math.abs(ratio - Math.round(ratio)) < 1e-9
+}
+
+// keywords that decide whether a scalar value is valid in a way this reading does not evaluate: the schema's value
+// set is not decided structurally (a combinator needs the set analysis of its branches)
+const UNDECIDED_KEYWORDS = new Set([
+  "allOf",
+  "anyOf",
+  "oneOf",
+  "not",
+  "if",
+  "then",
+  "else",
+  "$ref",
+  "$dynamicRef",
+  "$recursiveRef",
+  "nullable",
+])
+
+const isScalarValue = (value: unknown) => value === null || (typeof value !== "object" && value !== undefined)
+
+// the JSON type of a scalar, `integer` for a number without fraction
+const scalarType = (value: unknown): string =>
+  value === null ? "null" : typeof value === "number" ? (Number.isInteger(value) ? "integer" : "number") : typeof value
+
+// a value a keyword reading cannot decide
+const UNDECIDED = Symbol("undecided")
+
+const SURROGATE_PAIRS = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g
+
+// the scalar is valid against the value keywords of the schema; `UNDECIDED` when one of them cannot be evaluated
+const admitsScalar = (schema: Schema, value: unknown): boolean | typeof UNDECIDED => {
+  const enumValues = ownValue(schema, "enum")
+  if (isArray(enumValues) && !enumValues.some((item) => deepEqual(item, value))) {
+    return false
+  }
+  if (hasOwnKey(schema, "const") && !deepEqual(ownValue(schema, "const"), value)) {
+    return false
+  }
+  const types = schemaTypes(schema)
+  if (types && !covers(types, scalarType(value))) {
+    return false
+  }
+  if (isString(value)) {
+    if (hasOwnKey(schema, "format")) {
+      return UNDECIDED
+    }
+    // JSON Schema counts code points: a surrogate pair is one character
+    const length = value.length - (value.match(SURROGATE_PAIRS)?.length ?? 0)
+    const min = ownValue(schema, "minLength")
+    const max = ownValue(schema, "maxLength")
+    if ((typeof min === "number" && length < min) || (typeof max === "number" && length > max)) {
+      return false
+    }
+    const pattern = ownValue(schema, "pattern")
+    if (pattern !== undefined) {
+      if (!isString(pattern)) {
+        return UNDECIDED
+      }
+      try {
+        if (!new RegExp(pattern, "u").test(value)) {
+          return false
+        }
+      } catch {
+        return UNDECIDED
+      }
+    }
+  }
+  if (typeof value === "number") {
+    // a boolean exclusive flag the normalization did not rewrite (no bound next to it) has no effect
+    for (const kind of ["min", "max"] as const) {
+      const bound = effectiveBound(schema, kind)
+      if (bound) {
+        const side = kind === "min" ? value - bound.value : bound.value - value
+        if (side < 0 || (side === 0 && bound.exclusive)) {
+          return false
+        }
+      }
+    }
+    const step = ownValue(schema, "multipleOf")
+    if (step !== undefined) {
+      if (typeof step !== "number" || step <= 0) {
+        return UNDECIDED
+      }
+      if (!isMultipleOf(value, step)) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
+/**
+ * The values a schema admits when they are finitely many scalars that its own keywords decide: the `const` or the
+ * `enum` values, or every value of a `boolean` / `null` type, filtered by the type, string and number keywords of the
+ * same schema (an `enum` value of another type, a value longer than `maxLength`, ...). `undefined` when the schema
+ * admits other values, an enumerated value is not a scalar, or a keyword cannot be evaluated here (a combinator, a
+ * `$ref`, `not`, a conditional, a `format`, an invalid `pattern`). Keywords of objects and arrays do not apply to
+ * scalars.
+ */
+export const finiteValues = (schema: unknown): unknown[] | undefined => {
+  if (!isPlainObject(schema)) {
+    return
+  }
+  for (const key in schema) {
+    if (UNDECIDED_KEYWORDS.has(key)) {
+      return
+    }
+  }
+  let candidates: unknown[]
+  const enumValues = ownValue(schema, "enum")
+  if (hasOwnKey(schema, "const")) {
+    candidates = [ownValue(schema, "const")]
+  } else if (isArray(enumValues)) {
+    candidates = enumValues
+  } else {
+    const types = schemaTypes(schema)
+    if (!types || !types.length || !types.every((type) => type === "boolean" || type === "null")) {
+      return
+    }
+    candidates = []
+    if (types.includes("boolean")) {
+      candidates.push(true, false)
+    }
+    if (types.includes("null")) {
+      candidates.push(null)
+    }
+  }
+  // an empty `enum` (a value set no keyword of the document lists) is left to the keyword rules
+  if (!candidates.length) {
+    return
+  }
+  const values: unknown[] = []
+  for (const value of candidates) {
+    if (!isScalarValue(value)) {
+      return
+    }
+    const admitted = admitsScalar(schema, value)
+    if (admitted === UNDECIDED) {
+      return
+    }
+    if (admitted && !values.some((item) => deepEqual(item, value))) {
+      values.push(value)
+    }
+  }
+  return values
+}
+
+/** Both schemas admit the same finite set of scalar values (`finiteValues`, compared as sets). */
+export const sameFiniteValues = (a: unknown, b: unknown): boolean => {
+  const aValues = finiteValues(a)
+  if (!aValues) {
+    return false
+  }
+  const bValues = finiteValues(b)
+  return (
+    !!bValues &&
+    aValues.length === bValues.length &&
+    aValues.every((value) => bValues.some((other) => deepEqual(value, other)))
+  )
+}

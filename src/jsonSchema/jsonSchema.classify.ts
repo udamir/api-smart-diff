@@ -20,7 +20,10 @@ import {
   disjointByType,
   effectiveBound,
   effectiveMaxCount,
+  finiteValues,
+  isMultipleOf,
   isSubschema,
+  sameFiniteValues,
   schemaRelation,
 } from "./jsonSchema.semantics"
 
@@ -183,10 +186,7 @@ export const boundClassifyRule = (kind: BoundKind): ClassifyRule => {
   return [request, request, request, response, response, response]
 }
 
-const isMultiple = (value: number, of: number) => {
-  const ratio = value / of
-  return Math.abs(ratio - Math.round(ratio)) < 1e-9
-}
+const isMultiple = isMultipleOf
 
 export const booleanClassifier: ClassifyRule = [breakingIfAfterTrue, nonBreaking, breakingIfAfterTrue]
 
@@ -732,6 +732,54 @@ export const hiddenInDirection = (ctx: CompareContext): boolean => {
   }
   const after = hiddenOnSide(ctx.after, flag)
   return after !== false && (before === true || after === true)
+}
+
+const valueSetRules = new Map<string, WeakMap<object, ClassifyRule>>()
+
+// the schema of a value keyword (`depth` 1) or of an item of one (`depth` 2) admits finitely many values, and `value`
+// is not one of them (the other keywords of the schema reject it)
+const rejectedBySchema = (node: NodeContext, value: unknown): boolean => {
+  const values = finiteValues(node.up?.parent)
+  return !!values && !values.some((item) => deepEqual(item, value))
+}
+
+/**
+ * Wraps the classifier of a value keyword of a schema (`depth` 1: the keyword, 2: an item of it, such as an `enum`
+ * value) so that a change is an annotation when the schema admits the same finite set of scalar values on both sides
+ * (ISSUE-460): `{ type: boolean }` -> `{ type: boolean, enum: [true, false] }`, a `maxLength` every `enum` value
+ * satisfies. With `member` (the items of `enum`), an item the other keywords of its schema reject (an `enum` value of
+ * another type, longer than `maxLength`) is an annotation as well, whatever else changes in the set. Decided from the
+ * (allOf-merged) schema alone, a combinator in it leaves the class as it is; memoized per rule object.
+ */
+export const valueSetAware = (rule: ClassifyRule, depth: 1 | 2 = 1, member = false): ClassifyRule => {
+  const key = `${depth}${member}`
+  let cache = valueSetRules.get(key)
+  if (!cache) {
+    cache = new WeakMap()
+    valueSetRules.set(key, cache)
+  }
+  let result = cache.get(rule)
+  if (!result) {
+    const schemaOf = depth === 1 ? (node: NodeContext) => node.parent : (node: NodeContext) => node.up?.parent
+    result = transformClassifyRule(rule, (type, { before, after }, action) => {
+      if (type === annotation || type === unclassified) {
+        return type
+      }
+      if (
+        member &&
+        (action === "add"
+          ? rejectedBySchema(after, after.value)
+          : action === "remove"
+            ? rejectedBySchema(before, before.value)
+            : rejectedBySchema(before, before.value) && rejectedBySchema(after, after.value))
+      ) {
+        return annotation
+      }
+      return sameFiniteValues(schemaOf(before), schemaOf(after)) ? annotation : type
+    })
+    cache.set(rule, result)
+  }
+  return result
 }
 
 const exposedRules = new WeakMap<object, ClassifyRule>()

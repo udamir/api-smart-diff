@@ -138,7 +138,9 @@ describe("Compare simple jsonSchema", () => {
 
     expect(merged[metaKey]).toMatchObject({
       default: { action: "add", type: nonBreaking },
-      enum: { array: { 0: { action: "add", type: nonBreaking } } },
+      // ISSUE-460 (fixed): the pattern `w+` added next to the enum rejects `baz`, so the added enum value admits nothing
+      // new (was non-breaking)
+      enum: { array: { 0: { action: "add", type: annotation } } },
       title: { action: "remove", type: annotation },
       description: { action: "add", type: annotation },
       pattern: { action: "add", type: breaking },

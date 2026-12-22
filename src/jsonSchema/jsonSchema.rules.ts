@@ -54,6 +54,7 @@ import {
   typeClassifier,
   typeItemClassifyRule,
   unevaluatedItemsClassifyRule,
+  valueSetAware,
   unevaluatedPropertiesClassifyRule,
 } from "./jsonSchema.classify"
 import { transformJsonSchema, transformJsonSchemaCombiners, jsonSchemaMergeAllOf } from "./jsonSchema.transform"
@@ -67,6 +68,8 @@ const annotationRule: CompareRules = { $: allAnnotation, annotate: schemaAnnotat
 // request, writeOnly in a response) a breaking or risky change reads non-breaking (ISSUE-72 (fixed)); the wrapped
 // rules are created once (memoized per rule object), never per node
 const x = exposedOnly
+// the value keywords of a schema read its finite value set: a change that leaves it equal is an annotation (ISSUE-460)
+const v = valueSetAware
 const simpleRule = (classify: ClassifyRule, annotate: ChangeAnnotationResolver) => ({ $: x(classify), annotate })
 
 const patternPropertyRule: ClassifyRule = [breaking, nonBreaking, unclassified]
@@ -130,24 +133,24 @@ export const jsonSchemaRules = ({
   const normalize = baseRules.transform ?? [transformJsonSchemaCombiners(), transformJsonSchema(version)]
   const transform = notMergeAllOf ? normalize : [...normalize, jsonSchemaMergeAllOf(version, undefined, normalize)]
 
-  const maxBound = simpleRule(typeClassifier("number", boundClassifyRule("max")), schemaValidationChange)
-  const minBound = simpleRule(typeClassifier("number", boundClassifyRule("min")), schemaValidationChange)
+  const maxBound = simpleRule(v(typeClassifier("number", boundClassifyRule("max"))), schemaValidationChange)
+  const minBound = simpleRule(v(typeClassifier("number", boundClassifyRule("min"))), schemaValidationChange)
 
   const rules: CompareRules = {
     compare: schemaCompareResolver,
     mapping: jsonSchemaMappingResolver,
 
     "/title": annotationRule,
-    "/multipleOf": simpleRule(typeClassifier("number", multipleOfClassifier), schemaValidationChange),
+    "/multipleOf": simpleRule(v(typeClassifier("number", multipleOfClassifier)), schemaValidationChange),
     // numeric bounds by the effective bound of the schema (ISSUE-88): the draft-04 boolean exclusive form is rewritten
     // to the numeric one by the normalization, so every draft reads the same rule
     "/maximum": maxBound,
     "/minimum": minBound,
     "/exclusiveMaximum": maxBound,
     "/exclusiveMinimum": minBound,
-    "/maxLength": simpleRule(typeClassifier("string", maxClassifier), schemaValidationChange),
-    "/minLength": simpleRule(typeClassifier("string", minClassifier), schemaValidationChange),
-    "/pattern": simpleRule(typeClassifier("string", constraintGeneralizationClassifyRule), schemaValidationChange),
+    "/maxLength": simpleRule(v(typeClassifier("string", maxClassifier)), schemaValidationChange),
+    "/minLength": simpleRule(v(typeClassifier("string", minClassifier)), schemaValidationChange),
+    "/pattern": simpleRule(v(typeClassifier("string", constraintGeneralizationClassifyRule)), schemaValidationChange),
     "/maxItems": simpleRule(typeClassifier("array", countMaxClassifier("array")), schemaValidationChange),
     "/minItems": simpleRule(typeClassifier("array", minClassifier), schemaValidationChange),
     "/uniqueItems": simpleRule(typeClassifier("array", booleanClassifier), schemaValidationChange),
@@ -173,17 +176,17 @@ export const jsonSchemaRules = ({
     "/enum": {
       // the schema became an enum (request: every other value is rejected) or stopped being one (response: a client
       // with an exhaustive switch may receive other values, POLICY-05 risky): one keyword diff (ISSUE-87 (fixed))
-      $: x(enumKeywordClassifyRule),
+      $: x(v(enumKeywordClassifyRule)),
       mapping: enumMappingResolver,
       annotate: enumKeywordChange,
-      "/*": { $: x(enumItemClassifyRule), annotate: schemaKeyItemChange, compare: valueCompareResolver },
+      "/*": { $: x(v(enumItemClassifyRule, 2, true)), annotate: schemaKeyItemChange, compare: valueCompareResolver },
     },
-    "/const": simpleRule(constraintValueClassifyRule, jsonSchemaKeyChange),
+    "/const": simpleRule(v(constraintValueClassifyRule), jsonSchemaKeyChange),
     "/type": {
-      $: x(typeChangeClassifyRule),
+      $: x(v(typeChangeClassifyRule)),
       annotate: jsonSchemaKeyChange,
       mapping: enumMappingResolver,
-      "/*": { $: x(typeItemClassifyRule), annotate: schemaKeyItemChange },
+      "/*": { $: x(v(typeItemClassifyRule, 2)), annotate: schemaKeyItemChange },
     },
     // the subtree of `not` is read in the opposite direction; the `not` node itself is classified in the enclosing
     // direction (it is read in the opposite scope, hence the reversed slots): adding a negation narrows the schema
