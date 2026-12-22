@@ -448,20 +448,19 @@ export const jsonSchemaMergeAllOf =
       : after
     // the references the merge inlined close a cycle when met again below this node (ISSUE-440); the node holds its
     // written value while the merged value is normalized
-    const bRefs = bMerge ? recordAllOfInlined(ctx, "before", before, [ctx.before.value, _before]) : undefined
-    const aRefs = aMerge ? recordAllOfInlined(ctx, "after", after, [ctx.after.value, _after]) : undefined
+    const bRefs = bMerge ? recordAllOfInlined(ctx, "before", before, ctx.before.value) : undefined
+    const aRefs = aMerge ? recordAllOfInlined(ctx, "after", after, ctx.after.value) : undefined
     // a `$ref` on the other side is compared by its resolved content (normalized then)
-    if (isRefNode(_before) || isRefNode(_after)) {
-      return [_before, _after]
-    }
-    for (const transform of normalize) {
-      ;[_before, _after] = transform(_before, _after, ctx)
+    if (!isRefNode(_before) && !isRefNode(_after)) {
+      for (const transform of normalize) {
+        ;[_before, _after] = transform(_before, _after, ctx)
+      }
     }
     if (bRefs) {
-      markInlined(ctx, "before", bRefs, [_before])
+      markInlined(ctx, "before", bRefs, _before)
     }
     if (aRefs) {
-      markInlined(ctx, "after", aRefs, [_after])
+      markInlined(ctx, "after", aRefs, _after)
     }
     return [_before, _after]
   }

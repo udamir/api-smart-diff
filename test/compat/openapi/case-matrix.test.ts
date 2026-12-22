@@ -1177,6 +1177,62 @@ const cases: CompatCase[] = [
       },
     ],
   },
+  {
+    // ISSUE-440 follow-up: a reference the allOf merge inlined was kept opaque wherever it was used below the merge
+    kind: "doc",
+    id: "OAS-CMX-038",
+    area: "refs-components",
+    title: "a component merged by allOf and also used by a property next to that allOf",
+    before: "Issue: { allOf: [Base], properties: { parent: Base, list: items Base } }",
+    after: "Base.id type string -> integer",
+    rationale:
+      "Base is no cycle: each use is expanded, so the type change is reported at the merged Issue and at both properties, as well as at the components",
+    annotation: "names the property",
+    sources: [{ tool: "asd", ref: "temp/case-matrix-fixes/sib (sibling usage of a component inlined by allOf)" }],
+    docs: [false, true].map((changed) => ({
+      openapi: "3.0.0",
+      info,
+      paths: {
+        "/a": {
+          get: {
+            responses: {
+              200: {
+                description: "ok",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Issue" } } },
+              },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          Issue: {
+            allOf: [{ $ref: "#/components/schemas/Base" }],
+            properties: {
+              parent: { $ref: "#/components/schemas/Base" },
+              list: { type: "array", items: { $ref: "#/components/schemas/Base" } },
+            },
+          },
+          Base: { type: "object", properties: { id: { type: changed ? "integer" : "string" } } },
+        },
+      },
+    })) as [unknown, unknown],
+    expect: [
+      {
+        at: [
+          "components/schemas/Base/properties/id/type",
+          "components/schemas/Issue/properties/id/type",
+          `${RESPONSE}/properties/id/type`,
+          `${RESPONSE}/properties/parent/properties/id/type`,
+          `${RESPONSE}/properties/list/items/properties/id/type`,
+        ],
+        action: "replace",
+        type: breaking,
+        mentions: ["id"],
+        count: 5,
+      },
+    ],
+  },
 ]
 
 runCases("openapi", "case-matrix", cases, import.meta.filename)
