@@ -394,8 +394,13 @@ export const combinaryCompareResolver: CompareResolver = (ctx) => {
 
     compared.diffs.forEach((diff, i) => {
       const relative = diff.path.slice(before.path.length + 1)
-      if (relative.length && isLifted(relative[0])) {
-        const remapped: Diff = { ...diff, path: [...parentPath, ...relative] }
+      const lifted = !relative.length
+        ? undefined
+        : isLifted(relative[0])
+          ? relative
+          : liftedItemPath(ctx, siblings, bBranch, aBranch, diff, relative)
+      if (lifted) {
+        const remapped: Diff = { ...diff, path: [...parentPath, ...lifted] }
         const id = `${remapped.action}|${remapped.path.join("\u0000")}`
         if (reported.has(id)) {
           return
@@ -485,6 +490,62 @@ export const combinaryCompareResolver: CompareResolver = (ctx) => {
     rootMergeMeta: !arrayMeta && Object.keys(rootArrayMeta).length ? { array: rootArrayMeta } : undefined,
   } as CompareResult
 }
+
+/**
+ * The path below the combinator's parent of a diff inside a branch that declares a lifted keyword itself, when the diff
+ * is about an item of the parent's keyword (ISSUE-425): the branch compares the merge of both, so an item added next to
+ * the combinator showed up in the branch's merged list at a path that exists in neither document. An item of a list
+ * keyword (`required`, `enum`, `type`) belongs to the parent when its value is in the parent's list on that side and
+ * not in the branch's own; an entry of a map keyword (`properties`, `patternProperties`, `dependentRequired`, …) when
+ * its name is in the parent's map and not in the branch's own. The path takes the parent's index or name.
+ */
+const liftedItemPath = (
+  ctx: CompareContext,
+  siblings: Set<string>,
+  bBranch: unknown,
+  aBranch: unknown,
+  diff: Diff,
+  relative: (string | number)[],
+): (string | number)[] | undefined => {
+  const key = relative[0]
+  if (relative.length < 2 || !isString(key) || !siblings.has(key)) {
+    return
+  }
+  const bParent = getKeyValue(ctx.before.up?.source, key)
+  const aParent = getKeyValue(ctx.after.up?.source, key)
+  const bOwn = getKeyValue(bBranch, key)
+  const aOwn = getKeyValue(aBranch, key)
+  if (isArray(bParent) || isArray(aParent)) {
+    if (relative.length !== 2) {
+      return
+    }
+    // the parent's index of the item on the side it is on (the after side for an added or replacing item)
+    const indexIn = (parent: unknown, own: unknown, value: unknown): number => {
+      if (!isArray(parent) || (isArray(own) && own.some((item) => deepEqual(item, value)))) {
+        return -1
+      }
+      return parent.findIndex((item) => deepEqual(item, value))
+    }
+    const index =
+      diff.action === "remove" ? indexIn(bParent, bOwn, diff.before) : indexIn(aParent, aOwn, diff.after)
+    return index < 0 ? undefined : [key, index]
+  }
+  if (isPlainObject(bParent) || isPlainObject(aParent)) {
+    const name = relative[1]
+    const inParent = (parent: unknown, own: unknown) =>
+      isPlainObject(parent) && hasOwn(parent, name) && !(isPlainObject(own) && hasOwn(own, name))
+    const lifted =
+      relative.length === 2 && diff.action === "add"
+        ? inParent(aParent, aOwn)
+        : relative.length === 2 && diff.action === "remove"
+          ? inParent(bParent, bOwn)
+          : inParent(bParent, bOwn) || inParent(aParent, aOwn)
+    return lifted ? relative : undefined
+  }
+  return
+}
+
+const hasOwn = (value: Record<string, unknown>, key: string | number) => Object.hasOwn(value, key)
 
 // schema keywords next to the combinator in either original parent node (except the combinator itself and the allowed
 // siblings): the keys the normalization lifts into every branch (a key that is no schema keyword stays at the parent

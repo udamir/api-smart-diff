@@ -401,3 +401,73 @@ describe("Block B3 — unknown keys next to a combinator (ISSUE-424)", () => {
     ])
   })
 })
+
+// ISSUE-425 (fixed): a keyword next to a combinator is lifted into every branch and its changes are reported once, at
+// the parent; a branch that declares the keyword itself kept every change of the merged value in the branch, so an item
+// added next to the oneOf was reported twice, once at a path that exists in neither document (`oneOf/0/required/2`)
+describe("Block B3 — a keyword next to a combinator that a branch also declares (ISSUE-425)", () => {
+  const str = { type: "string" }
+  const doc = (version: string, response: boolean, schema: unknown) => ({
+    openapi: version,
+    info: { title: "t", version: "1" },
+    paths: {
+      "/p": response
+        ? { get: { responses: { 200: { description: "ok", content: { "application/json": { schema } } } } } }
+        : { post: { requestBody: { content: { "application/json": { schema } } }, responses: {} } },
+    },
+  })
+  const prefix = (response: boolean) =>
+    response
+      ? "paths//p/get/responses/200/content/application/json/schema/"
+      : "paths//p/post/requestBody/content/application/json/schema/"
+  const run = (version: string, response: boolean, before: unknown, after: unknown) =>
+    apiCompare(doc(version, response, before), doc(version, response, after), { metaKey }).diffs.map((d) => [
+      d.path.join("/").replace(prefix(response), ""),
+      d.action,
+      d.type,
+    ])
+  const owner = { type: "object", required: ["memberId", "memberName"], properties: { eventType: str, memberId: str } }
+  const other = { type: "object", properties: { eventType: str } }
+
+  for (const version of ["3.0.3", "3.1.0"]) {
+    for (const response of [false, true]) {
+      const where = `${version} ${response ? "response" : "request"}`
+      const added = response ? nonBreaking : breaking
+      // as for the same keyword without a combinator (a required property dropped from a response is risky, POLICY-03)
+      const declared = { type: "object", properties: { eventType: str } }
+      const removed = run(version, response, { ...declared, required: ["eventType"] }, declared)[0][2]
+      for (const combiner of ["oneOf", "anyOf"]) {
+        it(`B3.29 ${where}: required added next to a ${combiner} whose branch has its own required: one diff`, () => {
+          const before = { type: "object", [combiner]: [owner, other] }
+          const after = { type: "object", required: ["eventType"], [combiner]: [owner, other] }
+          expect(run(version, response, before, after)).toEqual([["required/0", "add", added]])
+          expect(run(version, response, after, before)).toEqual([["required/0", "remove", removed]])
+        })
+      }
+
+      it(`B3.30 ${where}: every branch declares required: one diff at the parent`, () => {
+        const branches = [owner, { ...other, required: ["eventType"] }]
+        const before = { type: "object", required: ["a"], oneOf: branches }
+        const after = { type: "object", required: ["a", "memberId"], oneOf: branches }
+        expect(run(version, response, before, after)).toEqual([["required/1", "add", added]])
+      })
+
+      it(`B3.31 ${where}: a property added next to a oneOf whose branches declare properties: one diff`, () => {
+        const branches = [owner, other]
+        const before = { type: "object", properties: { a: str }, oneOf: branches }
+        const after = { type: "object", properties: { a: str, c: str }, oneOf: branches }
+        expect(run(version, response, before, after)).toEqual([["properties/c", "add", nonBreaking]])
+      })
+
+      it(`B3.32 ${where}: a required item added inside a branch stays at the branch`, () => {
+        const before = { type: "object", required: ["eventType"], oneOf: [owner, other] }
+        const after = {
+          type: "object",
+          required: ["eventType"],
+          oneOf: [{ ...owner, required: ["memberId", "memberName", "x"] }, other],
+        }
+        expect(run(version, response, before, after)).toEqual([["oneOf/0/required/2", "add", added]])
+      })
+    }
+  }
+})

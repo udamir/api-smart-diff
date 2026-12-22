@@ -725,12 +725,59 @@ const own: SchemaCase[] = [
       schema: [
         { description: "Same" },
         {
-          anyOf: ["boolean", "string", "number", "integer", "object", "array", ...(dialect === "3.1" ? ["null"] : [])].map(
-            (type) => ({ description: "Same", type, ...(type === "array" ? { items: { description: "Item" } } : {}) }),
-          ),
+          anyOf: [
+            "boolean",
+            "string",
+            "number",
+            "integer",
+            "object",
+            "array",
+            ...(dialect === "3.1" ? ["null"] : []),
+          ].map((type) => ({
+            description: "Same",
+            type,
+            ...(type === "array" ? { items: { description: "Item" } } : {}),
+          })),
         },
       ],
       expect: [{ at: "", action: "replace", type: annotation, mentions: [/equivalent/] }],
+    }),
+  ),
+  // ISSUE-425 (fixed): the branch with its own `required` reported the item again at `oneOf/0/required/2`
+  ...(["3.0", "3.1"] as const).map((dialect) =>
+    body({
+      id: id(),
+      title: `${dialect}: required added next to a oneOf whose branch declares required itself`,
+      before: "object, oneOf [{ object, required [memberId, memberName] }, { object }]",
+      after: "object, required [eventType], oneOf [the same branches]",
+      rationale:
+        "every alternative now requires `eventType`: one change of the schema, request breaking, response non-breaking",
+      annotation: "names the property made required and the location",
+      sources: [
+        {
+          tool: "fork",
+          ref: "test/bugs.test.ts should report single diff when required property is changed for the combiner",
+        },
+      ],
+      dialect,
+      schema: [
+        {
+          type: "object",
+          oneOf: [
+            obj({ eventType: s, memberId: s, memberName: s }, { required: ["memberId", "memberName"] }),
+            obj({ eventType: s }),
+          ],
+        },
+        {
+          type: "object",
+          required: ["eventType"],
+          oneOf: [
+            obj({ eventType: s, memberId: s, memberName: s }, { required: ["memberId", "memberName"] }),
+            obj({ eventType: s }),
+          ],
+        },
+      ],
+      expect: [{ at: "required/0", action: "add", type: rr(breaking, nonBreaking), count: 1, mentions: ["eventType"] }],
     }),
   ),
 ]
