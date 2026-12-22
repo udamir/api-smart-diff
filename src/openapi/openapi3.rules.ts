@@ -101,6 +101,7 @@ import { enumMappingResolver } from "../jsonSchema"
 import { openApiProfile } from "./openapi3.profile"
 import { isObject, isString } from "../utils"
 import { openApiRenames, repointedOpenApiReference } from "./openapi3.utils"
+import { wireItemsRules, wireRule, wireTypeRules } from "./openapi3.wire"
 
 const paramRule = (classify: ClassifyRule) => ({ $: classify, annotate: parameterChangeAnnotation })
 const documentAnnotationRule: CompareRules = { $: allAnnotation, annotate: documentChangeAnnotation }
@@ -172,14 +173,15 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
     "/name": paramRule(parameterNameClassifyRule),
     "/in": paramRule(fixed([nonBreaking, breaking, breaking])),
     // a parameter switching between `schema` and `content` changes its serialization: breaking either way
+    // the type, items and nullable of a parameter schema are read on the wire, by what the serialized text accepts
+    // (POLICY-162, ISSUE-472)
     "/schema": staticRules(() => ({
       ...schemaRules,
       kind: SCHEMA_KIND,
       $: fixed(allBreaking as any),
-      "/type": {
-        ...(schemaRules["/type"] as CompareRules),
-        $: paramSchemaTypeClassifyRule,
-      },
+      "/type": wireTypeRules(schemaRules["/type"] as CompareRules, paramSchemaTypeClassifyRule),
+      "/items": wireItemsRules(schemaRules["/items"]) as CompareRules,
+      ...(schemaRules["/nullable"] ? { "/nullable": wireRule(schemaRules["/nullable"] as CompareRules) } : {}),
     })),
     "/content": contentRules,
     "/explode": paramRule(parameterExplodeClassifyRule),

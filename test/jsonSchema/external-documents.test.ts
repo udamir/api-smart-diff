@@ -1,4 +1,4 @@
-import { apiCompare, breaking } from "../../src"
+import { apiCompare, breaking, nonBreaking } from "../../src"
 
 // ISSUE-433 (fixed): a local reference (`#/...`) written inside an external document was resolved against the main
 // document: a change there was lost without an error (or a valid reference reported as unresolvable)
@@ -97,6 +97,13 @@ describe("local references inside an external document (ISSUE-433)", () => {
       { "common.yaml": common("string") },
     ])
     expect(result.errors).toEqual([])
-    expect(result.diffs).toEqual([`replace ${breaking} paths//pets/get/parameters/0/schema/type`])
+    // POLICY-162 (owner decision Q3): integer -> string is a widening on the wire (the former expectation was breaking)
+    expect(result.diffs).toEqual([`replace ${nonBreaking} paths//pets/get/parameters/0/schema/type`])
+    // the wire model reads the schema of the external document: string -> integer narrows it
+    const narrowed = run(doc, structuredClone(doc), [
+      { "common.yaml": common("string") },
+      { "common.yaml": common("integer") },
+    ])
+    expect(narrowed.diffs).toEqual([`replace ${breaking} paths//pets/get/parameters/0/schema/type`])
   })
 })

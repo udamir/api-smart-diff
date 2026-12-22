@@ -1481,6 +1481,178 @@ const cases: CompatCase[] = [
       ],
     },
   },
+  // ISSUE-472 (fixed) / POLICY-162 (owner decision Q3): a serialized parameter is classified by what the wire accepts under
+  // its style / explode: a scalar text of a narrower class (integer ⊂ number ⊂ string, boolean ⊂ string) is accepted,
+  // a scalar is a one-item array when it is sent as one occurrence (repeated serializations) or its text cannot hold
+  // the delimiter; a string scalar of a delimited parameter, a removed null, an array that becomes a scalar or a
+  // constraint on the new side stay breaking
+  (() => {
+    const W = "paths/~1pets~1{p}/get/parameters/0"
+    const variants: [string, string, Record<string, unknown>, unknown, unknown][] = [
+      [
+        "query-union-to-array",
+        "query",
+        {},
+        { type: ["string", "integer"] },
+        { type: "array", items: { type: "string" } },
+      ],
+      ["query-integer-to-string", "query", {}, { type: "integer" }, { type: "string" }],
+      ["query-string-to-integer", "query", {}, { type: "string" }, { type: "integer" }],
+      ["query-union-to-string", "query", {}, { type: ["string", "integer"] }, { type: "string" }],
+      ["query-null-removed", "query", {}, { type: ["string", "null"] }, { type: "string" }],
+      [
+        "query-items-integer-to-string",
+        "query",
+        {},
+        { type: "array", items: { type: "integer" } },
+        { type: "array", items: { type: "string" } },
+      ],
+      ["query-array-to-string", "query", {}, { type: "array", items: { type: "string" } }, { type: "string" }],
+      [
+        "query-union-to-constrained-array",
+        "query",
+        {},
+        { type: ["string", "integer"] },
+        { type: "array", items: { type: "string", maxLength: 3 } },
+      ],
+      [
+        "form-not-exploded-integer-to-array",
+        "query",
+        { explode: false },
+        { type: "integer" },
+        { type: "array", items: { type: "integer" } },
+      ],
+      [
+        "form-not-exploded-string-to-array",
+        "query",
+        { explode: false },
+        { type: "string" },
+        { type: "array", items: { type: "string" } },
+      ],
+      [
+        "pipe-items-integer-to-string",
+        "query",
+        { style: "pipeDelimited", explode: false },
+        { type: "array", items: { type: "integer" } },
+        { type: "array", items: { type: "string" } },
+      ],
+      ["header-string-to-array", "header", {}, { type: "string" }, { type: "array", items: { type: "string" } }],
+      ["header-integer-to-array", "header", {}, { type: "integer" }, { type: "array", items: { type: "integer" } }],
+      [
+        "path-label-exploded-number-to-array",
+        "path",
+        { style: "label", explode: true },
+        { type: "number" },
+        { type: "array", items: { type: "number" } },
+      ],
+      [
+        "path-label-number-to-array",
+        "path",
+        { style: "label" },
+        { type: "number" },
+        { type: "array", items: { type: "number" } },
+      ],
+      ["path-integer-to-string", "path", {}, { type: "integer" }, { type: "string" }],
+      [
+        "matrix-exploded-string-to-array",
+        "path",
+        { style: "matrix", explode: true },
+        { type: "string" },
+        { type: "array", items: { type: "string" } },
+      ],
+      ["cookie-boolean-to-string", "cookie", {}, { type: "boolean" }, { type: "string" }],
+    ]
+    const wireDoc = (location: string, extra: Record<string, unknown>, schema: unknown) =>
+      oas({
+        "/pets/{p}": {
+          get: op({
+            parameters: [
+              { name: "p", in: location, ...(location === "path" ? { required: true } : {}), ...extra, schema },
+            ],
+          }),
+        },
+      })
+    return {
+      kind: "doc",
+      id: "OAS-PARAM-057",
+      title: "parameter schema type changed in a way the serialized text still accepts (or not)",
+      before: "query / header / path / cookie parameter p with a scalar, union or array schema, per style and explode",
+      after: "another scalar, union or array schema",
+      rationale:
+        "a parameter reaches the server as text: a change is breaking only when a text that was accepted (with the same meaning) is rejected",
+      annotation: "names the parameter",
+      sources: [
+        { tool: "oasdiff", ref: "data/cases::type/request-query-param-multi-type-to-form-explode-array-safe" },
+        { tool: "asd", ref: "temp/open-questions/REPORT.md Q3" },
+      ],
+      docs: Object.fromEntries(
+        variants.map(([name, location, extra, before, after]) => [
+          name,
+          [wireDoc(location, extra, before), wireDoc(location, extra, after)],
+        ]),
+      ) as Record<string, [unknown, unknown]>,
+      expect: {
+        "query-union-to-array": [
+          { at: `${W}/schema/type/1`, action: "remove", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/type/0`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "query-integer-to-string": [
+          { at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "query-string-to-integer": [{ at: `${W}/schema/type`, action: "replace", type: breaking, mentions: ["`p`"] }],
+        "query-union-to-string": [{ at: `${W}/schema/type/1`, action: "remove", type: nonBreaking, mentions: ["`p`"] }],
+        "query-null-removed": [{ at: `${W}/schema/type/1`, action: "remove", type: breaking, mentions: ["`p`"] }],
+        "query-items-integer-to-string": [
+          { at: `${W}/schema/items/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "query-array-to-string": [
+          { at: `${W}/schema/items`, action: "remove", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/type`, action: "replace", type: breaking, mentions: ["`p`"] },
+        ],
+        "query-union-to-constrained-array": [
+          { at: `${W}/schema/type/1`, action: "remove", type: breaking, mentions: ["`p`"] },
+          { at: `${W}/schema/type/0`, action: "replace", type: breaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "form-not-exploded-integer-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "form-not-exploded-string-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: breaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "pipe-items-integer-to-string": [
+          { at: `${W}/schema/items/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "header-string-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: breaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "header-integer-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "path-label-exploded-number-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: breaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "path-label-number-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "path-integer-to-string": [{ at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] }],
+        "matrix-exploded-string-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "cookie-boolean-to-string": [
+          { at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+        ],
+      },
+    } as CompatCase
+  })(),
 ]
 
 runCases("openapi", "parameters", cases, import.meta.filename)

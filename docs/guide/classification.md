@@ -49,6 +49,14 @@ A change is breaking when a client that worked with the before version can fail 
 
 The API grew in a way existing clients cannot notice: an optional parameter or property, a new operation, path, response or message, a looser request constraint (`maxLength` raised, an enum value added to a request), a property removed from a response that was optional anyway (clients must already cope with its absence).
 
+### Parameters on the wire
+
+A query, header, path or cookie parameter reaches the server as text, serialized by its `style` and `explode`. Its schema `type`, `items` and `nullable` are classified by the texts the parameter accepts, not by JSON types:
+
+- every integer is a number and every integer, number or boolean is a string on the wire, so `integer` → `string` or `[string, integer]` → `string` is non-breaking in a request;
+- a single value is a one-item array when it is sent as one occurrence (`form`, `matrix`, `spaceDelimited`, `pipeDelimited` with `explode: true`: `?id=5` is `[5]`), or when its text cannot contain the delimiter of a delimited style (`simple`, `label`, or the others with `explode: false`): `integer` → `array` of integers is non-breaking everywhere, `string` → `array` of strings only with an exploded style (`a,b` would be read as two items);
+- an array that becomes a scalar, a removed `null`, a narrower class (`string` → `integer`) and any constraint of the new schema (`maxLength`, `pattern`, `enum`, `format`, …) keep the class of the JSON Schema rule, and so does a `deepObject` parameter or one whose `style` / `explode` changes.
+
 ## Deprecated
 
 A deprecation flag or reason added, changed or removed (`deprecated: true` on an operation, parameter, header, schema or security scheme, a GraphQL deprecation). Nothing breaks yet; the removal that follows will be breaking — removal after deprecation is still breaking.
