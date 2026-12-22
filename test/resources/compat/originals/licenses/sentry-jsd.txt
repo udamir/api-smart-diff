@@ -1,0 +1,1 @@
+getsentry/json-schema-diff declares `license = "Apache-2.0"` in Cargo.toml (commit b06e6f41cc8764407f47867b748c2ba171b4a9f9) and ships no license file; the Apache License 2.0 text is in licenses/oasdiff.txt.

@@ -1,5 +1,5 @@
 {
-  "about": "Harvested commit (or npm version) of every source of the compatibility corpus, phase H (2026-11-15). A later re-harvest diffs each repository from `commit` to its new HEAD and adds the new rule ids / change types / tests to the checklists of this directory. Fixtures are re-authored, never copied; no document was sent to a hosted service.",
+  "about": "Harvested commit (or npm version) of every source of the compatibility corpus, phase H (2026-11-15). A later re-harvest diffs each repository from `commit` to its new HEAD and adds the new rule ids / change types / tests to the checklists of this directory. Fixtures of the case tables are re-authored, never copied (the original documents run only in test/compat/originals, section `originals`); no document was sent to a hosted service.",
   "sources": [
     {
       "tool": "oasdiff",
@@ -167,5 +167,200 @@
       "status": "internal",
       "used": "benchmark change sets P*, G*, A*, J*, Q*, R* of the main worktree (bench/fixtures)"
     }
-  ]
+  ],
+  "originals": {
+    "about": "Original test cases of other diff tools imported verbatim (documents as the cross-tool case matrix of 2026-12-22 materialized them) and run by test/compat/originals; every original id is a row of the checklist case-matrix-originals.json (key cmx), skipped ones are listed with their reason in not-applicable.cmx.json. Azure openapi-diff and swagger-diff compare Swagger 2.0 only (not applicable); andrew/json-schema-diff has no comparing test.",
+    "sources": [
+      {
+        "tool": "oasdiff",
+        "repository": "https://github.com/oasdiff/oasdiff",
+        "commit": "3e72c90f6c3b6d2f13a7e6ffe87d2c0712a20cdb",
+        "date": "2026-12-22",
+        "license": "Apache-2.0",
+        "table": "test/resources/compat/originals/oasdiff.json",
+        "imported": 1033,
+        "skipped": {
+          "Swagger 2.0 documents or documents that could not be loaded": 2
+        }
+      },
+      {
+        "tool": "libopenapi",
+        "repository": "https://github.com/pb33f/libopenapi",
+        "commit": "0987568b9cc8b4fbd440b3cf4fb742d2995fce38",
+        "date": "2026-12-21",
+        "license": "MIT",
+        "table": "test/resources/compat/originals/libopenapi.json",
+        "imported": 823,
+        "skipped": {
+          "Swagger 2.0 documents or documents that could not be loaded": 109,
+          "the materialized documents are identical (the originating test edits the model in memory or reads files the extractor could not reproduce)": 56,
+          "the documents reference external files that were not materialized": 34,
+          "asd cannot load the documents (no documents)": 9
+        }
+      },
+      {
+        "tool": "openapi-changes",
+        "repository": "https://github.com/pb33f/openapi-changes",
+        "commit": "0bced19ac25018587ebffe4119ab29b82d1b1e33",
+        "date": "2026-12-20",
+        "license": "Apache-2.0",
+        "table": "test/resources/compat/originals/openapi-changes.json",
+        "imported": 22,
+        "skipped": {
+          "Swagger 2.0 documents or documents that could not be loaded": 1
+        }
+      },
+      {
+        "tool": "libasyncapi",
+        "repository": "https://github.com/pb33f/libasyncapi",
+        "commit": "176cafe33957c5eb99c6d83037b637b666149871",
+        "date": "2026-11-01",
+        "license": "MIT",
+        "table": "test/resources/compat/originals/libasyncapi.json",
+        "imported": 112,
+        "skipped": {
+          "the materialized documents are identical (the originating test edits the model in memory or reads files the extractor could not reproduce)": 4
+        }
+      },
+      {
+        "tool": "openapi-diff",
+        "repository": "https://github.com/OpenAPITools/openapi-diff",
+        "commit": "10f9a78c8c1abe5eee499db6f21e1f47fc96a6ec",
+        "date": "2026-12-22",
+        "license": "Apache-2.0",
+        "table": "test/resources/compat/originals/openapitools.json",
+        "imported": 248,
+        "skipped": {
+          "Swagger 2.0 documents or documents that could not be loaded": 3,
+          "asd cannot load the documents (no documents)": 1
+        }
+      },
+      {
+        "tool": "criteo-openapi-comparator",
+        "repository": "https://github.com/criteo/openapi-comparator",
+        "commit": "f72c8f08bd384d2eb49df49c1a0d80e3273145eb",
+        "date": "2026-11-03",
+        "license": "Apache-2.0",
+        "table": "test/resources/compat/originals/criteo.json",
+        "imported": 82,
+        "skipped": {}
+      },
+      {
+        "tool": "anicca",
+        "repository": "https://github.com/xuorig/anicca",
+        "commit": "16b090874c9714562de846822b0c5868edc89106",
+        "date": "2021-09-22",
+        "license": "MIT",
+        "table": "test/resources/compat/originals/anicca.json",
+        "imported": 17,
+        "skipped": {}
+      },
+      {
+        "tool": "optic",
+        "repository": "https://github.com/opticdev/optic",
+        "commit": "a7bf21ebc3ff1fa19d167efb5cac44c5e9a2a456",
+        "date": "2025-08-10",
+        "license": "MIT",
+        "table": "test/resources/compat/originals/optic.json",
+        "imported": 151,
+        "skipped": {}
+      },
+      {
+        "tool": "asyncapi-diff",
+        "repository": "https://github.com/asyncapi/diff",
+        "commit": "2b322bf58906582a9dbf1f88f9fc632635341115",
+        "date": "2026-11-24",
+        "license": "Apache-2.0",
+        "table": "test/resources/compat/originals/asyncapi-diff.json",
+        "imported": 10,
+        "skipped": {}
+      },
+      {
+        "tool": "graphql-inspector",
+        "repository": "https://github.com/graphql-hive/graphql-inspector",
+        "commit": "2890a60ada5d80eb82e39caba56e81cb8f61f5a1",
+        "date": "2026-12-15",
+        "license": "MIT",
+        "table": "test/resources/compat/originals/graphql-inspector.json",
+        "imported": 239,
+        "skipped": {
+          "the SDL uses an undeclared directive; graphql-js rejects it for every tool": 1
+        }
+      },
+      {
+        "tool": "graphql-js",
+        "repository": "https://github.com/graphql/graphql-js",
+        "commit": "8a3febf159540033a2d68fc5addfd3de20ad998b",
+        "date": "2026-12-22",
+        "license": "MIT",
+        "table": "test/resources/compat/originals/graphql-js.json",
+        "imported": 58,
+        "skipped": {}
+      },
+      {
+        "tool": "graphql-schema-diff (fabsrc)",
+        "repository": "https://github.com/fabsrc/graphql-schema-diff",
+        "commit": "7e4d620e0190469678431a0c8f297c78a520b60d",
+        "date": "2024-08-27",
+        "license": "MIT",
+        "table": "test/resources/compat/originals/graphql-schema-diff.json",
+        "imported": 7,
+        "skipped": {}
+      },
+      {
+        "tool": "graphql-schema-diff (Ambro17)",
+        "repository": "https://github.com/Ambro17/graphql-schema-diff",
+        "commit": "7d2aa1c1b54b41512d5577ff22282408b06ad92a",
+        "date": "2025-11-29",
+        "license": "GPL-3.0",
+        "table": "test/resources/compat/originals/ambro17-gsd.json",
+        "imported": 113,
+        "skipped": {}
+      },
+      {
+        "tool": "json-schema-diff",
+        "repository": "npm json-schema-diff@1.0.0",
+        "commit": null,
+        "date": null,
+        "license": "Apache-2.0 (package.json)",
+        "table": "test/resources/compat/originals/json-schema-diff.json",
+        "imported": 322,
+        "skipped": {
+          "the originating schema uses Infinity, which JSON cannot carry": 4
+        }
+      },
+      {
+        "tool": "json-schema-diff (getsentry)",
+        "repository": "https://github.com/getsentry/json-schema-diff",
+        "commit": "b06e6f41cc8764407f47867b748c2ba171b4a9f9",
+        "date": "2026-11-03",
+        "license": "Apache-2.0 (Cargo.toml)",
+        "table": "test/resources/compat/originals/sentry-jsd.json",
+        "imported": 85,
+        "skipped": {}
+      },
+      {
+        "tool": "fork",
+        "repository": "https://github.com/Netcracker/qubership-apihub-api-diff",
+        "commit": "ce76b66795f88a32dfb688bb222dbc2ddabe1fa5",
+        "date": "2026-10-05",
+        "license": "Apache-2.0",
+        "table": "test/resources/compat/originals/fork.json",
+        "imported": 4371,
+        "skipped": {
+          "not a GraphApi 1.0 document (the fork's dialect lists usage directives as a map)": 4
+        }
+      },
+      {
+        "tool": "compat-suites",
+        "repository": "https://github.com/Netcracker/qubership-apihub-compatibility-suites",
+        "commit": "9e5afb286a9ad65036da98f119e04898a43c4fe5",
+        "date": "2026-10-05",
+        "license": "Apache-2.0",
+        "table": "test/resources/compat/originals/compat-suites.json",
+        "imported": 1767,
+        "skipped": {}
+      }
+    ]
+  }
 }
