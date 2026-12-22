@@ -1110,7 +1110,7 @@ export const compare: CompareEngine = (before, after, options = {}, context = {}
   }
   const { diffs, merged, rootMergeMeta } = result
   if (session.sourcePaths) {
-    finishSourcePaths(diffs)
+    finishSourcePaths(session, diffs, result.contexts)
   }
 
   return {

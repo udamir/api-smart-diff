@@ -290,7 +290,6 @@ const completeDiff = (_diff: Diff, ctx: CompareContext): Diff => {
     }
   }
 
-  // (the last key added, so that removing it when the paths are added keeps the diff a fast object)
   if (ctx.session.sourcePaths) {
     deferSourcePaths(_diff, ctx)
   }

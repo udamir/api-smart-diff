@@ -105,6 +105,8 @@ export interface SourcePathState {
   segments: Map<string, string>
   // merge output values -> the written locations of the value (key "") or of its primitive children (by key)
   merged: WeakMap<object, Map<string | number, Place[] | undefined>>
+  // diffs whose paths are not computed yet -> their context
+  pending: WeakMap<Diff, CompareContext>
 }
 
 // documents an engine compares in place of an input (a copy with values filled in) -> the input document
@@ -127,6 +129,7 @@ export const createSourcePathState = (): SourcePathState => ({
   roots: { before: undefined, after: undefined },
   segments: new Map(),
   merged: new WeakMap(),
+  pending: new WeakMap(),
 })
 
 // the most indirections followed for one step (`$ref` chains, copies of copies)
@@ -614,6 +617,8 @@ interface Place {
   value: unknown
   // the location stands for the nearest written ancestor of the value
   ancestor: boolean
+  // the formatted location, per side (once computed)
+  text: Record<CompareSide, string | undefined> | undefined
 }
 
 const placeOfFrame = (frame: Frame): Place => {
@@ -622,7 +627,14 @@ const placeOfFrame = (frame: Frame): Place => {
   while (f.virtual && f.up) {
     f = f.up
   }
-  return { document: f.document, path: undefined, frame: f, value: f.value, ancestor: !frame.written || frame.virtual }
+  return {
+    document: f.document,
+    path: undefined,
+    frame: f,
+    value: f.value,
+    ancestor: !frame.written || frame.virtual,
+    text: undefined,
+  }
 }
 
 /**
@@ -640,15 +652,16 @@ const placesOf = (session: CompareSession, side: CompareSide, frame: Frame, hops
   while (f.virtual && f.up && f.up.record === record) {
     f = f.up
   }
-  const full = pathOf(f)
-  if (!full.length) {
+  if (f.path?.length === 0) {
     return placesOf(session, side, base, hops + 1)
   }
-  const found = mergedPlaces(session, side, record, full, hops)
+  const found = mergedPlaces(session, side, record, f, hops)
   if (!found) {
-    return placesOf(session, side, base, hops + 1).map((place) => ({ ...place, ancestor: true }))
+    return placesOf(session, side, base, hops + 1).map((place) => ({ ...place, ancestor: true, text: undefined }))
   }
-  return ancestor ? found.map((place) => (place.ancestor ? place : { ...place, ancestor: true })) : found
+  return ancestor
+    ? found.map((place) => (place.ancestor ? place : { ...place, ancestor: true, text: undefined }))
+    : found
 }
 
 /**
@@ -660,32 +673,52 @@ const mergedPlaces = (
   session: CompareSession,
   side: CompareSide,
   record: MergeRecord,
-  path: JsonPath,
+  frame: Frame,
   hops: number,
 ): Place[] | undefined => {
   const state = session.sourcePaths as SourcePathState
-  // the memo key: the container at `path`, or its parent and the last key for a primitive
+  // the memo key: the container at the frame's path, or its parent and the last key for a primitive (read from the
+  // frame, whose value is the value of the output at its path: the path is built on a miss only)
+  let owner: unknown
+  let memoKey: string | number = ""
+  if (isContainer(frame.value)) {
+    owner = frame.value
+  } else if (frame.parent && !frame.path) {
+    owner = isContainer(frame.parent.value) ? frame.parent.value : undefined
+    memoKey = frame.key as string | number
+  } else {
+    ;[owner, memoKey] = memoKeyAt(record, pathOf(frame))
+  }
+  if (checkRemerge) {
+    const [atOwner, atKey] = memoKeyAt(record, pathOf(frame))
+    if (atOwner !== owner || (owner !== undefined && atKey !== memoKey)) {
+      throw new Error("sourcePaths: a frame's value is not the value of the merge output at its path")
+    }
+  }
+  let memo = owner ? state.merged.get(owner as object) : undefined
+  if (memo?.has(memoKey)) {
+    return memo.get(memoKey)
+  }
+  const places = computeMergedPlaces(session, side, record, pathOf(frame), hops)
+  if (owner) {
+    if (!memo) {
+      memo = new Map()
+      state.merged.set(owner as object, memo)
+    }
+    memo.set(memoKey, places)
+  }
+  return places
+}
+
+// the memo key of the value at a path of a merge output
+const memoKeyAt = (record: MergeRecord, path: JsonPath): [unknown, string | number] => {
   let parent: unknown = record.output
   for (let i = 0; i < path.length - 1 && isContainer(parent); i++) {
     parent = childOf(parent, path[i])
   }
   const last = path[path.length - 1]
   const target = childOf(parent, last)
-  const owner = isContainer(target) ? target : isContainer(parent) ? parent : undefined
-  const memoKey = owner === target ? "" : last
-  let memo = owner ? state.merged.get(owner) : undefined
-  if (memo?.has(memoKey)) {
-    return memo.get(memoKey)
-  }
-  const places = computeMergedPlaces(session, side, record, path, hops)
-  if (owner) {
-    if (!memo) {
-      memo = new Map()
-      state.merged.set(owner, memo)
-    }
-    memo.set(memoKey, places)
-  }
-  return places
+  return isContainer(target) ? [target, ""] : [isContainer(parent) ? parent : undefined, last]
 }
 
 const computeMergedPlaces = (
@@ -723,12 +756,12 @@ const computeMergedPlaces = (
         walk = next
       }
       for (const place of placesOf(session, side, walk.frame, hops + 1)) {
-        out.push(lost ? { ...place, ancestor: true } : place)
+        out.push(lost ? { ...place, ancestor: true, text: undefined } : place)
       }
     } else if (documentName(session, side, location.document) !== undefined) {
       const document = inputOf(location.document)
       const path = location.path
-      out.push({ document, path, frame: undefined, value: valueAt(document, path), ancestor: lost })
+      out.push({ document, path, frame: undefined, value: valueAt(document, path), ancestor: lost, text: undefined })
     }
   }
   return out.length ? out : undefined
@@ -814,11 +847,18 @@ const pointerOf = (state: SourcePathState, frame: Frame): string => {
 
 const placePath = (place: Place): JsonPath => place.path ?? pathOf(place.frame as Frame)
 
+// (memoized per place and side: the places in merge outputs are shared by the diffs below the same merged value)
 const formatPlace = (session: CompareSession, side: CompareSide, place: Place): string => {
+  const known = place.text?.[side]
+  if (known !== undefined) {
+    return known
+  }
   const state = session.sourcePaths as SourcePathState
   const name = documentName(session, side, place.document) ?? ""
   const pointer = place.frame ? pointerOf(state, place.frame) : pointerOfPath(state, place.path as JsonPath)
-  return `${name}#${pointer}`
+  const text = `${name}#${pointer}`
+  ;(place.text ??= { before: undefined, after: undefined })[side] = text
+  return text
 }
 
 const samePath = (a: JsonPath, b: JsonPath): boolean => {
@@ -862,30 +902,43 @@ const pickAbsent = (places: Place[], other: Place | undefined): Place => {
 
 const documentsAlike = (a: Place, b: Place): boolean => a.document === b.document || isContainer(a.value)
 
-// the context of a diff whose paths are not computed yet: an enumerable symbol key, so the copies the engine makes of a
-// diff (re-based onto a usage, remapped to a parent path) keep it; removed when the paths are added
-const PENDING = Symbol("sourcePaths.pending")
-
-type PendingDiff = Diff & { [PENDING]?: CompareContext }
-
 /**
  * Marks a diff for its source paths (with `sourcePaths: true`). They are computed by `finishSourcePaths` for the diffs
- * of the result only: the trial comparisons of combinator branch pairs emit many diffs that are dropped.
+ * of the result only: the trial comparisons of combinator branch pairs and the usage diffs left to their declaration
+ * emit many diffs that are dropped.
  */
 export const deferSourcePaths = (diff: Diff, ctx: CompareContext): void => {
-  ;(diff as PendingDiff)[PENDING] = ctx
+  if (checkRemerge) {
+    ;(ctx.session.sourcePaths as SourcePathState).pending.set(diff, ctx)
+  }
 }
 
-/**
- * Adds `beforePath` / `afterPath` to the diffs of a result (with `sourcePaths: true`): each diff is replaced by a copy
- * without the pending context (removing a key would slow down every later access to the diff).
- */
-export const finishSourcePaths = (diffs: Diff[]): void => {
+/** A copy of a diff (the diff reported at another path) gets the source paths of the diff. */
+export const copySourcePaths = (session: CompareSession, from: Diff, to: Diff): void => {
+  const state = checkRemerge ? session.sourcePaths : undefined
+  const ctx = state?.pending.get(from)
+  if (ctx) {
+    ;(state as SourcePathState).pending.set(to, ctx)
+  }
+}
+
+/** Adds `beforePath` / `afterPath` to the diffs of a result (with `sourcePaths: true`). */
+export const finishSourcePaths = (session: CompareSession, diffs: Diff[], contexts: CompareContext[]): void => {
+  const { pending } = session.sourcePaths as SourcePathState
   for (let i = 0; i < diffs.length; i++) {
-    const { [PENDING]: ctx, ...diff } = diffs[i] as PendingDiff
-    if (ctx) {
-      addSourcePaths(diff, ctx)
-      diffs[i] = diff
+    const diff = diffs[i]
+    addSourcePaths(diff, contexts[i])
+    if (checkRemerge) {
+      const ctx = pending.get(diff)
+      if (ctx !== contexts[i]) {
+        const expected = { ...diff }
+        if (ctx) {
+          addSourcePaths(expected, ctx)
+        }
+        if (!ctx || expected.beforePath !== diff.beforePath || expected.afterPath !== diff.afterPath) {
+          throw new Error(`sourcePaths: the result context of a diff gives other paths (${diff.path.join("/")})`)
+        }
+      }
     }
   }
 }
