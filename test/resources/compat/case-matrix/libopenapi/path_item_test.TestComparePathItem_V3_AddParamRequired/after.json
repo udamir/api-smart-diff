@@ -1,0 +1,19 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "wrapped",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/x": {
+      "summary": "hello",
+      "parameters": [
+        {
+          "in": "head",
+          "name": "burgerId",
+          "required": true
+        }
+      ]
+    }
+  }
+}

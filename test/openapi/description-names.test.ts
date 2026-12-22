@@ -18,15 +18,17 @@ describe("description names", () => {
       pets +
       `  /pets/{id}:\n    parameters:\n      - { name: id, in: path, required: true, schema: { type: string } }\n`
 
+    // ISSUE-445: the list added or removed as a whole is compared with an empty one, so each parameter is reported
+    // (and classified) as a request parameter
     it("an added path item with only parameters names the parameters and the path", () => {
       expect(describe_(load(`${header}paths:\n${pets}`), load(`${header}paths:\n${withParams}`))).toEqual([
-        "paths//pets/{id}/parameters | [Added] parameters `id` to path `/pets/{id}`",
+        "paths//pets/{id}/parameters/0 | [Added] path parameter `id`",
       ])
     })
 
     it("a removed one too", () => {
       expect(describe_(load(`${header}paths:\n${withParams}`), load(`${header}paths:\n${pets}`))).toEqual([
-        "paths//pets/{id}/parameters | [Removed] parameters `id` from path `/pets/{id}`",
+        "paths//pets/{id}/parameters/0 | [Removed] path parameter `id`",
       ])
     })
   })

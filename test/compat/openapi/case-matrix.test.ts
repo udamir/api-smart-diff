@@ -47,6 +47,19 @@ const body = (schema: unknown, components?: unknown) => ({
 })
 const BODY = "paths/~1a/post/requestBody/content/application~1json/schema"
 
+const libopenapi = (ref: string, verdict?: string): CaseSource => ({
+  tool: "libopenapi",
+  ref,
+  ...(verdict ? { verdict } : {}),
+})
+const pathItem = (item: Record<string, unknown>, openapi = "3.1.0", extra: Record<string, unknown> = {}) => ({
+  openapi,
+  info,
+  paths: { "/x": { summary: "hello", ...item }, ...extra },
+})
+const burgerId = { in: "query", name: "burgerId", required: true, schema: { type: "string" } }
+const q = { in: "query", name: "q", required: false, schema: { type: "string" } }
+
 const cases: CompatCase[] = [
   // ISSUE-440: a oneOf branch whose target allOf-references the schema holding the oneOf (the polymorphism pattern
   // `Pet: { oneOf: [Dog] }`, `Dog: { allOf: [Pet] }`) made the allOf merge inline Pet into the branch, whose oneOf
@@ -443,6 +456,108 @@ const cases: CompatCase[] = [
         type: annotation,
         mentions: ["unevaluated properties"],
         count: 2,
+      },
+    ],
+  },
+  // ISSUE-445: the path-level `parameters` key added or removed as a whole on a path item without operations was read
+  // as an operation `PARAMETERS` (added: non-breaking, removed: breaking); each parameter is a request parameter
+  // (POLICY-149)
+  {
+    kind: "doc",
+    id: "OAS-CMX-011",
+    area: "parameters",
+    title: "path-level parameters key added to / removed from a path item without operations",
+    before: "path item /x with a summary only (or with an optional query parameter q)",
+    after: "a required query parameter burgerId added with the parameters key (or the key with q removed)",
+    rationale:
+      "the path-level parameters are request parameters (POLICY-149): a new required one is breaking, a new optional one non-breaking, a removed one breaking",
+    annotation: "names the parameter",
+    sources: [
+      libopenapi("what-changed/model/path_item_test.go TestComparePathItem_V3_AddParamRequired (reduced)", "breaking"),
+      oasdiff("data/cases/parameters/optional-request-parameters-added (path /api/test4, reduced)", "no change"),
+    ],
+    docs: {
+      required: [pathItem({}), pathItem({ parameters: [burgerId] })],
+      optional: [pathItem({}), pathItem({ parameters: [q] })],
+      removed: [pathItem({ parameters: [q] }), pathItem({})],
+    },
+    expect: {
+      required: [{ at: "paths/~1x/parameters/0", action: "add", type: breaking, mentions: ["burgerId"] }],
+      optional: [{ at: "paths/~1x/parameters/0", action: "add", type: nonBreaking, mentions: ["q"] }],
+      removed: [{ at: "paths/~1x/parameters/0", action: "remove", type: breaking, mentions: ["q"] }],
+    },
+  },
+  {
+    kind: "doc",
+    id: "OAS-CMX-012",
+    area: "paths",
+    title: "additionalOperations key added to a 3.1 path item",
+    before: "path item /x with a summary only (OpenAPI 3.1)",
+    after: "additionalOperations { QUERY } added",
+    rationale: "additionalOperations is not a field of a 3.1 path item (3.2 only): not an operation, unclassified",
+    annotation: "names the key and the path",
+    sources: [libopenapi("what-changed/model/path_item_test.go (3.2-only key on a 3.1 path item)")],
+    docs: [pathItem({}), pathItem({ additionalOperations: { QUERY: { responses: ok } } })],
+    expect: [
+      {
+        at: "paths/~1x/additionalOperations",
+        action: "add",
+        type: unclassified,
+        mentions: ["additionalOperations", "/x"],
+      },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "OAS-CMX-013",
+    area: "parameters",
+    title: "libopenapi TestComparePathItem_V3_AddParamRequired",
+    before: "path item /x without operations, with a summary only",
+    after: "parameters with a required parameter burgerId (in: head) added",
+    rationale: "a required path-level request parameter added: breaking (libopenapi: 1 breaking change)",
+    annotation: "names the parameter",
+    sources: [libopenapi("what-changed/model/path_item_test.go TestComparePathItem_V3_AddParamRequired", "breaking 1")],
+    docs: original("libopenapi/path_item_test.TestComparePathItem_V3_AddParamRequired"),
+    expect: [{ at: "paths/~1x/parameters/0", action: "add", type: breaking, mentions: ["burgerId"] }],
+  },
+  {
+    kind: "doc",
+    id: "OAS-CMX-014",
+    area: "parameters",
+    title: "oasdiff optional-request-parameters-added",
+    before: "path-level parameters on four paths (one of them without operations)",
+    after: "the path-level parameters removed, optional operation parameters added",
+    rationale:
+      "the removed parameters are breaking (a removed request parameter, oasdiff WARN), the added optional ones non-breaking; the path without operations reports its removed parameter as a request parameter (POLICY-149)",
+    annotation: "names the parameters",
+    sources: [
+      oasdiff(
+        "data/cases/parameters/optional-request-parameters-added",
+        "WARN request-parameter-removed, INFO new-optional-request-parameter",
+      ),
+    ],
+    docs: original("oasdiff/parameters.optional-request-parameters-added"),
+    expect: [
+      {
+        at: [
+          "paths/~1api~1test1/get/parameters/0",
+          "paths/~1api~1test1/post/parameters/0",
+          "paths/~1api~1test2/get/parameters/0",
+          "paths/~1api~1test4/parameters/0",
+        ],
+        action: "remove",
+        type: breaking,
+        count: 4,
+      },
+      {
+        at: [
+          "paths/~1api~1test1/get/parameters/0",
+          "paths/~1api~1test2/get/parameters/0",
+          "paths/~1api~1test3/get/parameters/0",
+        ],
+        action: "add",
+        type: nonBreaking,
+        count: 3,
       },
     ],
   },

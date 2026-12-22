@@ -147,22 +147,28 @@ export const createPathItemsTransform = (profile: OpenApiProfile): CompareTransf
     return recordMoved()
   }
 
-  // a container present on one side only is compared as an empty one, so diffs land on its operations
-  const align = (value: unknown, other: unknown) => {
+  // a container present on one side only is compared as an empty one, so diffs land on its operations; path-level
+  // parameters kept at path level likewise, so each parameter added or removed with the whole list is classified as a
+  // request parameter (ISSUE-445: the list was read as an added or removed operation)
+  const align = (value: unknown, other: unknown, keep: boolean) => {
     if (!isPlainObject(value) || !isPlainObject(other) || "$ref" in value) {
       return value
     }
+    let result = value
     if (profile.additionalOperations && !("additionalOperations" in value) && "additionalOperations" in other) {
-      return { ...value, additionalOperations: {} }
+      result = { ...result, additionalOperations: {} }
     }
-    return value
+    if (keep && !("parameters" in value) && Array.isArray(other.parameters)) {
+      result = { ...result, parameters: [] }
+    }
+    return result
   }
 
   return (before, after, ctx) => {
     const keep = keepsParameters(before) || keepsParameters(after)
     const b = lift(before, refResolver(ctx, "before"), keep)
     const a = lift(after, refResolver(ctx, "after"), keep)
-    return [align(b, a), align(a, b)]
+    return [align(b, a, keep), align(a, b, keep)]
   }
 }
 

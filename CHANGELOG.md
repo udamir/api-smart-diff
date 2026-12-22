@@ -35,6 +35,7 @@
 - A form-style query parameter changed from `string` to an array is breaking when the item schema rejects strings it accepted (`array` of `integer`, a `pattern`); with items that accept every string it stays non-breaking.
 - `unevaluatedProperties` / `unevaluatedItems` next to `allOf`, `$ref` or `oneOf` / `anyOf` is compared with what the other keywords evaluate: adding `unevaluatedProperties: false` next to an `allOf` is breaking in a request, and the properties of the `allOf` are no longer reported as removed.
 - `unevaluatedProperties` next to `additionalProperties` (or `unevaluatedItems` next to an `items` schema) is an annotation: the other keyword already evaluates every property, so adding `unevaluatedProperties: false` there changes no valid value.
+- Path-level `parameters` added or removed as a whole on a path without operations are classified as request parameters: a new required parameter is breaking, a new optional one non-breaking. An `additionalOperations` key in an OpenAPI 3.0 / 3.1 path item is no longer read as an operation.
 
 ## 2.0.2
 

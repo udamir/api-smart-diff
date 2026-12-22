@@ -462,7 +462,14 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
             ...ext,
           },
         }
-      : {}),
+      : // not a field of a path item before 3.2, so not an operation either (ISSUE-445)
+        {
+          "/additionalOperations": {
+            $: allUnclassified,
+            annotate: pathItemChangeAnnotation,
+            "/**": { $: allUnclassified },
+          },
+        }),
     "/*": operationRules(direction),
     // a path item allows extensions next to its operations (ISSUE-54)
     ...ext,
