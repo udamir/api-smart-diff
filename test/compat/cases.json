@@ -43,12 +43,12 @@
       "passing": 1201
     },
     "openapi": {
-      "cases": 609,
-      "variants": 944,
-      "detected": 944,
-      "classified": 944,
-      "annotated": 944,
-      "passing": 944
+      "cases": 610,
+      "variants": 945,
+      "detected": 945,
+      "classified": 945,
+      "annotated": 945,
+      "passing": 945
     },
     "protoapi": {
       "cases": 101,

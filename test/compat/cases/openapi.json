@@ -1730,6 +1730,34 @@
     ]
   },
   {
+    "id": "OAS-CMX-038",
+    "family": "openapi",
+    "area": "refs-components",
+    "file": "test/compat/openapi/case-matrix.test.ts",
+    "kind": "doc",
+    "title": "a component merged by allOf and also used by a property next to that allOf",
+    "before": "Issue: { allOf: [Base], properties: { parent: Base, list: items Base } }",
+    "after": "Base.id type string -> integer",
+    "rationale": "Base is no cycle: each use is expanded, so the type change is reported at the merged Issue and at both properties, as well as at the components",
+    "annotation": "names the property",
+    "sources": [{ "tool": "asd", "ref": "temp/case-matrix-fixes/sib (sibling usage of a component inlined by allOf)" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": [
+          "components/schemas/Base/properties/id/type",
+          "components/schemas/Issue/properties/id/type",
+          "paths/~1a/get/responses/200/content/application~1json/schema/properties/id/type",
+          "paths/~1a/get/responses/200/content/application~1json/schema/properties/parent/properties/id/type",
+          "paths/~1a/get/responses/200/content/application~1json/schema/properties/list/items/properties/id/type"
+        ],
+        "action": "replace",
+        "type": { "doc": "B" }
+      }
+    ]
+  },
+  {
     "id": "OAS-DEP-001",
     "family": "openapi",
     "area": "deprecation",
