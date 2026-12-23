@@ -55,7 +55,7 @@
     "prepublishOnly": "pnpm run check && pnpm run test && pnpm run build"
   },
   "dependencies": {
-    "allof-merge": "^1.0.1",
+    "allof-merge": "^1.2.0",
     "json-crawl": "^1.2.0"
   },
   "devDependencies": {
