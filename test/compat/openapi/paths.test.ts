@@ -111,7 +111,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "paths", action: "rename", type: nonBreaking, mentions: ["/pets/{id}", "/pets/{petId}"] },
       {
-        at: "paths/~1pets~1{id}/get/parameters/0/name",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "paths/~1pets~1{petId}/get/parameters/0/name",
         action: "replace",
         type: nonBreaking,
         mentions: ["path parameter", "petId", /`id`|"id"|\bid\b/],
@@ -138,7 +139,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "paths", action: "rename", type: nonBreaking, mentions: ["/pets/{id}", "/pets/{petId}"] },
       {
-        at: "paths/~1pets~1{id}/*/parameters/0/name",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "paths/~1pets~1{petId}/*/parameters/0/name",
         action: "replace",
         type: nonBreaking,
         mentions: ["path parameter", "petId", /\bid\b/],
@@ -169,7 +171,8 @@ const cases: CompatCase[] = [
         mentions: ["/owners/{ownerId}/pets/{id}", "/owners/{ownerId}/pets/{petId}"],
       },
       {
-        at: "paths/~1owners~1{ownerId}~1pets~1{id}/get/parameters/1/name",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "paths/~1owners~1{ownerId}~1pets~1{petId}/get/parameters/1/name",
         action: "replace",
         type: nonBreaking,
         mentions: ["petId", /\bid\b/],
@@ -194,7 +197,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "paths", action: "rename", type: nonBreaking, mentions: ["/a/{x}/{y}", "/a/{y}/{x}"] },
       {
-        at: "paths/~1a~1{x}~1{y}/get/parameters/*/name",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "paths/~1a~1{y}~1{x}/get/parameters/*/name",
         action: "replace",
         type: nonBreaking,
         mentions: ["path parameter", /`x`.*`y`|`y`.*`x`/],
@@ -218,13 +222,15 @@ const cases: CompatCase[] = [
     expect: [
       { at: "paths", action: "rename", type: nonBreaking, mentions: ["/pets/{id}", "/pets/{petId}"] },
       {
-        at: "paths/~1pets~1{id}/get/parameters/0/name",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "paths/~1pets~1{petId}/get/parameters/0/name",
         action: "replace",
         type: nonBreaking,
         mentions: ["petId", /\bid\b/],
       },
       {
-        at: "paths/~1pets~1{id}/get/parameters/0/schema/type",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "paths/~1pets~1{petId}/get/parameters/0/schema/type",
         action: "replace",
         type: breaking,
         mentions: ["path parameter `petId`"],
@@ -247,9 +253,11 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "paths", action: "rename", type: nonBreaking, mentions: ["/pets/{id}", "/pets/{petId}"] },
-      { at: "paths/~1pets~1{id}/put", action: "remove", type: breaking, mentions: ["PUT /pets/"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      { at: "paths/~1pets~1{petId}/put", action: "remove", type: breaking, mentions: ["PUT /pets/"] },
       {
-        at: "paths/~1pets~1{id}/get/parameters/0/name",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "paths/~1pets~1{petId}/get/parameters/0/name",
         action: "replace",
         type: nonBreaking,
         mentions: ["petId", /\bid\b/],

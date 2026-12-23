@@ -1651,8 +1651,8 @@
         "type": { "doc": "N" }
       },
       { "at": "components/schemas", "action": "rename", "type": { "doc": "A" } },
-      { "at": "components/schemas/TypeB/properties/fieldB", "action": "remove", "type": { "doc": "R" } },
-      { "at": "components/schemas/TypeB/properties/fieldC", "action": "add", "type": { "doc": "N" } }
+      { "at": "components/schemas/TypeC/properties/fieldB", "action": "remove", "type": { "doc": "R" } },
+      { "at": "components/schemas/TypeC/properties/fieldC", "action": "add", "type": { "doc": "N" } }
     ]
   },
   {
@@ -9826,7 +9826,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "paths", "action": "rename", "type": { "doc": "N" } },
-      { "at": "paths/~1pets~1{id}/get/parameters/0/name", "action": "replace", "type": { "doc": "N" } }
+      { "at": "paths/~1pets~1{petId}/get/parameters/0/name", "action": "replace", "type": { "doc": "N" } }
     ]
   },
   {
@@ -9848,7 +9848,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "paths", "action": "rename", "type": { "doc": "N" } },
-      { "at": "paths/~1pets~1{id}/*/parameters/0/name", "action": "replace", "type": { "doc": "N" } }
+      { "at": "paths/~1pets~1{petId}/*/parameters/0/name", "action": "replace", "type": { "doc": "N" } }
     ]
   },
   {
@@ -9868,7 +9868,7 @@
     "expected": [
       { "at": "paths", "action": "rename", "type": { "doc": "N" } },
       {
-        "at": "paths/~1owners~1{ownerId}~1pets~1{id}/get/parameters/1/name",
+        "at": "paths/~1owners~1{ownerId}~1pets~1{petId}/get/parameters/1/name",
         "action": "replace",
         "type": { "doc": "N" }
       }
@@ -9890,7 +9890,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "paths", "action": "rename", "type": { "doc": "N" } },
-      { "at": "paths/~1a~1{x}~1{y}/get/parameters/*/name", "action": "replace", "type": { "doc": "N" } }
+      { "at": "paths/~1a~1{y}~1{x}/get/parameters/*/name", "action": "replace", "type": { "doc": "N" } }
     ]
   },
   {
@@ -9911,8 +9911,8 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "paths", "action": "rename", "type": { "doc": "N" } },
-      { "at": "paths/~1pets~1{id}/get/parameters/0/name", "action": "replace", "type": { "doc": "N" } },
-      { "at": "paths/~1pets~1{id}/get/parameters/0/schema/type", "action": "replace", "type": { "doc": "B" } }
+      { "at": "paths/~1pets~1{petId}/get/parameters/0/name", "action": "replace", "type": { "doc": "N" } },
+      { "at": "paths/~1pets~1{petId}/get/parameters/0/schema/type", "action": "replace", "type": { "doc": "B" } }
     ]
   },
   {
@@ -9931,8 +9931,8 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "paths", "action": "rename", "type": { "doc": "N" } },
-      { "at": "paths/~1pets~1{id}/put", "action": "remove", "type": { "doc": "B" } },
-      { "at": "paths/~1pets~1{id}/get/parameters/0/name", "action": "replace", "type": { "doc": "N" } }
+      { "at": "paths/~1pets~1{petId}/put", "action": "remove", "type": { "doc": "B" } },
+      { "at": "paths/~1pets~1{petId}/get/parameters/0/name", "action": "replace", "type": { "doc": "N" } }
     ]
   },
   {
@@ -11115,7 +11115,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "doc": "A" } },
-      { "at": "components/schemas/Old/properties/name", "action": "add", "type": { "doc": "N" } },
+      { "at": "components/schemas/New/properties/name", "action": "add", "type": { "doc": "N" } },
       {
         "at": "paths/~1a/get/responses/200/content/application~1json/schema/properties/name",
         "action": "add",
@@ -11140,7 +11140,7 @@
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "doc": "A" } },
       {
-        "at": ["components/schemas/Old/properties/name", "components/schemas/Old/required/**"],
+        "at": ["components/schemas/New/properties/name", "components/schemas/New/required/**"],
         "action": "add",
         "type": { "doc": "B" }
       },
@@ -11194,7 +11194,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "doc": "A" } },
-      { "at": "components/schemas/Old/properties/name", "action": "add", "type": { "doc": "N" } },
+      { "at": "components/schemas/New/properties/name", "action": "add", "type": { "doc": "N" } },
       {
         "at": "paths/~1a/get/responses/200/content/application~1json/schema/properties/pet/properties/name",
         "action": "add",
@@ -11218,7 +11218,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "doc": "A" } },
-      { "at": "components/schemas/Old/properties/name", "action": "add", "type": { "doc": "N" } },
+      { "at": "components/schemas/New/properties/name", "action": "add", "type": { "doc": "N" } },
       {
         "at": "paths/~1a/get/responses/200/content/application~1json/schema/properties/name",
         "action": "add",
@@ -11268,7 +11268,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "doc": "A" } },
-      { "at": "components/schemas/Old/properties/name", "action": "add", "type": { "doc": "N" } },
+      { "at": "components/schemas/New/properties/name", "action": "add", "type": { "doc": "N" } },
       { "at": "components/schemas/Other", "action": "add", "type": { "doc": "N" } },
       {
         "at": "paths/~1a/get/responses/200/content/application~1json/schema/properties/name",
@@ -11294,7 +11294,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "doc": "A" } },
-      { "at": "components/schemas/Old/properties/name", "action": "add", "type": { "doc": "N" } },
+      { "at": "components/schemas/Moved/properties/name", "action": "add", "type": { "doc": "N" } },
       { "at": "components/schemas/Copy", "action": "add", "type": { "doc": "N" } },
       {
         "at": "paths/~1a/get/responses/200/content/application~1json/schema/properties/name",
@@ -11336,7 +11336,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "doc": "A" } },
-      { "at": "components/schemas/Cat/properties/meow", "action": "add", "type": { "doc": "N" } },
+      { "at": "components/schemas/Feline/properties/meow", "action": "add", "type": { "doc": "N" } },
       {
         "at": "paths/~1a/get/responses/200/content/application~1json/schema/oneOf/0/properties/meow",
         "action": "add",
@@ -11376,7 +11376,7 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "doc": "U" } },
-      { "at": "components/schemas/Old/properties/id/type", "action": "replace", "type": { "doc": "U" } }
+      { "at": "components/schemas/New/properties/id/type", "action": "replace", "type": { "doc": "U" } }
     ]
   },
   {
@@ -14432,11 +14432,7 @@
     "expected": [
       { "at": "components/securitySchemes", "action": "rename", "type": { "doc": "A" } },
       { "at": "security/0", "action": "rename", "type": { "doc": "A" } },
-      {
-        "at": "components/securitySchemes/petstore_auth/flows/authorizationCode",
-        "action": "add",
-        "type": { "doc": "N" }
-      }
+      { "at": "components/securitySchemes/oauth/flows/authorizationCode", "action": "add", "type": { "doc": "N" } }
     ]
   },
   {
@@ -14456,7 +14452,7 @@
     "expected": [
       { "at": "components/securitySchemes", "action": "rename", "type": { "doc": "A" } },
       { "at": ["security/0", "paths/~1pets/get/security/0"], "action": "rename", "type": { "doc": "A" } },
-      { "at": "components/securitySchemes/api_key/name", "action": "replace", "type": { "doc": "B" } }
+      { "at": "components/securitySchemes/key2/name", "action": "replace", "type": { "doc": "B" } }
     ]
   },
   {
@@ -14476,7 +14472,7 @@
     "expected": [
       { "at": "components/securitySchemes", "action": "rename", "type": { "doc": "A" } },
       { "at": "security/0", "action": "rename", "type": { "doc": "A" } },
-      { "at": "components/securitySchemes/api_key/name", "action": "replace", "type": { "doc": "B" } },
+      { "at": "components/securitySchemes/key2/name", "action": "replace", "type": { "doc": "B" } },
       { "at": "components/securitySchemes/bearer_auth", "action": "add", "type": { "doc": "N" } },
       { "at": "paths/~1pets/get/security/0/api_key", "action": "remove", "type": { "doc": "N" } },
       { "at": "paths/~1pets/get/security/0/bearer_auth", "action": "add", "type": { "doc": "B" } }

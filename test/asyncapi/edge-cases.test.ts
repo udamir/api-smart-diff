@@ -834,7 +834,8 @@ describe("AsyncApi renamed entries (ISSUE-78, POLICY-100 / 101)", () => {
     const { diffs } = compare(doc("userSignup", "userSignup"), after)
     expect(diffs.map((d) => [d.action, d.type, d.path.join("/")])).toEqual([
       ["rename", annotation, "channels"],
-      ["replace", breaking, "channels/userSignup/address"],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["replace", breaking, "channels/userRegistration/address"],
     ])
   })
 

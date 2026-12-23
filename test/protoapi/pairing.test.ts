@@ -31,9 +31,10 @@ describe("Block J3 — ProtoApi pairing", () => {
       `${header} message M { int32 a = 2; string b = 1; }`,
     )
     expect(records(typed).filter((r) => r.startsWith("replace"))).toEqual([
-      // int32 ↔ string: different type groups at every level (F-14)
-      "replace components/messages/p.M/properties/a/type breaking",
+      // int32 ↔ string: different type groups at every level (F-14); each pair is reported at its after key, so the
+      // field `a` (number 1, now named `b`) comes first (ISSUE-481, owner decision 5)
       "replace components/messages/p.M/properties/b/type breaking",
+      "replace components/messages/p.M/properties/a/type breaking",
     ])
   })
 

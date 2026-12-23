@@ -2548,7 +2548,7 @@
     "expected": [
       { "at": "channels", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } },
       {
-        "at": "channels/userSignup/messages/event/payload/properties/name",
+        "at": "channels/userRegistration/messages/event/payload/properties/name",
         "action": "add",
         "type": { "3.0-send": "N", "3.0-receive": "N" }
       }
@@ -2571,7 +2571,7 @@
     "expected": [
       { "at": "channels", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } },
       {
-        "at": "channels/userSignup/messages/event/payload/properties/id/type",
+        "at": "channels/userRegistration/messages/event/payload/properties/id/type",
         "action": "replace",
         "type": { "3.0-send": "B", "3.0-receive": "B" }
       }
@@ -2617,7 +2617,11 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "channels", "action": "rename", "type": { "doc": "A" } },
-      { "at": "channels/userSignup/messages/event/payload/properties/name", "action": "add", "type": { "doc": "N" } },
+      {
+        "at": "channels/userRegistration/messages/event/payload/properties/name",
+        "action": "add",
+        "type": { "doc": "N" }
+      },
       { "at": "channels/audit", "action": "add", "type": { "doc": "N" } },
       {
         "at": ["operations/onAudit/channel/$ref", "operations/onAudit/messages/0/$ref"],
@@ -3186,7 +3190,7 @@
     "variants": ["2.6 DCA", "3.0 DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "2.6": "A", "3.0": "A" } },
-      { "at": "components/schemas/User/properties/b", "action": "add", "type": { "2.6": "N", "3.0": "N" } },
+      { "at": "components/schemas/Account/properties/b", "action": "add", "type": { "2.6": "N", "3.0": "N" } },
       {
         "at": [
           "channels/user~1events/subscribe/message/payload/properties/b",
@@ -3221,7 +3225,7 @@
         "type": { "2.6-pub": "A", "2.6-sub": "A", "3.0-send": "A", "3.0-receive": "A" }
       },
       {
-        "at": "components/messages/SignupV1/payload/properties/userId/type",
+        "at": "components/messages/SignupV2/payload/properties/userId/type",
         "action": "replace",
         "type": { "2.6-pub": "B", "2.6-sub": "B", "3.0-send": "B", "3.0-receive": "B" }
       },
@@ -3284,7 +3288,7 @@
       },
       { "at": "servers/prod/security/0", "action": "rename", "type": { "2.6 same": "A", "2.6 changed": "A" } },
       {
-        "at": "components/securitySchemes/apiKey/name",
+        "at": "components/securitySchemes/key2/name",
         "action": "replace",
         "type": { "2.6 changed": "B", "3.0 changed": "B" }
       }
@@ -3309,7 +3313,7 @@
     "variants": ["2.6 DCA", "3.0 DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "2.6": "A", "3.0": "A" } },
-      { "at": "components/schemas/User/properties/b", "action": "add", "type": { "2.6": "N", "3.0": "N" } },
+      { "at": "components/schemas/Account/properties/b", "action": "add", "type": { "2.6": "N", "3.0": "N" } },
       {
         "at": ["channels/user~1a/subscribe/message/payload/properties/b", "channels/a/messages/m/payload/properties/b"],
         "action": "add",
@@ -3333,7 +3337,7 @@
     "variants": ["2.6 DCA", "3.0 DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "2.6": "U", "3.0": "U" } },
-      { "at": "components/schemas/User/properties/a/type", "action": "replace", "type": { "2.6": "U", "3.0": "U" } }
+      { "at": "components/schemas/Account/properties/a/type", "action": "replace", "type": { "2.6": "U", "3.0": "U" } }
     ]
   },
   {
@@ -9294,7 +9298,7 @@
     "expected": [
       { "at": "channels/userSignup/messages", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } },
       {
-        "at": "channels/userSignup/messages/signup/payload/properties/userId/type",
+        "at": "channels/userSignup/messages/registration/payload/properties/userId/type",
         "action": "replace",
         "type": { "3.0-send": "B", "3.0-receive": "B" }
       }
@@ -9316,7 +9320,11 @@
     "variants": ["3.0-send DCA", "3.0-receive DCA"],
     "expected": [
       { "at": "channels", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } },
-      { "at": "channels/userSignup/messages", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } }
+      {
+        "at": "channels/userRegistration/messages",
+        "action": "rename",
+        "type": { "3.0-send": "A", "3.0-receive": "A" }
+      }
     ]
   },
   {
@@ -9335,7 +9343,11 @@
     "variants": ["3.0-send DCA", "3.0-receive DCA"],
     "expected": [
       { "at": "channels", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } },
-      { "at": "channels/userSignup/messages", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } }
+      {
+        "at": "channels/userRegistration/messages",
+        "action": "rename",
+        "type": { "3.0-send": "A", "3.0-receive": "A" }
+      }
     ]
   },
   {
@@ -9354,7 +9366,11 @@
     "variants": ["3.0-send DCA", "3.0-receive DCA"],
     "expected": [
       { "at": "channels", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } },
-      { "at": "channels/userSignup/messages", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } }
+      {
+        "at": "channels/userRegistration/messages",
+        "action": "rename",
+        "type": { "3.0-send": "A", "3.0-receive": "A" }
+      }
     ]
   },
   {

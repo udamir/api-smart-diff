@@ -608,7 +608,8 @@ export const cases: AdoptedCase[] = [
     ],
     expect: [
       ["paths", "rename", "N", 1],
-      ["paths/~1amber~1{birch}/get/parameters/0/name", "replace", "N", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["paths/~1amber~1{delta}/get/parameters/0/name", "replace", "N", 1],
     ],
   },
   {

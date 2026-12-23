@@ -907,7 +907,8 @@ const cases: CompatCase[] = [
     },
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["User", "Account"] },
-      { at: "components/schemas/User/properties/b", action: "add", type: nonBreaking, count: 1, mentions: ["b"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      { at: "components/schemas/Account/properties/b", action: "add", type: nonBreaking, count: 1, mentions: ["b"] },
       {
         at: [
           "channels/user~1events/subscribe/message/payload/properties/b",
@@ -950,7 +951,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "components/messages", action: "rename", type: annotation, count: 1, mentions: ["SignupV1", "SignupV2"] },
       {
-        at: "components/messages/SignupV1/payload/properties/userId/type",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "components/messages/SignupV2/payload/properties/userId/type",
         action: "replace",
         type: breaking,
         count: 1,
@@ -1063,7 +1065,8 @@ const cases: CompatCase[] = [
         mentions: ["apiKey", "key2", "server `prod`"],
       }
       const header = {
-        at: "components/securitySchemes/apiKey/name",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "components/securitySchemes/key2/name",
         action: "replace" as const,
         type: breaking,
         count: 1,
@@ -1128,7 +1131,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["User", "Account"] },
       {
-        at: "components/schemas/User/properties/b",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "components/schemas/Account/properties/b",
         action: "add",
         type: nonBreaking,
         count: 1,
@@ -1167,7 +1171,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "components/schemas", action: "rename", type: unclassified, count: 1, mentions: ["User", "Account"] },
       {
-        at: "components/schemas/User/properties/a/type",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "components/schemas/Account/properties/a/type",
         action: "replace",
         type: unclassified,
         count: 1,

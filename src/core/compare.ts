@@ -1080,6 +1080,45 @@ const prepareSecondPass = (session: CompareSession, unreported: Set<string>): vo
   session.keepAtUsage = unreported
 }
 
+/**
+ * A diff inside a renamed entry (a renamed path, component, channel, message, response code, header, …: an object key
+ * the mapping paired with another key) is reported with the after key, where `merged` holds the entry (owner decision 5,
+ * ISSUE-481); `origin.before` keeps its path in the before document. Rewritten once the diffs are final: the walk, the
+ * usage checks and the `$ref` result cache read the before paths. A segment is rewritten where the diff path follows
+ * the before path of its context and the before and after keys of that node are different strings (array indices keep
+ * the before index; a branch of a reordered `oneOf` / `anyOf` already has its after index).
+ */
+const afterKeysInRenamedEntries = (diffs: Diff[], contexts: CompareContext[]): void => {
+  for (let d = 0; d < diffs.length; d++) {
+    const ctx = contexts[d]
+    const bPath = ctx.before.path
+    const aPath = ctx.after.path
+    if (bPath === aPath) {
+      continue
+    }
+    const diff = diffs[d]
+    const path = diff.path
+    let rewritten: JsonPath | undefined
+    const length = Math.min(path.length, bPath.length, aPath.length)
+    for (let i = 0; i < length; i++) {
+      const key = path[i]
+      const bKey = bPath[i]
+      const aKey = aPath[i]
+      if (key !== bKey && key !== aKey) {
+        break
+      }
+      if (key === bKey && bKey !== aKey && typeof bKey === "string" && typeof aKey === "string") {
+        rewritten ??= [...path]
+        rewritten[i] = aKey
+      }
+    }
+    if (rewritten) {
+      diff.origin ??= { before: path, after: rewritten }
+      diff.path = rewritten
+    }
+  }
+}
+
 export const compare: CompareEngine = (before, after, options = {}, context = {}): CompareResult => {
   let session = createSession(options)
   let result = runCompare(createRootContext(before, after, options, session, context))
@@ -1097,6 +1136,7 @@ export const compare: CompareEngine = (before, after, options = {}, context = {}
     result = runCompare(createRootContext(before, after, options, session, context))
   }
   const { diffs, merged, rootMergeMeta } = result
+  afterKeysInRenamedEntries(diffs, result.contexts)
 
   return {
     diffs,

@@ -83,7 +83,8 @@ export const cases: AdoptedCase[] = [
     expect: [
       ["servers", "remove", "A", 1],
       ["paths", "rename", "A", 1],
-      ["paths/~1delta/servers", "remove", "A", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["paths/~1birch~1ember~1delta/servers", "remove", "A", 1],
     ],
   },
   {

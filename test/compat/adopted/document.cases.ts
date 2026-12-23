@@ -2079,8 +2079,9 @@ export const cases: AdoptedCase[] = [
         "B",
         1,
       ],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
       [
-        "paths/~1delta~1{zephyr}/get/callbacks/acorn/{$request.query.clover}/post/requestBody/content/application~1json/schema/oneOf/0",
+        "paths/~1delta~1{zephyr}/get/callbacks/acorn/{$request.query.clover}/post/requestBody/content/application~1json/schema/anyOf/0",
         "replace",
         "N",
         1,
@@ -2150,7 +2151,8 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Reed/properties/thistle/type", "remove", "N", 1],
       ["components/schemas/Reed/properties/thistle/enum/1", "add", "R", 1],
       ["components/schemas/Dune", "rename", "B", 1],
-      ["components/schemas/Dune/oneOf/0", "replace", "N", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["components/schemas/Dune/anyOf/0", "replace", "N", 1],
       ["components/x-aspen-badger", "replace", "A", 1],
       ["x-dingo-dingo", "replace", "A", 1],
       ["externalDocs/url", "replace", "A", 1],

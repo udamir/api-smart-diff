@@ -1378,7 +1378,8 @@ const cases: CompatCase[] = [
       },
       { at: "security/0", action: "rename", type: annotation, count: 1, mentions: ["petstore_auth", "oauth"] },
       {
-        at: "components/securitySchemes/petstore_auth/flows/authorizationCode",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "components/securitySchemes/oauth/flows/authorizationCode",
         action: "add",
         type: nonBreaking,
         count: 1,
@@ -1410,7 +1411,8 @@ const cases: CompatCase[] = [
         mentions: ["api_key", "key2"],
       },
       {
-        at: "components/securitySchemes/api_key/name",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "components/securitySchemes/key2/name",
         action: "replace",
         type: breaking,
         count: 1,
@@ -1450,7 +1452,8 @@ const cases: CompatCase[] = [
         mentions: ["api_key", "key2", "global security"],
       },
       {
-        at: "components/securitySchemes/api_key/name",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "components/securitySchemes/key2/name",
         action: "replace",
         type: breaking,
         count: 1,

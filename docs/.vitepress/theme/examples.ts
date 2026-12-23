@@ -136,8 +136,8 @@ paths:
 `,
     expected: [
       { type: "non-breaking", action: "rename", path: "/paths", scope: "root" },
-      { type: "breaking", action: "remove", path: "/paths/~1pets~1{id}/delete", scope: "root" },
-      { type: "non-breaking", action: "add", path: "/paths/~1pets~1{id}/put", scope: "root" },
+      { type: "breaking", action: "remove", path: "/paths/~1pets~1{petId}/delete", scope: "root" },
+      { type: "non-breaking", action: "add", path: "/paths/~1pets~1{petId}/put", scope: "root" },
     ],
   },
   {
@@ -698,7 +698,7 @@ paths:
         scope: "request",
       },
       { type: "annotation", action: "rename", path: "/components/schemas", scope: "components" },
-      { type: "breaking", action: "add", path: "/components/schemas/Pet/required/0", scope: "components" },
+      { type: "breaking", action: "add", path: "/components/schemas/Animal/required/0", scope: "components" },
     ],
   },
   {
@@ -1095,7 +1095,7 @@ operations:
 `,
     expected: [
       { type: "annotation", action: "rename", path: "/channels", scope: "root" },
-      { type: "breaking", action: "replace", path: "/channels/userSignup/address", scope: "root" },
+      { type: "breaking", action: "replace", path: "/channels/userRegistration/address", scope: "root" },
     ],
   },
 

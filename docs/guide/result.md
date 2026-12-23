@@ -14,7 +14,7 @@ type CompareResult = {
 ```ts
 type Diff = {
   action: "add" | "remove" | "replace" | "rename"
-  path: Array<string | number>  // path of the change in the before document (the after path for added nodes)
+  path: Array<string | number>  // path of the change in the before document, with the after key inside a renamed entry (the after path for added nodes)
   before?: any                  // the before value (removed and replaced nodes; the old key of a rename)
   after?: any                   // the after value (added and replaced nodes; the new key of a rename)
   type: DiffType                // "breaking" | "risky" | "non-breaking" | "deprecated" | "annotation" | "unclassified"
@@ -25,10 +25,10 @@ type Diff = {
 ```
 
 - **`action`** — `add` and `remove` for keys or items that exist on one side only, `replace` for a changed value (including a changed type of node, an object replaced by a string for example), `rename` for a renamed path, component, security scheme, channel or message (one diff at the map; `before` and `after` are the old and the new key, see [Renames](./renames)).
-- **`path`** — always a path in the **before** document, except for added nodes, which only exist in the after document. Keys are matched before they are compared, so a renamed path template or a reordered parameter list still produces diffs at the right place; the item of a reordered array is identified by its before index (and a change inside a reordered `oneOf` / `anyOf` branch by the branch's after index).
+- **`path`** — a path in the **before** document, except for added nodes, which only exist in the after document, and for changes inside a renamed entry (a renamed path, component, channel, message, or any other key the engine paired with a different key), which are reported at the **new** key, where `merged` holds the entry: a change inside a component renamed from `Pet` to `Animal` has `path` `components/schemas/Animal/...` and `origin.before` `components/schemas/Pet/...`. So every `path` can be found in `merged`. Keys are matched before they are compared, so a renamed path template or a reordered parameter list still produces diffs at the right place; the item of a reordered array is identified by its before index (and a change inside a reordered `oneOf` / `anyOf` branch by the branch's after index).
 - **`type`** — the [classification](./classification).
 - **`scope`** — the direction of the location (inside `not` too, where the classification reads the opposite direction); see [Direction and scopes](./scopes).
-- **`origin`** — a change inside a `$ref` target is reported at the usage location (`path`) with `origin` pointing at the declaration it comes from, also when the target is an item of a merged `allOf`. A value that several `allOf` items contribute to (a `required` name listed in two of them) has no `origin`. A path-level parameter compared inside an operation has `origin` pointing at the path-level declaration (`paths/~1users~1{id}/parameters/1`), and a change inside a renamed component has the new key in `origin.after`. See [Components and $ref](./components).
+- **`origin`** — a change inside a `$ref` target is reported at the usage location (`path`) with `origin` pointing at the declaration it comes from, also when the target is an item of a merged `allOf`. A value that several `allOf` items contribute to (a `required` name listed in two of them) has no `origin`. A path-level parameter compared inside an operation has `origin` pointing at the path-level declaration (`paths/~1users~1{id}/parameters/1`), and a change inside a renamed entry has its location in the before document, under the old key, in `origin.before`. See [Components and $ref](./components).
 - **`description`** — see [Descriptions](./descriptions).
 
 `diffs` lists removals and renames of a node's children first, then the changes inside the children, then additions, in document order.

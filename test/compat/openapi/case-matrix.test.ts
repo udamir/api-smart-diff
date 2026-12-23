@@ -1047,13 +1047,15 @@ const cases: CompatCase[] = [
       { at: `${BODY}/properties/fieldC`, action: "add", type: nonBreaking, mentions: ["fieldC"] },
       { at: "components/schemas", action: "rename", type: annotation, mentions: ["TypeB", "TypeC"] },
       {
-        at: "components/schemas/TypeB/properties/fieldB",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "components/schemas/TypeC/properties/fieldB",
         action: "remove",
         type: risky,
         mentions: ["`TypeC` (renamed from `TypeB`)"],
       },
       {
-        at: "components/schemas/TypeB/properties/fieldC",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "components/schemas/TypeC/properties/fieldC",
         action: "add",
         type: nonBreaking,
         mentions: ["`TypeC` (renamed from `TypeB`)"],

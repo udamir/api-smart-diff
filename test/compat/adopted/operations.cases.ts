@@ -369,7 +369,8 @@ export const cases: AdoptedCase[] = [
     ],
     expect: [
       ["paths", "rename", "A", 1],
-      ["paths/~1amber/get/responses/200/description", "replace", "A", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["paths/~1delta~1ember~1amber/get/responses/200/description", "replace", "A", 1],
       ["servers/0/url", "replace", "A", 1],
     ],
   },
@@ -454,7 +455,8 @@ export const cases: AdoptedCase[] = [
     ],
     expect: [
       ["paths", "rename", "A", 1],
-      ["paths/~1amber/servers/0/url", "replace", "A", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["paths/~1cedar~1delta~1amber/servers/0/url", "replace", "A", 1],
     ],
   },
   {
@@ -1075,7 +1077,8 @@ export const cases: AdoptedCase[] = [
     ],
     expect: [
       ["paths", "rename", "N", 1],
-      ["paths/~1amber~1birch~1{id}/post", "add", "N", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["paths/~1amber~1birch~1{cedar}/post", "add", "N", 1],
     ],
   },
   {
@@ -1481,8 +1484,9 @@ export const cases: AdoptedCase[] = [
     ],
     expect: [
       ["paths", "rename", "N", 1],
-      ["paths/~1amber~1{birch}/get/responses/200", "remove", "B", 1],
-      ["paths/~1amber~1{birch}/get/responses/201", "add", "N", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["paths/~1amber~1{kestrel}/get/responses/200", "remove", "B", 1],
+      ["paths/~1amber~1{kestrel}/get/responses/201", "add", "N", 1],
     ],
   },
   {

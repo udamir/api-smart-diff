@@ -73,7 +73,7 @@ interface CompareResult {
 type Diff = {
   type: DiffType
   action: ActionType
-  path: JsonPath // Array<string | number>, in the before document (after path for added nodes)
+  path: JsonPath // Array<string | number>, in the before document (after path for added nodes, after key inside a renamed entry)
   before?: any
   after?: any
   description?: string

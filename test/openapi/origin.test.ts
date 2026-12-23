@@ -166,7 +166,8 @@ components:
           origin: renamed,
         },
         { at: "components/schemas", action: "rename", origin: undefined },
-        { at: "components/schemas/Pet/required/1", action: "add", origin: renamed },
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        { at: "components/schemas/Animal/required/1", action: "add", origin: renamed },
       ])
     })
 
@@ -178,7 +179,8 @@ components:
           origin: renamed,
         },
         { at: "components/schemas", action: "rename", origin: undefined },
-        { at: "components/schemas/Pet/required/1", action: "remove", origin: renamed },
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        { at: "components/schemas/Animal/required/1", action: "remove", origin: renamed },
       ])
     })
 

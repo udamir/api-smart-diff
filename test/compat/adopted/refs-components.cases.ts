@@ -86,7 +86,8 @@ export const cases: AdoptedCase[] = [
       ["info/version", "replace", "A", 1],
       ["paths/~1amber/get/responses/200/content/application~1json/schema/items/properties/id/type", "replace", "B", 1],
       ["components/schemas", "rename", "A", 1],
-      ["components/schemas/Birch/properties/id/type", "replace", "B", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["components/schemas/Cedar/properties/id/type", "replace", "B", 1],
     ],
   },
   {
@@ -3486,7 +3487,8 @@ export const cases: AdoptedCase[] = [
     expect: [
       ["paths/~1example/get/responses/200/content/application~1json/schema/properties/cedar", "add", "N", 1],
       ["components/schemas", "rename", "A", 1],
-      ["components/schemas/Amber/properties/cedar", "add", "N", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["components/schemas/Birch/properties/cedar", "add", "N", 1],
     ],
   },
   {

@@ -7729,10 +7729,11 @@ export const cases: AdoptedCase[] = [
       ["components/schemas", "rename", "A", 2],
       ["components/schemas/Amber/properties/birch/anyOf/2", "remove", "B", 1],
       ["components/schemas/Amber/properties/cedar/anyOf/2", "remove", "B", 1],
-      ["components/schemas/A/properties/a", "remove", "R", 1],
-      ["components/schemas/A/properties/b", "add", "N", 1],
-      ["components/schemas/B/properties/b", "remove", "R", 1],
-      ["components/schemas/B/properties/a", "add", "N", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["components/schemas/DELTA/properties/a", "remove", "R", 1],
+      ["components/schemas/DELTA/properties/b", "add", "N", 1],
+      ["components/schemas/EMBER/properties/b", "remove", "R", 1],
+      ["components/schemas/EMBER/properties/a", "add", "N", 1],
       [
         "paths/~1x/post/requestBody/content/application~1json/schema/properties/birch/anyOf/0/properties/a",
         "remove",
@@ -16525,33 +16526,41 @@ export const cases: AdoptedCase[] = [
         1,
       ],
       ["paths/~1willow/get/responses/200/content/application~1json/schema/properties/basil", "rename", "B", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
       [
-        "paths/~1willow/get/responses/200/content/application~1json/schema/properties/basil/oneOf/0/anyOf/0",
+        "paths/~1willow/get/responses/200/content/application~1json/schema/properties/basil/anyOf/0/anyOf/0",
         "replace",
         "B",
         1,
       ],
-      ["paths/~1willow/get/responses/200/content/application~1json/schema/properties/basil/oneOf/1", "add", "B", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["paths/~1willow/get/responses/200/content/application~1json/schema/properties/basil/anyOf/1", "add", "B", 1],
       ["paths/~1cobalt/get/responses/200/content/application~1json/schema/properties/dahlia", "rename", "A", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
       [
-        "paths/~1cobalt/get/responses/200/content/application~1json/schema/properties/dahlia/oneOf/1/type",
+        "paths/~1cobalt/get/responses/200/content/application~1json/schema/properties/dahlia/anyOf/1/type",
         "replace",
         "B",
         1,
       ],
-      ["paths/~1cobalt/get/responses/200/content/application~1json/schema/properties/dahlia/oneOf/2", "add", "B", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["paths/~1cobalt/get/responses/200/content/application~1json/schema/properties/dahlia/anyOf/2", "add", "B", 1],
       ["paths/~1cobalt/get/responses/200/content/application~1json/schema/properties/egret", "rename", "N", 1],
-      ["paths/~1cobalt/get/responses/200/content/application~1json/schema/properties/egret/anyOf/0", "remove", "N", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["paths/~1cobalt/get/responses/200/content/application~1json/schema/properties/egret/oneOf/0", "remove", "N", 1],
       ["paths/~1fennel/get/responses/200/content/application~1json/schema/properties/ginger", "rename", "A", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
       [
-        "paths/~1fennel/get/responses/200/content/application~1json/schema/properties/ginger/anyOf/1/type",
+        "paths/~1fennel/get/responses/200/content/application~1json/schema/properties/ginger/oneOf/1/type",
         "replace",
         "N",
         1,
       ],
-      ["paths/~1fennel/get/responses/200/content/application~1json/schema/properties/ginger/anyOf/2", "remove", "N", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["paths/~1fennel/get/responses/200/content/application~1json/schema/properties/ginger/oneOf/2", "remove", "N", 1],
       ["paths/~1fennel/get/responses/200/content/application~1json/schema/properties/hazel", "rename", "B", 1],
-      ["paths/~1fennel/get/responses/200/content/application~1json/schema/properties/hazel/oneOf/0", "add", "B", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["paths/~1fennel/get/responses/200/content/application~1json/schema/properties/hazel/anyOf/0", "add", "B", 1],
       ["paths/~1iris/post/requestBody/content/application~1json/schema/properties/userId/oneOf/0", "remove", "B", 1],
       ["paths/~1iris/post/requestBody/content/application~1json/schema/properties/value/anyOf/1", "remove", "B", 1],
       ["paths/~1iris/post/requestBody/content/application~1json/schema/properties/value/anyOf/2", "remove", "B", 1],

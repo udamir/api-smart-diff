@@ -4,6 +4,7 @@
 
 ### Changes
 
+- A change inside a renamed path, component, channel or message (any entry reported with a `rename` diff) has its `path` at the new key, where `merged` holds the entry (it was the old key, which `merged` does not have); the old location is in `origin.before`.
 - A removed OpenAPI or AsyncAPI component is `unclassified` instead of breaking; what the removal changes for clients is reported where the component was used (a removed operation, or an inline copy that differs from it). A component replaced by identical inline copies reports nothing else.
 - A request `default` value changed or removed is `risky` (it was breaking): every request stays valid, only clients that leave the value out get another behavior.
 - A parameter schema type change is classified by what the serialized parameter accepts under its `style` / `explode`: `integer` → `string`, `[string, integer]` → `array` of strings in an exploded query, or `integer` → `array` of integers in a header is non-breaking; `string` → `array` in a query with `explode: false` is breaking.

@@ -9136,8 +9136,9 @@ export const cases: AdoptedCase[] = [
       ["paths/~1allof~1amber/post/requestBody/content/application~1json/schema/required/0", "remove", "N", 1],
       ["components/schemas", "rename", "A", 1],
       ["components/schemas/Birch/required/0", "remove", "N", 1],
-      ["components/schemas/Cedar/properties/ember", "remove", "R", 1],
-      ["components/schemas/Cedar/properties/garnet", "add", "N", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["components/schemas/Fable/properties/ember", "remove", "R", 1],
+      ["components/schemas/Fable/properties/garnet", "add", "N", 1],
     ],
   },
   {
@@ -9207,8 +9208,9 @@ export const cases: AdoptedCase[] = [
       ],
       ["components/schemas", "rename", "A", 1],
       ["components/schemas/Birch/required/0", "remove", "N", 1],
-      ["components/schemas/Cedar/properties/ember", "remove", "R", 1],
-      ["components/schemas/Cedar/properties/garnet", "add", "N", 1],
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      ["components/schemas/Fable/properties/ember", "remove", "R", 1],
+      ["components/schemas/Fable/properties/garnet", "add", "N", 1],
     ],
   },
   {

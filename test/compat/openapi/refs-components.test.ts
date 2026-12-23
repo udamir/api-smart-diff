@@ -782,7 +782,8 @@ const cases: CompatCase[] = [
     docs: [oas({ "/a": resOp("Old") }, { Old: pet() }), oas({ "/a": resOp("New") }, { New: pet({ name: str }) })],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Old", "New"] },
-      { at: "components/schemas/Old/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      { at: "components/schemas/New/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
       { at: `${RES}/properties/name`, action: "add", type: nonBreaking, count: 1, mentions: ["name", "200"] },
     ],
   },
@@ -804,7 +805,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Old", "New"] },
       {
-        at: ["components/schemas/Old/properties/name", "components/schemas/Old/required/**"],
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: ["components/schemas/New/properties/name", "components/schemas/New/required/**"],
         action: "add",
         type: breaking,
         count: 2,
@@ -865,7 +867,8 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Old", "New"] },
-      { at: "components/schemas/Old/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      { at: "components/schemas/New/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
       {
         at: `${RES}/properties/pet/properties/name`,
         action: "add",
@@ -897,7 +900,8 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Old", "New"] },
-      { at: "components/schemas/Old/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      { at: "components/schemas/New/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
       { at: `${RES}/properties/name`, action: "add", type: nonBreaking, count: 1, mentions: ["name", "200"] },
     ],
   },
@@ -952,7 +956,8 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Old", "New"] },
-      { at: "components/schemas/Old/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      { at: "components/schemas/New/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
       { at: "components/schemas/Other", action: "add", type: nonBreaking, count: 1, mentions: ["Other"] },
       { at: `${RES}/properties/name`, action: "add", type: nonBreaking, count: 1, mentions: ["name", "200"] },
       { at: "paths/~1c/get", action: "add", type: nonBreaking, count: 1, mentions: ["GET /c"] },
@@ -974,7 +979,14 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Old", "Moved"] },
-      { at: "components/schemas/Old/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      {
+        at: "components/schemas/Moved/properties/name",
+        action: "add",
+        type: nonBreaking,
+        count: 1,
+        mentions: ["name"],
+      },
       { at: "components/schemas/Copy", action: "add", type: nonBreaking, count: 1, mentions: ["Copy"] },
       { at: `${RES}/properties/name`, action: "add", type: nonBreaking, count: 1, mentions: ["name", "200"] },
       { at: "paths/~1c/get", action: "add", type: nonBreaking, count: 1, mentions: ["GET /c"] },
@@ -1061,7 +1073,14 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Cat", "Feline"] },
-      { at: "components/schemas/Cat/properties/meow", action: "add", type: nonBreaking, count: 1, mentions: ["meow"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      {
+        at: "components/schemas/Feline/properties/meow",
+        action: "add",
+        type: nonBreaking,
+        count: 1,
+        mentions: ["meow"],
+      },
       { at: `${RES}/oneOf/0/properties/meow`, action: "add", type: nonBreaking, count: 1, mentions: ["meow", "200"] },
     ],
   },
@@ -1113,7 +1132,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "components/schemas", action: "rename", type: unclassified, count: 1, mentions: ["Old", "New"] },
       {
-        at: "components/schemas/Old/properties/id/type",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "components/schemas/New/properties/id/type",
         action: "replace",
         type: unclassified,
         count: 1,

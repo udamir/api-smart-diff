@@ -158,7 +158,7 @@ describe("docs portal / location", () => {
     const removed = example("openapi-operation-removed")
     const paths = locate(removed.before, removed.after)
     expect(paths["rename /paths"].target).toBe("/pets/{id} → /pets/{petId}")
-    expect(paths["remove /paths/~1pets~1{id}/delete"].text).toBe("DELETE /pets/{id}")
+    expect(paths["remove /paths/~1pets~1{petId}/delete"].text).toBe("DELETE /pets/{petId}")
     const renamed = example("openapi-component-rename")
     expect(locate(renamed.before, renamed.after)["rename /components/schemas"].text).toBe("schema Pet → Animal")
     const required = example("openapi-required-parameter")
@@ -351,7 +351,7 @@ describe("docs portal / diffs as YAML", () => {
     expect(load(text)).toEqual(JSON.parse(JSON.stringify(diffs)))
     // the fields in the order of the Diff type, JSON paths on one line
     expect(text.startsWith("- type: ")).toBe(true)
-    expect(text).toContain('  path: ["paths", "/pets/{id}", "get", "parameters", 0, "name"]\n')
+    expect(text).toContain('  path: ["paths", "/pets/{petId}", "get", "parameters", 0, "name"]\n')
     expect(text).toMatch(/ {2}origin:\n {4}before: \["components", "schemas", "Pet", "required", 1\]\n/)
     expect(diffsYaml([])).toBe("[]\n")
   })

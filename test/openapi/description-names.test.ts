@@ -68,24 +68,25 @@ describe("description names", () => {
     }
     const declarations = (lines: string[]) => lines.filter((line) => line.startsWith("components/"))
 
+    // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
     it("a removal inside it names the new key, as an addition does", () => {
       expect(declarations(describe_(doc("", { b: { type: "string" } }), doc("2", {})))).toEqual([
         "components/schemas | [Renamed] schema component `Pet` to `Pet2`",
-        "components/schemas/Pet/properties/b | [Removed] property `b` in schema component `Pet2` (renamed from `Pet`)",
+        "components/schemas/Pet2/properties/b | [Removed] property `b` in schema component `Pet2` (renamed from `Pet`)",
         "components/requestBodies | [Renamed] request body component `Body` to `Body2`",
         "components/responses | [Renamed] response component `Ok` to `Ok2`",
-        "components/responses/Ok/content/application/json/schema/properties/b | [Removed] property `b` in Response Ok2 (renamed from `Ok`) content (application/json)",
+        "components/responses/Ok2/content/application/json/schema/properties/b | [Removed] property `b` in Response Ok2 (renamed from `Ok`) content (application/json)",
         "components/headers | [Renamed] header component `Rate` to `Rate2`",
-        "components/headers/Rate/schema/properties/b | [Removed] property `b` in header `Rate2` (renamed from `Rate`)",
+        "components/headers/Rate2/schema/properties/b | [Removed] property `b` in header `Rate2` (renamed from `Rate`)",
       ])
       expect(declarations(describe_(doc("", {}), doc("2", { b: { type: "string" } })))).toEqual([
         "components/schemas | [Renamed] schema component `Pet` to `Pet2`",
-        "components/schemas/Pet/properties/b | [Added] property `b` in schema component `Pet2` (renamed from `Pet`)",
+        "components/schemas/Pet2/properties/b | [Added] property `b` in schema component `Pet2` (renamed from `Pet`)",
         "components/requestBodies | [Renamed] request body component `Body` to `Body2`",
         "components/responses | [Renamed] response component `Ok` to `Ok2`",
-        "components/responses/Ok/content/application/json/schema/properties/b | [Added] property `b` in Response Ok2 (renamed from `Ok`) content (application/json)",
+        "components/responses/Ok2/content/application/json/schema/properties/b | [Added] property `b` in Response Ok2 (renamed from `Ok`) content (application/json)",
         "components/headers | [Renamed] header component `Rate` to `Rate2`",
-        "components/headers/Rate/schema/properties/b | [Added] property `b` in header `Rate2` (renamed from `Rate`)",
+        "components/headers/Rate2/schema/properties/b | [Added] property `b` in header `Rate2` (renamed from `Rate`)",
       ])
     })
 
@@ -109,7 +110,7 @@ describe("description names", () => {
       })
       expect(declarations(describe_(body("", { b: { type: "string" } }), body("2", {})))).toEqual([
         "components/requestBodies | [Renamed] request body component `Body` to `Body2`",
-        "components/requestBodies/Body/content/application/json/schema/properties/b | [Removed] property `b` in Request Body `Body2` (renamed from `Body`) content (application/json)",
+        "components/requestBodies/Body2/content/application/json/schema/properties/b | [Removed] property `b` in Request Body `Body2` (renamed from `Body`) content (application/json)",
       ])
     })
   })
