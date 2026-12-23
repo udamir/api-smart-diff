@@ -211,14 +211,29 @@ const formatGeneralizations: Record<string, string[]> = {
   float: ["double"],
 }
 
+// a pattern (matched anywhere in the string, without flags) that matches every string: one that finds an empty match
+// (``, `^`, `$`; ISSUE-475), a repetition of any character class (`[\s\S]*`, `[^]*`, any anchors), or `.*` with at most
+// one anchor: `.` rejects line terminators, so `^.*$` rejects a multi-line string (ISSUE-480)
+const ANY_CHARACTER = String.raw`(?:\[(?:\\s\\S|\\S\\s|\\d\\D|\\D\\d|\\w\\W|\\W\\w|\^)\])`
+// `X*` (`X{0,}`, lazy or not), also in a group: `(?:X)*`, `(?:X*)`, `(X*)`
+const REPEATED = (atom: string) => {
+  const star = String.raw`(?:\*|\{0,\})\??`
+  const repeated = String.raw`(?:${atom}|\(\?:${atom}\)|\(${atom}\))${star}`
+  return String.raw`(?:${repeated}|\(\?:${repeated}\)|\(${repeated}\))`
+}
+const UNIVERSAL_PATTERN = new RegExp(
+  String.raw`^(?:[$^]?|\^?${REPEATED(ANY_CHARACTER)}\$?|\^?${REPEATED("\\.")}|${REPEATED("\\.")}\$?)$`,
+)
+
+const matchesEveryString = (pattern: string): boolean => UNIVERSAL_PATTERN.test(pattern)
+
 const generalizes = (before: unknown, after: unknown, key: unknown): boolean => {
   if (!isString(before) || !isString(after)) {
     return false
   }
   if (key === "pattern") {
-    // a pattern that matches every string generalizes any other: `.*` and its anchored forms, or a pattern that
-    // finds an empty match at any position (``, `^`, `$`; ISSUE-475)
-    return /^\^?\.\*\$?$/.test(after) || /^[$^]?$/.test(after)
+    // a pattern that matches every string generalizes any other
+    return matchesEveryString(after)
   }
   return !!formatGeneralizations[before]?.includes(after)
 }

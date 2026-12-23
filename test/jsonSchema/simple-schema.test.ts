@@ -225,3 +225,32 @@ describe("Compare simple jsonSchema", () => {
     })
   })
 })
+
+// ISSUE-480 (fixed; POLICY-41 (b) revised): a pattern changed to one that matches every string is a generalization; `.`
+// does not match a line terminator, so `^.*$` (both anchors) rejects multi-line strings and is not one
+describe("a pattern that matches every string (ISSUE-480)", () => {
+  const typeOf = (pattern: string) =>
+    compareJsonSchema({ type: "string", pattern: "^[a-z]+$" }, { type: "string", pattern }, { metaKey }).diffs[0]?.type
+
+  it.each([
+    "",
+    "^",
+    "$",
+    ".*",
+    "^.*",
+    ".*$",
+    ".*?",
+    "(?:.*)",
+    "[\\s\\S]*",
+    "^[\\s\\S]*$",
+    "^[\\d\\D]*$",
+    "^[^]*$",
+    "^(?:[\\s\\S]*)$",
+  ])("%j generalizes any pattern", (pattern) => {
+    expect(typeOf(pattern)).toBe(nonBreaking)
+  })
+
+  it.each(["^.*$", "^(.*)$", "^.*?$", "^.{0,}$", ".+", "[\\s\\S]+", "^$", "^.*$|^x"])("%j does not", (pattern) => {
+    expect(typeOf(pattern)).toBe(breaking)
+  })
+})

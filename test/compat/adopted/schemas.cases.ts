@@ -38957,4 +38957,104 @@ export const cases: AdoptedCase[] = [
       ],
     ],
   },
+  // ISSUE-480 (fixed; POLICY-41 (b) revised): only a pattern that matches every string generalizes another; `^.*$`
+  // rejects a string with a line break
+  {
+    id: "AD-SCHEMAS-376",
+    title: "pattern validator of `amber` from `^[a-z]+$` to `.*` in Request Body content (application/json) (+5 more)",
+    covers: ["cmx:oasdiff:data/cases::pattern/pattern-generalized-to-any"],
+    notes: ["ISSUE-480"],
+    docs: [
+      {
+        openapi: "3.0.3",
+        info: { title: "Text 1", version: "1.0.0" },
+        paths: {
+          "/delta": {
+            post: {
+              requestBody: {
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        amber: { type: "string", pattern: "^[a-z]+$" },
+                        birch: { type: "string", pattern: "^[a-z]+$" },
+                        cedar: { type: "string", pattern: "^[a-z]+$" },
+                      },
+                    },
+                  },
+                },
+              },
+              responses: {
+                "200": {
+                  description: "Text 2",
+                  content: {
+                    "application/json": {
+                      schema: {
+                        type: "object",
+                        properties: {
+                          amber: { type: "string", pattern: "^[a-z]+$" },
+                          birch: { type: "string", pattern: "^[a-z]+$" },
+                          cedar: { type: "string", pattern: "^[a-z]+$" },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      {
+        openapi: "3.0.3",
+        info: { title: "Text 1", version: "1.0.0" },
+        paths: {
+          "/delta": {
+            post: {
+              requestBody: {
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        amber: { type: "string", pattern: ".*" },
+                        birch: { type: "string", pattern: "^.*$" },
+                        cedar: { type: "string", pattern: "^[\\s\\S]*$" },
+                      },
+                    },
+                  },
+                },
+              },
+              responses: {
+                "200": {
+                  description: "Text 2",
+                  content: {
+                    "application/json": {
+                      schema: {
+                        type: "object",
+                        properties: {
+                          amber: { type: "string", pattern: ".*" },
+                          birch: { type: "string", pattern: "^.*$" },
+                          cedar: { type: "string", pattern: "^[\\s\\S]*$" },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    ],
+    expect: [
+      ["paths/~1delta/post/requestBody/content/application~1json/schema/properties/amber/pattern", "replace", "N", 1],
+      ["paths/~1delta/post/requestBody/content/application~1json/schema/properties/birch/pattern", "replace", "B", 1],
+      ["paths/~1delta/post/requestBody/content/application~1json/schema/properties/cedar/pattern", "replace", "N", 1],
+      ["paths/~1delta/post/responses/200/content/application~1json/schema/properties/amber/pattern", "replace", "B", 1],
+      ["paths/~1delta/post/responses/200/content/application~1json/schema/properties/birch/pattern", "replace", "B", 1],
+      ["paths/~1delta/post/responses/200/content/application~1json/schema/properties/cedar/pattern", "replace", "B", 1],
+    ],
+  },
 ]
