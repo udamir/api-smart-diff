@@ -13,6 +13,7 @@
 
 ### Fixes
 
+- An added or removed `oneOf` branch that accepts a whole JSON type another branch accepts is classified by its effect on the union: a value matching two branches is rejected, so adding `{ type: string }` next to `{ type: string }` (or wrapping an untyped schema as `oneOf: [{ type: "null" }, Pet]`) is breaking in a request, and removing such a branch is breaking in a response (it was non-breaking). A partial overlap keeps the old classes.
 - A change inside a component used only as an `allOf` item is an annotation when every schema using it merges to the same schema (`allOf: [A, B]` where `B` still requires what `A` stops requiring); it was risky or breaking at the component.
 - An `enum` branch of an `anyOf` / `oneOf` whose values move to other branches (`anyOf: [{ enum: [a, b] }]` → `anyOf: [{ enum: [a] }, { const: b }]`) leaves the union the same: an annotation (it was breaking or non-breaking).
 - A `oneOf` whose branches accept a whole JSON type twice is judged by the values it really accepts: a value matching two branches is rejected, so `nullable` removed from `{ type: string, nullable: true }` next to an untyped branch lets `null` through (non-breaking in a request, breaking in a response; it was the reverse), and a change inside `oneOf: [A, {}, {}]` (which accepts nothing) is an annotation.

@@ -612,3 +612,73 @@ describe("Block B3 — the scope of a diff inside `not` (ISSUE-428)", () => {
     })
   }
 })
+
+// ISSUE-479 (fixed; POLICY-24 (a) revised): an added or removed oneOf branch is classified by its own effect on the
+// union when the overlap analysis decides it: a value that matches two branches is rejected
+describe("Block B3 — an added or removed oneOf branch that overlaps another branch (ISSUE-479)", () => {
+  const oas = (schema: unknown) => ({
+    openapi: "3.1.0",
+    info: { title: "t", version: "1" },
+    paths: {
+      "/a": {
+        post: {
+          requestBody: { content: { "application/json": { schema } } },
+          responses: { "200": { description: "ok", content: { "application/json": { schema } } } },
+        },
+      },
+    },
+  })
+  const run = (before: unknown, after: unknown) =>
+    apiCompare(oas(before), oas(after)).diffs.map((d) => [d.scope, d.action, d.path.slice(-2).join("/"), d.type])
+
+  it("B3.38 a branch accepting a whole JSON type that another branch accepts makes the oneOf reject it", () => {
+    // every string now matches two branches: fewer values (breaking in a request, non-breaking in a response)
+    expect(
+      run({ oneOf: [s, { type: "integer" }] }, { oneOf: [s, { type: "integer" }, { ...s, description: "x" }] }),
+    ).toEqual([
+      ["request", "add", "oneOf/2", breaking],
+      ["response", "add", "oneOf/2", nonBreaking],
+    ])
+    // an untyped schema wrapped next to a `null` branch no longer accepts `null`
+    expect(run({ required: ["a"] }, { oneOf: [{ type: "null" }, { required: ["a"] }] })).toEqual([
+      ["request", "add", "oneOf/0", breaking],
+      ["response", "add", "oneOf/0", nonBreaking],
+    ])
+  })
+
+  it("B3.39 a branch that loses one JSON type and adds another is breaking in both directions", () => {
+    expect(run({ oneOf: [s] }, { oneOf: [s, { type: ["string", "integer"] }] })).toEqual([
+      ["request", "add", "oneOf/1", breaking],
+      ["response", "add", "oneOf/1", breaking],
+    ])
+  })
+
+  it("B3.40 removing a branch that overlapped another accepts its values again", () => {
+    expect(run({ oneOf: [{}, n] }, { oneOf: [{}] })).toEqual([
+      ["request", "remove", "oneOf/1", nonBreaking],
+      ["response", "remove", "oneOf/1", breaking],
+    ])
+    // unwrapped: a oneOf of two string branches (no string valid) replaced by one of them
+    expect(run({ oneOf: [s, { ...s, description: "x" }] }, s)).toEqual([
+      ["request", "remove", "oneOf/1", nonBreaking],
+      ["response", "remove", "oneOf/1", breaking],
+    ])
+  })
+
+  it("B3.41 a partial overlap is not decided: the branch keeps its own class", () => {
+    const p = (name: string) => ({ type: "object", properties: { [name]: s } })
+    expect(run({ oneOf: [p("p1")] }, { oneOf: [p("p1"), p("p2")] })).toEqual([
+      ["request", "add", "oneOf/1", nonBreaking],
+      ["response", "add", "oneOf/1", breaking],
+    ])
+    expect(run({ oneOf: [s] }, { oneOf: [s, { ...s, maxLength: 3 }] })).toEqual([
+      ["request", "add", "oneOf/1", nonBreaking],
+      ["response", "add", "oneOf/1", nonBreaking],
+    ])
+    // an anyOf is never narrowed by an added branch
+    expect(run({ anyOf: [s] }, { anyOf: [s, n] })).toEqual([
+      ["request", "add", "anyOf/1", nonBreaking],
+      ["response", "add", "anyOf/1", breaking],
+    ])
+  })
+})

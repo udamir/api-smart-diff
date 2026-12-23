@@ -110,11 +110,16 @@ export const classifyDiff = (action: ActionType, ctx: CompareContext): DiffType 
 /**
  * The class of a change inside the branches of a union whose values provably grew (`direction` 1) or shrank (-1) as a
  * whole (POLICY-165, ISSUE-476): a change whose own class reads the opposite direction in `scope` takes the class of
- * the union's effect (more values: non-breaking in a request, breaking in a response; fewer values: the reverse).
+ * the union's effect (more values: non-breaking in a request, breaking in a response; fewer values: the reverse). An
+ * added or removed branch of a union that provably lost some values and gained others (2) is breaking in every scope
+ * (POLICY-24 (a) revised, ISSUE-479).
  */
 const unionDirected = (type: DiffType, scope: string, direction: number): DiffType => {
   if (direction === 0 || (type !== breaking && type !== risky && type !== nonBreaking)) {
     return type
+  }
+  if (direction === 2) {
+    return breaking
   }
   const inverted = isInvertedScope(scope as CompareScope)
   // the change's own class says the accepted values shrink

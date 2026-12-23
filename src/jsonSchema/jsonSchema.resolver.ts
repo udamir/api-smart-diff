@@ -25,7 +25,7 @@ import {
   nonBreaking,
 } from "../core"
 import { getCompareId } from "./jsonSchema.utils"
-import { sameUnionAt, unionRelationAt } from "./jsonSchema.union"
+import { branchEffectDirection, sameUnionAt, unionRelationAt } from "./jsonSchema.union"
 import { booleanSchemaClassifyRule } from "./jsonSchema.classify"
 import { booleanSchemaChange, equivalentSchemaChange } from "./jsonSchema.annotate"
 import {
@@ -439,8 +439,7 @@ const compareCombinator = (ctx: CompareContext): CompareResult | undefined => {
       (relation === "wider" || relation === "narrower") &&
       comparedItems.some(holdsSubstantive)
     ) {
-      // the chosen pairs compared again with the direction of the union's change (POLICY-165, ISSUE-476); an added or
-      // removed branch keeps its own class (POLICY-24)
+      // the chosen pairs compared again with the direction of the union's change (POLICY-165, ISSUE-476)
       session.unionDirection = relation === "wider" ? 1 : -1
       comparedItems = comparedItems.map(
         (item) => compareBranchPair(ctx, rules, item.before, item.after, Infinity) as ComparedItem,
@@ -534,9 +533,16 @@ const compareCombinator = (ctx: CompareContext): CompareResult | undefined => {
   }
 
   const arrayMetaDiffs: Diff[] = []
+  // an added or removed `oneOf` branch takes the class of its own effect on the union when the overlap analysis decides
+  // it: a branch added next to a branch that accepts a whole JSON type too makes the `oneOf` reject the values of that
+  // type (POLICY-24 (a) revised, ISSUE-479); otherwise it keeps its own class (POLICY-24)
+  const directed = session.unionNeutral === 0 && session.unionDirection === 0
   for (const j of afterMatched) {
     _merged[j] = after.value[j]
     const child = createChildContext(ctx, undefined, j)
+    if (directed) {
+      session.unionDirection = branchEffectDirection(ctx, "after", j)
+    }
     const diff = diffFactory.added([...before.path, j], after.value[j], child)
     if (isDeclarationOnly(diff, child)) {
       continue
@@ -549,6 +555,9 @@ const compareCombinator = (ctx: CompareContext): CompareResult | undefined => {
   // removed branches are appended after the last after index
   for (const i of beforeMatched) {
     const child = createChildContext(ctx, i, undefined)
+    if (directed) {
+      session.unionDirection = branchEffectDirection(ctx, "before", i)
+    }
     const diff = diffFactory.removed([...before.path, i], before.value[i], child)
     if (isDeclarationOnly(diff, child)) {
       continue
@@ -558,6 +567,9 @@ const compareCombinator = (ctx: CompareContext): CompareResult | undefined => {
     arrayMetaDiffs.push({ ...diff, path: [...before.path, mkey] })
     _diffs.push(diff)
     _contexts.push(child)
+  }
+  if (directed) {
+    session.unionDirection = 0
   }
   const rootArrayMeta = createMergeMeta(arrayMetaDiffs)
 

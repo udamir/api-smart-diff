@@ -2709,7 +2709,11 @@ export const cases: AdoptedCase[] = [
     covers: [
       "cmx:json-schema-diff:npm/json-schema-diff-1.0.0/package/test/unit/json-schema-diff/diff-schemas-oneof.spec.ts::diff-schemas oneOf > adding a disjoint schema to oneOf (A->B)",
     ],
-    docs: [{ oneOf: [{ type: "string" }, {}] }, { oneOf: [{ type: "string" }, {}, { type: "boolean" }] }],
+    docs: [
+      { oneOf: [{ type: "string" }, { type: "number" }] },
+      { oneOf: [{ type: "string" }, { type: "number" }, { type: "boolean" }] },
+    ],
+    // ISSUE-479: the branches are typed as in the original (an untyped branch would overlap the added one)
     expect: [["oneOf/2", "add", "N", 1]],
   },
   {
@@ -4475,6 +4479,7 @@ export const cases: AdoptedCase[] = [
       "oasdiff:response-property-became-optional",
     ],
     notes: [
+      "ISSUE-479",
       "RC-conv-enum-added-response-risky",
       "RC-harness-32-fields-in-31-wrapper",
       "ISSUE-460",
@@ -5148,7 +5153,9 @@ export const cases: AdoptedCase[] = [
       ["paths/~1x/get/responses/200/content/application~1json/schema/discriminator/defaultMapping", "add", "U", 1],
       ["paths/~1walnut/post/responses/200/content/application~1json/schema/required/1", "add", "N", 1],
       ["paths/~1bramble/post/requestBody/content/application~1json/schema/properties/fern/oneOf/0", "add", "N", 1],
-      ["paths/~1bramble/post/requestBody/content/application~1json/schema/properties/grove/oneOf/0", "add", "N", 1],
+      // ISSUE-479 (POLICY-24 (a) revised): the untyped Elm accepts null, so null matches both branches and is rejected
+      // (as oasdiff's TestNullableWrapping_UntypedSchemaStopsAcceptingNull asserts: request-property-became-not-nullable)
+      ["paths/~1bramble/post/requestBody/content/application~1json/schema/properties/grove/oneOf/0", "add", "B", 1],
       ["paths/~1bramble/post/requestBody/content/application~1json/schema/properties/heath/type/1", "add", "N", 1],
       ["paths/~1islet/post/parameters/0/schema/required/1", "remove", "N", 1],
       ["paths/~1islet/post/parameters/1/schema/required/1", "remove", "N", 1],
@@ -5175,7 +5182,9 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/F/discriminator/defaultMapping", "add", "U", 1],
       ["components/schemas/Yucca/required/1", "add", "N", 1],
       ["components/schemas/Clover/properties/fern/oneOf/0", "add", "N", 1],
-      ["components/schemas/Clover/properties/grove/oneOf/0", "add", "N", 1],
+      // ISSUE-479 (POLICY-24 (a) revised): the untyped Elm accepts null, so null matches both branches and is rejected
+      // (as oasdiff's TestNullableWrapping_UntypedSchemaStopsAcceptingNull asserts: request-property-became-not-nullable)
+      ["components/schemas/Clover/properties/grove/oneOf/0", "add", "B", 1],
       ["components/schemas/Clover/properties/heath/type/1", "add", "N", 1],
     ],
   },
@@ -11396,7 +11405,7 @@ export const cases: AdoptedCase[] = [
                       schema: {
                         properties: {
                           amber: { oneOf: [{}, {}, { items: { oneOf: [{}, {}, { type: "string" }] } }] },
-                          id: { oneOf: [{}, { type: "number" }] },
+                          id: { oneOf: [{ type: "string" }, { type: "number" }] },
                           birch: {
                             oneOf: [
                               { type: "string" },
@@ -11459,7 +11468,7 @@ export const cases: AdoptedCase[] = [
                       schema: {
                         properties: {
                           amber: { oneOf: [{}, {}, { items: { oneOf: [{}, {}] } }] },
-                          id: { oneOf: [{}] },
+                          id: { oneOf: [{ type: "string" }] },
                           birch: {
                             type: ["object", "string", "array"],
                             properties: {
@@ -11516,6 +11525,7 @@ export const cases: AdoptedCase[] = [
         "A",
         1,
       ],
+      // ISSUE-479: the branches are typed as in the original (an untyped branch would overlap the removed one)
       ["paths/~1x/get/responses/200/content/application~1json/schema/properties/id/oneOf/1", "remove", "N", 1],
       ["paths/~1x/get/responses/200/content/application~1json/schema/properties/birch/items/type/2", "remove", "N", 1],
       [
@@ -13616,7 +13626,9 @@ export const cases: AdoptedCase[] = [
         paths: {
           "/x": {
             post: {
-              requestBody: { content: { "application/json": { schema: { properties: { id: { oneOf: [{}] } } } } } },
+              requestBody: {
+                content: { "application/json": { schema: { properties: { id: { oneOf: [{ type: "string" }] } } } } },
+              },
             },
           },
         },
@@ -13629,7 +13641,9 @@ export const cases: AdoptedCase[] = [
             post: {
               requestBody: {
                 content: {
-                  "application/json": { schema: { properties: { id: { oneOf: [{}, { type: "number" }] } } } },
+                  "application/json": {
+                    schema: { properties: { id: { oneOf: [{ type: "string" }, { type: "number" }] } } },
+                  },
                 },
               },
             },
@@ -13637,6 +13651,7 @@ export const cases: AdoptedCase[] = [
         },
       },
     ],
+    // ISSUE-479: the branches are typed as in the original (an untyped branch would overlap the added one)
     expect: [["paths/~1x/post/requestBody/content/application~1json/schema/properties/id/oneOf/1", "add", "N", 1]],
   },
   {

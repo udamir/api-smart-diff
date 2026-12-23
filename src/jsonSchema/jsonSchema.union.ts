@@ -370,9 +370,10 @@ const partsContained = (inner: unknown[][], outer: unknown[][]): boolean => {
 /**
  * How the values a union accepts after relate to the values it accepted before, as far as structurally provable:
  * `same`, `wider` (a strict superset: every old value kept, and a JSON type gains its first values), `narrower` (the
- * reverse), `unrelated` (none of these proven), or undefined (not decided).
+ * reverse), `mixed` (a JSON type loses all its values and another gains its first ones: values are lost and gained,
+ * ISSUE-479), `unrelated` (none of these proven), or undefined (not decided).
  */
-export type UnionRelation = "same" | "wider" | "narrower" | "unrelated" | undefined
+export type UnionRelation = "same" | "wider" | "narrower" | "mixed" | "unrelated" | undefined
 
 const UNION_CACHE_KEY = "same-union-lists"
 
@@ -510,13 +511,15 @@ const decideUnion = (
       return "same"
     }
     // a strict change needs a witness: a JSON type one side has no value of and the other side has
-    if (kept && b.some((parts, t) => !parts.length && a[t].length > 0)) {
+    const gained = b.some((parts, t) => !parts.length && a[t].length > 0)
+    const lost = a.some((parts, t) => !parts.length && b[t].length > 0)
+    if (kept && gained) {
       return "wider"
     }
-    if (noneNew && a.some((parts, t) => !parts.length && b[t].length > 0)) {
+    if (noneNew && lost) {
       return "narrower"
     }
-    return "unrelated"
+    return gained && lost ? "mixed" : "unrelated"
   } catch (error) {
     if (error === UNDECIDED) {
       return
@@ -549,6 +552,36 @@ export const unionRelationAt = (ctx: CompareContext): UnionRelation => {
     resolverOf(session, "after", after.root),
     isOpenApi30(before.root) && isOpenApi30(after.root),
   )
+}
+
+/**
+ * The effect of one branch of a `oneOf` added (`side` "after") or removed ("before") at a combinator node, as the
+ * direction `unionDirected` reads (POLICY-24 (a) revised, ISSUE-479): the union of the other branches of that side
+ * against the union with the branch. 1 when values are provably gained only, -1 when lost only (a value of a JSON type
+ * the branch accepts as a whole, like another branch, now matches two branches), 2 when values of one type are lost and
+ * values of another gained, 0 when not decided (a partial overlap: the branch keeps its own class).
+ */
+export const branchEffectDirection = (ctx: CompareContext, side: CompareSide, index: number): number => {
+  const { before, after, session } = ctx
+  const node = ctx[side]
+  const list = node.value
+  if (
+    before.key !== "oneOf" ||
+    after.key !== "oneOf" ||
+    !isArray(list) ||
+    list.length < 2 ||
+    list.length > MAX_BRANCHES ||
+    liftedCombinerLists.has(list)
+  ) {
+    return 0
+  }
+  const rest = list.filter((_, i) => i !== index)
+  const resolve = resolverOf(session, side, node.root)
+  const nullable = isOpenApi30(before.root) && isOpenApi30(after.root)
+  const cache = inlineCaches(session, nullable)[side]
+  const [from, to] = side === "after" ? [rest, list] : [list, rest]
+  const relation = decideUnion({ before: cache, after: cache }, "oneOf", "oneOf", from, to, resolve, resolve, nullable)
+  return relation === "wider" ? 1 : relation === "narrower" ? -1 : relation === "mixed" ? 2 : 0
 }
 
 /** The union at a combinator node of the comparison accepts the same values on both sides. */
