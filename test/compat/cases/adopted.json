@@ -372,7 +372,8 @@
     "AD-COMBINATORS-244 doc DCA",
     "AD-COMBINATORS-245 doc DCA",
     "AD-COMBINATORS-246 doc DCA",
-    "AD-COMBINATORS-247 doc DCA"
+    "AD-COMBINATORS-247 doc DCA",
+    "AD-COMBINATORS-248 doc DCA"
   ],
   "test/compat/adopted/deprecation-lifecycle.test.ts": [
     "AD-DEPRECATION-LIFECYCLE-001 1.0 DCA",
@@ -1850,7 +1851,8 @@
     "AD-REFS-COMPONENTS-080 doc DCA",
     "AD-REFS-COMPONENTS-081 doc DCA",
     "AD-REFS-COMPONENTS-082 doc DCA",
-    "AD-REFS-COMPONENTS-083 doc DCA"
+    "AD-REFS-COMPONENTS-083 doc DCA",
+    "AD-REFS-COMPONENTS-084 doc DCA"
   ],
   "test/compat/adopted/request-body.test.ts": [
     "AD-REQUEST-BODY-001 doc DCA",

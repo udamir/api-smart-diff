@@ -3042,13 +3042,32 @@ export const cases: AdoptedCase[] = [
           "/alder": {
             post: {
               requestBody: {
-                content: { "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/Bramble" }, {}] } } },
+                content: {
+                  "application/json": {
+                    schema: {
+                      anyOf: [
+                        { $ref: "#/components/schemas/Bramble" },
+                        { type: "object", properties: { clover: { enum: ["elm", "quail"] }, id: { type: "integer" } } },
+                      ],
+                    },
+                  },
+                },
               },
               responses: {
                 "200": {
                   description: "Text 2",
                   content: {
-                    "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/Bramble" }, {}] } },
+                    "application/json": {
+                      schema: {
+                        anyOf: [
+                          { $ref: "#/components/schemas/Bramble" },
+                          {
+                            type: "object",
+                            properties: { clover: { enum: ["elm", "quail"] }, id: { type: "integer" } },
+                          },
+                        ],
+                      },
+                    },
                   },
                 },
               },
@@ -3070,12 +3089,30 @@ export const cases: AdoptedCase[] = [
           "/knoll": {
             post: {
               requestBody: {
-                content: { "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/Larch" }, {}] } } },
+                content: {
+                  "application/json": {
+                    schema: {
+                      anyOf: [
+                        { $ref: "#/components/schemas/Larch" },
+                        { type: "object", properties: { moss: { enum: ["oak", "robin"] } } },
+                      ],
+                    },
+                  },
+                },
               },
               responses: {
                 "200": {
                   description: "Text 2",
-                  content: { "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/Larch" }, {}] } } },
+                  content: {
+                    "application/json": {
+                      schema: {
+                        anyOf: [
+                          { $ref: "#/components/schemas/Larch" },
+                          { type: "object", properties: { moss: { enum: ["oak", "robin"] } } },
+                        ],
+                      },
+                    },
+                  },
                 },
               },
             },
@@ -3179,11 +3216,17 @@ export const cases: AdoptedCase[] = [
             Iris: { unevaluatedProperties: false, properties: { juniper: { enum: ["kelp"] } } },
             Nutmeg: { unevaluatedProperties: false, properties: { olive: { enum: ["peach", "quince"] } } },
             Sage: { anyOf: [{ type: "string" }, { type: "object" }, { type: "object" }] },
-            Vanilla: { oneOf: [{ type: "string" }, {}, {}] },
+            Vanilla: {
+              oneOf: [{ type: "string" }, { type: "object", required: ["name"] }, { type: "object", required: ["id"] }],
+            },
             Yucca: { maxLength: 1, allOf: [{ oneOf: [{ enum: ["A"] }, {}] }] },
-            Bramble: { properties: { clover: { enum: ["dune", "elm"] } } },
+            Bramble: {
+              type: "object",
+              properties: { clover: { enum: ["dune", "elm"] }, id: { type: "integer" } },
+              required: ["id"],
+            },
             Grove: { properties: { heath: { enum: ["islet", "jade"] } } },
-            Larch: { additionalProperties: false, properties: { moss: { enum: ["nettle", "oak"] } } },
+            Larch: { type: "object", additionalProperties: false, properties: { moss: { enum: ["nettle", "oak"] } } },
             Reed: { additionalProperties: false, properties: { sorrel: { enum: ["thistle", "vine"] } } },
             Aspen: { oneOf: [{ enum: ["A"] }, {}] },
             Comet: { oneOf: [{ enum: ["A", "B"] }, {}] },
@@ -3332,13 +3375,32 @@ export const cases: AdoptedCase[] = [
           "/alder": {
             post: {
               requestBody: {
-                content: { "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/Bramble" }, {}] } } },
+                content: {
+                  "application/json": {
+                    schema: {
+                      anyOf: [
+                        { $ref: "#/components/schemas/Bramble" },
+                        { type: "object", properties: { clover: { enum: ["elm", "quail"] }, id: { type: "integer" } } },
+                      ],
+                    },
+                  },
+                },
               },
               responses: {
                 "200": {
                   description: "Text 2",
                   content: {
-                    "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/Bramble" }, {}] } },
+                    "application/json": {
+                      schema: {
+                        anyOf: [
+                          { $ref: "#/components/schemas/Bramble" },
+                          {
+                            type: "object",
+                            properties: { clover: { enum: ["elm", "quail"] }, id: { type: "integer" } },
+                          },
+                        ],
+                      },
+                    },
                   },
                 },
               },
@@ -3360,12 +3422,30 @@ export const cases: AdoptedCase[] = [
           "/knoll": {
             post: {
               requestBody: {
-                content: { "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/Larch" }, {}] } } },
+                content: {
+                  "application/json": {
+                    schema: {
+                      anyOf: [
+                        { $ref: "#/components/schemas/Larch" },
+                        { type: "object", properties: { moss: { enum: ["oak", "robin"] } } },
+                      ],
+                    },
+                  },
+                },
               },
               responses: {
                 "200": {
                   description: "Text 2",
-                  content: { "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/Larch" }, {}] } } },
+                  content: {
+                    "application/json": {
+                      schema: {
+                        anyOf: [
+                          { $ref: "#/components/schemas/Larch" },
+                          { type: "object", properties: { moss: { enum: ["oak", "robin"] } } },
+                        ],
+                      },
+                    },
+                  },
                 },
               },
             },
@@ -3469,11 +3549,21 @@ export const cases: AdoptedCase[] = [
             Iris: { unevaluatedProperties: false, properties: { juniper: { enum: ["kelp", "lilac"] } } },
             Nutmeg: { unevaluatedProperties: false, properties: { olive: { enum: ["peach"] } } },
             Sage: { anyOf: [{ type: "integer" }, { type: "object" }, { type: "object" }] },
-            Vanilla: { oneOf: [{ type: "integer" }, {}, {}] },
+            Vanilla: {
+              oneOf: [
+                { type: "integer" },
+                { type: "object", required: ["name"] },
+                { type: "object", required: ["id"] },
+              ],
+            },
             Yucca: { maxLength: 1, allOf: [{ oneOf: [{ enum: ["A", "ZINNIA"] }, {}] }] },
-            Bramble: { properties: { clover: { enum: ["dune"] } } },
+            Bramble: {
+              type: "object",
+              properties: { clover: { enum: ["dune"] }, id: { type: "integer" } },
+              required: ["id"],
+            },
             Grove: { properties: { heath: { enum: ["islet"] } } },
-            Larch: { additionalProperties: false, properties: { moss: { enum: ["nettle"] } } },
+            Larch: { type: "object", additionalProperties: false, properties: { moss: { enum: ["nettle"] } } },
             Reed: { additionalProperties: false, properties: { sorrel: { enum: ["thistle"] } } },
             Aspen: { oneOf: [{ enum: ["A", "B"] }, {}] },
             Comet: { oneOf: [{ enum: ["A"] }, {}] },
@@ -3593,11 +3683,11 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Iris/properties/juniper/enum/1", "add", "R", 1],
       ["components/schemas/Nutmeg/properties/olive/enum/1", "remove", "B", 1],
       ["components/schemas/Sage/anyOf/0/type", "replace", "B", 1],
-      ["components/schemas/Vanilla/oneOf/0/type", "replace", "A", 1],
+      ["components/schemas/Vanilla/oneOf/0/type", "replace", "B", 1],
       ["components/schemas/Yucca/oneOf/0/enum/1", "add", "A", 1],
-      ["components/schemas/Bramble/properties/clover/enum/1", "remove", "A", 1],
+      ["components/schemas/Bramble/properties/clover/enum/1", "remove", "B", 1],
       ["components/schemas/Grove/properties/heath/enum/1", "remove", "B", 1],
-      ["components/schemas/Larch/properties/moss/enum/1", "remove", "A", 1],
+      ["components/schemas/Larch/properties/moss/enum/1", "remove", "B", 1],
       ["components/schemas/Reed/properties/sorrel/enum/1", "remove", "B", 1],
       ["components/schemas/Aspen/oneOf/0/enum/1", "add", "R", 1],
       ["components/schemas/Comet/oneOf/0/enum/1", "remove", "B", 1],
@@ -3605,6 +3695,32 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Ibis/oneOf/0/enum/1", "remove", "A", 1],
       ["components/schemas/Lemur/oneOf/0/enum/1", "add", "R", 1],
       ["components/schemas/Otter/oneOf/0/enum/1", "remove", "B", 1],
+      ["paths/~1tulip/post/requestBody/content/application~1json/schema/oneOf/0/type", "replace", "B", 1],
+      ["paths/~1tulip/post/responses/200/content/application~1json/schema/oneOf/0/type", "replace", "B", 1],
+      [
+        "paths/~1alder/post/requestBody/content/application~1json/schema/anyOf/0/properties/clover/enum/1",
+        "remove",
+        "B",
+        1,
+      ],
+      [
+        "paths/~1alder/post/responses/200/content/application~1json/schema/anyOf/0/properties/clover/enum/1",
+        "remove",
+        "N",
+        1,
+      ],
+      [
+        "paths/~1knoll/post/requestBody/content/application~1json/schema/anyOf/0/properties/moss/enum/1",
+        "remove",
+        "B",
+        1,
+      ],
+      [
+        "paths/~1knoll/post/responses/200/content/application~1json/schema/anyOf/0/properties/moss/enum/1",
+        "remove",
+        "N",
+        1,
+      ],
     ],
   },
   {
@@ -4467,12 +4583,8 @@ export const cases: AdoptedCase[] = [
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestWideUnionTracesOnlyEditedRoutes#1",
       "cmx:libopenapi:what-changed/model/discriminator_test.go::TestCompareDiscriminator_DefaultMappingAdded",
       "cmx:libopenapi:what-changed/model/schema_usage_test.go::TestRequiredDiscriminatorScope",
-      "cmx:oasdiff:checker/nullable_wrapping_test.go::TestNullableKeywordBesideOneOf_StaysNullable",
-      "cmx:oasdiff:checker/nullable_wrapping_test.go::TestNullableWrapping_TypingTheBranchMakesItNullable",
-      "cmx:oasdiff:checker/nullable_wrapping_test.go::TestNullableWrapping_UndecidedSchemaStillRecognized",
       "cmx:oasdiff:checker/nullable_wrapping_test.go::TestNullableWrapping_UntypedSchemaStopsAcceptingNull",
       "cmx:oasdiff:checker/required_across_all_of_test.go::TestPropertyBecameOptionalAcrossAllOf/a required list beside a $ref, which OpenAPI 3.1 has",
-      "cmx:oasdiff:data/cases::nullable/nullability-sources-wrapping",
       "oasdiff:request-property-became-nullable",
       "oasdiff:request-property-became-not-nullable",
       "oasdiff:request-property-became-optional",
@@ -5213,47 +5325,49 @@ export const cases: AdoptedCase[] = [
         components: {
           schemas: {
             Birch: {
+              type: "object",
               properties: {
                 payload: {
                   anyOf: [
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
                     { $ref: "#/components/schemas/Name" },
                   ],
                 },
+                id: { type: "string", minLength: 1 },
               },
             },
-            Name: { minLength: 0 },
+            Name: { type: "string", minLength: 0 },
           },
         },
       },
@@ -5276,52 +5390,68 @@ export const cases: AdoptedCase[] = [
         components: {
           schemas: {
             Birch: {
+              type: "object",
               properties: {
                 payload: {
                   anyOf: [
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
                     { $ref: "#/components/schemas/Name" },
                   ],
                 },
+                id: { type: "string", minLength: 1 },
               },
             },
-            Name: { minLength: 1 },
+            Name: { type: "string", minLength: 1 },
           },
         },
       },
     ],
-    expect: [["components/schemas/Name/minLength", "replace", "A", 1]],
+    expect: [
+      ["components/schemas/Name/minLength", "replace", "B", 1],
+      [
+        "paths/~1amber/post/requestBody/content/application~1json/schema/properties/payload/anyOf/32/minLength",
+        "replace",
+        "B",
+        1,
+      ],
+      [
+        "paths/~1amber/post/responses/200/content/application~1json/schema/properties/payload/anyOf/32/minLength",
+        "replace",
+        "N",
+        1,
+      ],
+    ],
   },
   {
     id: "AD-COMBINATORS-088",
@@ -5410,47 +5540,49 @@ export const cases: AdoptedCase[] = [
         components: {
           schemas: {
             Birch: {
+              type: "object",
               properties: {
                 payload: {
                   oneOf: [
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
                     { $ref: "#/components/schemas/Name" },
                   ],
                 },
+                id: { type: "string", minLength: 1 },
               },
             },
-            Name: { minLength: 0 },
+            Name: { type: "string", minLength: 0 },
           },
         },
       },
@@ -5473,52 +5605,68 @@ export const cases: AdoptedCase[] = [
         components: {
           schemas: {
             Birch: {
+              type: "object",
               properties: {
                 payload: {
                   oneOf: [
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
+                    { type: "integer" },
                     { $ref: "#/components/schemas/Name" },
                   ],
                 },
+                id: { type: "string", minLength: 1 },
               },
             },
-            Name: { minLength: 1 },
+            Name: { type: "string", minLength: 1 },
           },
         },
       },
     ],
-    expect: [["components/schemas/Name/minLength", "replace", "A", 1]],
+    expect: [
+      ["components/schemas/Name/minLength", "replace", "B", 1],
+      [
+        "paths/~1amber/post/requestBody/content/application~1json/schema/properties/payload/oneOf/32/minLength",
+        "replace",
+        "B",
+        1,
+      ],
+      [
+        "paths/~1amber/post/responses/200/content/application~1json/schema/properties/payload/oneOf/32/minLength",
+        "replace",
+        "N",
+        1,
+      ],
+    ],
   },
   {
     id: "AD-COMBINATORS-090",
@@ -6638,9 +6786,9 @@ export const cases: AdoptedCase[] = [
         openapi: 3,
         components: {
           schemas: {
-            A: {},
-            B: {},
-            C: {},
+            A: { type: "string" },
+            B: { type: "integer" },
+            C: { type: "boolean" },
             Amber: { anyOf: [{ $ref: "#/components/schemas/A" }, { $ref: "#/components/schemas/B" }] },
           },
         },
@@ -6661,9 +6809,9 @@ export const cases: AdoptedCase[] = [
         openapi: 3,
         components: {
           schemas: {
-            A: {},
-            B: {},
-            C: {},
+            A: { type: "string" },
+            B: { type: "integer" },
+            C: { type: "boolean" },
             Amber: {
               anyOf: [
                 { $ref: "#/components/schemas/A" },
@@ -6687,7 +6835,11 @@ export const cases: AdoptedCase[] = [
         },
       },
     ],
-    expect: [["components/schemas/Amber/anyOf/1", "add", "A", 1]],
+    expect: [
+      ["components/schemas/Amber/anyOf/1", "add", "B", 1],
+      ["paths/~1x/post/requestBody/content/application~1json/schema/anyOf/1", "add", "N", 1],
+      ["paths/~1x/get/responses/200/content/application~1json/schema/anyOf/1", "add", "B", 1],
+    ],
   },
   {
     id: "AD-COMBINATORS-112",
@@ -7312,9 +7464,9 @@ export const cases: AdoptedCase[] = [
         openapi: 3,
         components: {
           schemas: {
-            A: {},
-            B: {},
-            C: {},
+            A: { type: "string" },
+            B: { type: "integer" },
+            C: { type: "boolean" },
             Amber: { oneOf: [{ $ref: "#/components/schemas/A" }, { $ref: "#/components/schemas/B" }] },
           },
         },
@@ -7335,9 +7487,9 @@ export const cases: AdoptedCase[] = [
         openapi: 3,
         components: {
           schemas: {
-            A: {},
-            B: {},
-            C: {},
+            A: { type: "string" },
+            B: { type: "integer" },
+            C: { type: "boolean" },
             Amber: {
               oneOf: [
                 { $ref: "#/components/schemas/A" },
@@ -7361,7 +7513,11 @@ export const cases: AdoptedCase[] = [
         },
       },
     ],
-    expect: [["components/schemas/Amber/oneOf/2", "add", "A", 1]],
+    expect: [
+      ["components/schemas/Amber/oneOf/2", "add", "B", 1],
+      ["paths/~1x/post/requestBody/content/application~1json/schema/oneOf/2", "add", "N", 1],
+      ["paths/~1x/get/responses/200/content/application~1json/schema/oneOf/2", "add", "B", 1],
+    ],
   },
   {
     id: "AD-COMBINATORS-126",
@@ -7375,9 +7531,9 @@ export const cases: AdoptedCase[] = [
         openapi: 3,
         components: {
           schemas: {
-            A: {},
-            B: {},
-            C: {},
+            A: { type: "string" },
+            B: { type: "integer" },
+            C: { type: "boolean" },
             Amber: { oneOf: [{ $ref: "#/components/schemas/A" }, { $ref: "#/components/schemas/B" }] },
           },
         },
@@ -7398,9 +7554,9 @@ export const cases: AdoptedCase[] = [
         openapi: 3,
         components: {
           schemas: {
-            A: {},
-            B: {},
-            C: {},
+            A: { type: "string" },
+            B: { type: "integer" },
+            C: { type: "boolean" },
             Amber: {
               oneOf: [
                 { $ref: "#/components/schemas/C" },
@@ -7424,7 +7580,11 @@ export const cases: AdoptedCase[] = [
         },
       },
     ],
-    expect: [["components/schemas/Amber/oneOf/0", "add", "A", 1]],
+    expect: [
+      ["components/schemas/Amber/oneOf/0", "add", "B", 1],
+      ["paths/~1x/post/requestBody/content/application~1json/schema/oneOf/0", "add", "N", 1],
+      ["paths/~1x/get/responses/200/content/application~1json/schema/oneOf/0", "add", "B", 1],
+    ],
   },
   {
     id: "AD-COMBINATORS-127",
@@ -8402,9 +8562,16 @@ export const cases: AdoptedCase[] = [
                     "application/json": {
                       schema: {
                         anyOf: [
-                          { properties: {} },
-                          { properties: { type: {} } },
-                          { properties: { pepper: { enum: ["x", "y", "z"] } } },
+                          { type: "object", properties: { type: { type: "string", enum: ["a"] } }, required: ["type"] },
+                          { type: "object", properties: { type: { type: "string", enum: ["b"] } }, required: ["type"] },
+                          {
+                            type: "object",
+                            properties: {
+                              type: { type: "string", enum: ["c"] },
+                              pepper: { type: "string", enum: ["x", "y", "z"] },
+                            },
+                            required: ["type"],
+                          },
                         ],
                       },
                     },
@@ -8617,9 +8784,20 @@ export const cases: AdoptedCase[] = [
                     "application/json": {
                       schema: {
                         anyOf: [
-                          { properties: { quartz: { type: "integer" } } },
-                          { properties: { type: {} } },
-                          { properties: { pepper: { enum: ["x", "y"] } } },
+                          {
+                            type: "object",
+                            properties: { type: { type: "string", enum: ["a"] }, quartz: { type: "integer" } },
+                            required: ["type"],
+                          },
+                          { type: "object", properties: { type: { type: "string", enum: ["b"] } }, required: ["type"] },
+                          {
+                            type: "object",
+                            properties: {
+                              type: { type: "string", enum: ["c"] },
+                              pepper: { type: "string", enum: ["x", "y"] },
+                            },
+                            required: ["type"],
+                          },
                         ],
                       },
                     },
@@ -8743,11 +8921,11 @@ export const cases: AdoptedCase[] = [
       ["paths/~1jasper/get/responses/200/content/application~1json/schema/properties/kestrel", "add", "N", 1],
       ["paths/~1lagoon/get/responses/200/content/application~1json/schema/properties/maple/enum/2", "remove", "N", 1],
       ["paths/~1lagoon/get/responses/200/content/application~1json/schema/properties/nectar", "add", "N", 1],
-      ["paths/~1onyx/get/responses/200/content/application~1json/schema/anyOf/0/properties/quartz", "add", "A", 1],
+      ["paths/~1onyx/get/responses/200/content/application~1json/schema/anyOf/0/properties/quartz", "add", "N", 1],
       [
         "paths/~1onyx/get/responses/200/content/application~1json/schema/anyOf/2/properties/pepper/enum/2",
         "remove",
-        "A",
+        "N",
         1,
       ],
       ["paths/~1raven/post/requestBody/content/application~1json/schema/oneOf/0/properties/timber", "add", "N", 1],
@@ -10652,7 +10830,9 @@ export const cases: AdoptedCase[] = [
           },
           "/garnet": {
             post: {
-              requestBody: { content: { "application/json": { schema: { anyOf: [{ enum: ["user"] }] } } } },
+              requestBody: {
+                content: { "application/json": { schema: { anyOf: [{ type: "string", enum: ["user", "indigo"] }] } } },
+              },
               responses: {},
             },
           },
@@ -10687,7 +10867,9 @@ export const cases: AdoptedCase[] = [
               requestBody: {
                 content: {
                   "application/json": {
-                    schema: { anyOf: [{ enum: ["user"] }, { $ref: "#/components/schemas/Harbor" }] },
+                    schema: {
+                      anyOf: [{ type: "string", enum: ["user", "indigo"] }, { $ref: "#/components/schemas/Harbor" }],
+                    },
                   },
                 },
               },
@@ -10706,7 +10888,7 @@ export const cases: AdoptedCase[] = [
     ],
     expect: [
       ["paths/~1delta/post/requestBody/content/application~1json/schema/anyOf/0/title", "add", "A", 1],
-      ["paths/~1garnet/post/requestBody/content/application~1json/schema/anyOf/1", "add", "N", 1],
+      ["paths/~1garnet/post/requestBody/content/application~1json/schema/anyOf/1", "add", "A", 1],
       ["components/schemas/Cedar", "add", "U", 1],
       ["components/schemas/Fable", "add", "N", 1],
       ["components/schemas/Harbor", "add", "N", 1],
@@ -11080,12 +11262,24 @@ export const cases: AdoptedCase[] = [
                 content: {
                   "application/json": {
                     schema: {
+                      type: "object",
                       properties: {
                         amber: {
                           oneOf: [
-                            {},
-                            { properties: { address: { required: ["birch"] } } },
-                            { items: { oneOf: [{}, {}] } },
+                            { type: "string" },
+                            {
+                              type: "object",
+                              properties: {
+                                address: {
+                                  type: "object",
+                                  required: ["birch"],
+                                  properties: { birch: { type: "string" } },
+                                },
+                                id: { type: "string" },
+                              },
+                              required: ["id"],
+                            },
+                            { type: "array", items: { oneOf: [{ type: "boolean" }, { type: "number" }] } },
                           ],
                         },
                       },
@@ -11107,8 +11301,22 @@ export const cases: AdoptedCase[] = [
                 content: {
                   "application/json": {
                     schema: {
+                      type: "object",
                       properties: {
-                        amber: { oneOf: [{}, { properties: { address: {} } }, { items: { oneOf: [{}, {}] } }] },
+                        amber: {
+                          oneOf: [
+                            { type: "string" },
+                            {
+                              type: "object",
+                              properties: {
+                                address: { type: "object", properties: { birch: { type: "string" } } },
+                                id: { type: "string" },
+                              },
+                              required: ["id"],
+                            },
+                            { type: "array", items: { oneOf: [{ type: "boolean" }, { type: "number" }] } },
+                          ],
+                        },
                       },
                     },
                   },
@@ -11123,7 +11331,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/post/requestBody/content/application~1json/schema/properties/amber/oneOf/1/properties/address/required/0",
         "remove",
-        "A",
+        "N",
         1,
       ],
     ],
@@ -11148,12 +11356,24 @@ export const cases: AdoptedCase[] = [
                   content: {
                     "application/json": {
                       schema: {
+                        type: "object",
                         properties: {
                           amber: {
                             oneOf: [
-                              {},
-                              { properties: { address: { properties: { birch: {} }, required: ["birch"] } } },
-                              { items: { oneOf: [{}, {}] } },
+                              { type: "string" },
+                              {
+                                type: "object",
+                                properties: {
+                                  address: {
+                                    type: "object",
+                                    properties: { birch: { type: "string" } },
+                                    required: ["birch"],
+                                  },
+                                  id: { type: "string" },
+                                },
+                                required: ["id"],
+                              },
+                              { type: "array", items: { oneOf: [{ type: "boolean" }, { type: "number" }] } },
                             ],
                           },
                         },
@@ -11178,12 +11398,20 @@ export const cases: AdoptedCase[] = [
                   content: {
                     "application/json": {
                       schema: {
+                        type: "object",
                         properties: {
                           amber: {
                             oneOf: [
-                              {},
-                              { properties: { address: { properties: { birch: {} } } } },
-                              { items: { oneOf: [{}, {}] } },
+                              { type: "string" },
+                              {
+                                type: "object",
+                                properties: {
+                                  address: { type: "object", properties: { birch: { type: "string" } } },
+                                  id: { type: "string" },
+                                },
+                                required: ["id"],
+                              },
+                              { type: "array", items: { oneOf: [{ type: "boolean" }, { type: "number" }] } },
                             ],
                           },
                         },
@@ -11201,7 +11429,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/get/responses/200/content/application~1json/schema/properties/amber/oneOf/1/properties/address/required/0",
         "remove",
-        "A",
+        "R",
         1,
       ],
     ],
@@ -11231,12 +11459,23 @@ export const cases: AdoptedCase[] = [
                 content: {
                   "application/json": {
                     schema: {
+                      type: "object",
                       properties: {
                         amber: {
                           oneOf: [
-                            {},
-                            {},
-                            { items: { oneOf: [{ type: "boolean" }, { type: "number" }, { type: "string" }] } },
+                            { type: "string" },
+                            {
+                              type: "object",
+                              properties: {
+                                id: { type: "string" },
+                                address: { type: "object", properties: { kestrel: { type: "string" } } },
+                              },
+                              required: ["id"],
+                            },
+                            {
+                              type: "array",
+                              items: { oneOf: [{ type: "boolean" }, { type: "number" }, { type: "string" }] },
+                            },
                           ],
                         },
                         id: { oneOf: [{ type: "string" }, { type: "number" }] },
@@ -11262,7 +11501,20 @@ export const cases: AdoptedCase[] = [
                           items: { type: ["boolean", "number", "string"] },
                         },
                         user: { required: ["id"] },
-                        fable: { oneOf: [{}, {}, { items: { oneOf: [{ type: "boolean" }, {}] } }] },
+                        fable: {
+                          oneOf: [
+                            { type: "string" },
+                            {
+                              type: "object",
+                              properties: {
+                                id: { type: "string" },
+                                address: { type: "object", properties: { lagoon: { type: "string" } } },
+                              },
+                              required: ["id"],
+                            },
+                            { type: "array", items: { oneOf: [{ type: "boolean" }, { type: "number" }] } },
+                          ],
+                        },
                         garnet: {
                           oneOf: [
                             { type: "string" },
@@ -11297,8 +11549,22 @@ export const cases: AdoptedCase[] = [
                 content: {
                   "application/json": {
                     schema: {
+                      type: "object",
                       properties: {
-                        amber: { oneOf: [{}, {}, { items: { oneOf: [{ type: "boolean" }, { type: "number" }] } }] },
+                        amber: {
+                          oneOf: [
+                            { type: "string" },
+                            {
+                              type: "object",
+                              properties: {
+                                id: { type: "string" },
+                                address: { type: "object", properties: { kestrel: { type: "string" } } },
+                              },
+                              required: ["id"],
+                            },
+                            { type: "array", items: { oneOf: [{ type: "boolean" }, { type: "number" }] } },
+                          ],
+                        },
                         id: { oneOf: [{ type: "string" }] },
                         birch: {
                           type: ["object", "string", "array"],
@@ -11311,7 +11577,23 @@ export const cases: AdoptedCase[] = [
                         },
                         delta: { properties: { address: {} }, items: { type: ["boolean", "number"] } },
                         user: {},
-                        fable: { oneOf: [{}, {}, { items: { oneOf: [{ type: "boolean" }, {}, { type: "string" }] } }] },
+                        fable: {
+                          oneOf: [
+                            { type: "string" },
+                            {
+                              type: "object",
+                              properties: {
+                                id: { type: "string" },
+                                address: { type: "object", properties: { lagoon: { type: "string" } } },
+                              },
+                              required: ["id"],
+                            },
+                            {
+                              type: "array",
+                              items: { oneOf: [{ type: "boolean" }, { type: "number" }, { type: "string" }] },
+                            },
+                          ],
+                        },
                         garnet: {
                           type: ["object", "string", "array"],
                           properties: {
@@ -11343,7 +11625,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/post/requestBody/content/application~1json/schema/properties/amber/oneOf/2/items/oneOf/2",
         "remove",
-        "A",
+        "B",
         1,
       ],
       ["paths/~1x/post/requestBody/content/application~1json/schema/properties/id/oneOf/1", "remove", "B", 1],
@@ -11359,7 +11641,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/post/requestBody/content/application~1json/schema/properties/fable/oneOf/2/items/oneOf/2",
         "add",
-        "A",
+        "N",
         1,
       ],
       [
@@ -11405,8 +11687,25 @@ export const cases: AdoptedCase[] = [
                   content: {
                     "application/json": {
                       schema: {
+                        type: "object",
                         properties: {
-                          amber: { oneOf: [{}, {}, { items: { oneOf: [{}, {}, { type: "string" }] } }] },
+                          amber: {
+                            oneOf: [
+                              { type: "string" },
+                              {
+                                type: "object",
+                                properties: {
+                                  id: { type: "string" },
+                                  address: { type: "object", properties: { kestrel: { type: "string" } } },
+                                },
+                                required: ["id"],
+                              },
+                              {
+                                type: "array",
+                                items: { oneOf: [{ type: "boolean" }, { type: "number" }, { type: "string" }] },
+                              },
+                            ],
+                          },
                           id: { oneOf: [{ type: "string" }, { type: "number" }] },
                           birch: {
                             oneOf: [
@@ -11430,7 +11729,20 @@ export const cases: AdoptedCase[] = [
                             items: { type: ["boolean", "number", "string"] },
                           },
                           user: { properties: { id: {} }, required: ["id"] },
-                          fable: { oneOf: [{}, {}, { items: { oneOf: [{ type: "boolean" }, { type: "number" }] } }] },
+                          fable: {
+                            oneOf: [
+                              { type: "string" },
+                              {
+                                type: "object",
+                                properties: {
+                                  id: { type: "string" },
+                                  address: { type: "object", properties: { lagoon: { type: "string" } } },
+                                },
+                                required: ["id"],
+                              },
+                              { type: "array", items: { oneOf: [{ type: "boolean" }, { type: "number" }] } },
+                            ],
+                          },
                           garnet: {
                             oneOf: [
                               { type: "string" },
@@ -11468,8 +11780,22 @@ export const cases: AdoptedCase[] = [
                   content: {
                     "application/json": {
                       schema: {
+                        type: "object",
                         properties: {
-                          amber: { oneOf: [{}, {}, { items: { oneOf: [{}, {}] } }] },
+                          amber: {
+                            oneOf: [
+                              { type: "string" },
+                              {
+                                type: "object",
+                                properties: {
+                                  id: { type: "string" },
+                                  address: { type: "object", properties: { kestrel: { type: "string" } } },
+                                },
+                                required: ["id"],
+                              },
+                              { type: "array", items: { oneOf: [{ type: "boolean" }, { type: "number" }] } },
+                            ],
+                          },
                           id: { oneOf: [{ type: "string" }] },
                           birch: {
                             type: ["object", "string", "array"],
@@ -11487,9 +11813,19 @@ export const cases: AdoptedCase[] = [
                           user: { properties: { id: {} } },
                           fable: {
                             oneOf: [
-                              {},
-                              {},
-                              { items: { oneOf: [{ type: "boolean" }, { type: "number" }, { type: "string" }] } },
+                              { type: "string" },
+                              {
+                                type: "object",
+                                properties: {
+                                  id: { type: "string" },
+                                  address: { type: "object", properties: { lagoon: { type: "string" } } },
+                                },
+                                required: ["id"],
+                              },
+                              {
+                                type: "array",
+                                items: { oneOf: [{ type: "boolean" }, { type: "number" }, { type: "string" }] },
+                              },
                             ],
                           },
                           garnet: {
@@ -11521,10 +11857,11 @@ export const cases: AdoptedCase[] = [
       },
     ],
     expect: [
+      // the amber and fable branches are typed as in the original (an untyped branch accepts every value of the others)
       [
         "paths/~1x/get/responses/200/content/application~1json/schema/properties/amber/oneOf/2/items/oneOf/2",
         "remove",
-        "A",
+        "N",
         1,
       ],
       // ISSUE-479: the branches are typed as in the original (an untyped branch would overlap the removed one)
@@ -11541,7 +11878,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/get/responses/200/content/application~1json/schema/properties/fable/oneOf/2/items/oneOf/2",
         "add",
-        "A",
+        "B",
         1,
       ],
       [
@@ -13494,8 +13831,22 @@ export const cases: AdoptedCase[] = [
                 content: {
                   "application/json": {
                     schema: {
+                      type: "object",
                       properties: {
-                        amber: { oneOf: [{}, { properties: { address: {} } }, { items: { oneOf: [{}, {}] } }] },
+                        amber: {
+                          oneOf: [
+                            { type: "string" },
+                            {
+                              type: "object",
+                              properties: {
+                                address: { type: "object", properties: { birch: { type: "string" } } },
+                                id: { type: "string" },
+                              },
+                              required: ["id"],
+                            },
+                            { type: "array", items: { oneOf: [{ type: "boolean" }, { type: "number" }] } },
+                          ],
+                        },
                       },
                     },
                   },
@@ -13515,12 +13866,24 @@ export const cases: AdoptedCase[] = [
                 content: {
                   "application/json": {
                     schema: {
+                      type: "object",
                       properties: {
                         amber: {
                           oneOf: [
-                            {},
-                            { properties: { address: { required: ["birch"] } } },
-                            { items: { oneOf: [{}, {}] } },
+                            { type: "string" },
+                            {
+                              type: "object",
+                              properties: {
+                                address: {
+                                  type: "object",
+                                  required: ["birch"],
+                                  properties: { birch: { type: "string" } },
+                                },
+                                id: { type: "string" },
+                              },
+                              required: ["id"],
+                            },
+                            { type: "array", items: { oneOf: [{ type: "boolean" }, { type: "number" }] } },
                           ],
                         },
                       },
@@ -13537,7 +13900,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/post/requestBody/content/application~1json/schema/properties/amber/oneOf/1/properties/address/required/0",
         "add",
-        "A",
+        "B",
         1,
       ],
     ],
@@ -13562,8 +13925,22 @@ export const cases: AdoptedCase[] = [
                   content: {
                     "application/json": {
                       schema: {
+                        type: "object",
                         properties: {
-                          amber: { oneOf: [{}, { properties: { address: {} } }, { items: { oneOf: [{}, {}] } }] },
+                          amber: {
+                            oneOf: [
+                              { type: "string" },
+                              {
+                                type: "object",
+                                properties: {
+                                  address: { type: "object", properties: { birch: { type: "string" } } },
+                                  id: { type: "string" },
+                                },
+                                required: ["id"],
+                              },
+                              { type: "array", items: { oneOf: [{ type: "boolean" }, { type: "number" }] } },
+                            ],
+                          },
                         },
                       },
                     },
@@ -13586,12 +13963,24 @@ export const cases: AdoptedCase[] = [
                   content: {
                     "application/json": {
                       schema: {
+                        type: "object",
                         properties: {
                           amber: {
                             oneOf: [
-                              {},
-                              { properties: { address: { required: ["birch"] } } },
-                              { items: { oneOf: [{}, {}] } },
+                              { type: "string" },
+                              {
+                                type: "object",
+                                properties: {
+                                  address: {
+                                    type: "object",
+                                    required: ["birch"],
+                                    properties: { birch: { type: "string" } },
+                                  },
+                                  id: { type: "string" },
+                                },
+                                required: ["id"],
+                              },
+                              { type: "array", items: { oneOf: [{ type: "boolean" }, { type: "number" }] } },
                             ],
                           },
                         },
@@ -13609,7 +13998,7 @@ export const cases: AdoptedCase[] = [
       [
         "paths/~1x/get/responses/200/content/application~1json/schema/properties/amber/oneOf/1/properties/address/required/0",
         "add",
-        "A",
+        "N",
         1,
       ],
     ],
@@ -14994,6 +15383,7 @@ export const cases: AdoptedCase[] = [
             messages: {
               hazel: {
                 headers: {
+                  type: "object",
                   properties: {
                     iris: { type: "object", properties: { juniper: { type: "string" } } },
                     kelp: {
@@ -15028,7 +15418,13 @@ export const cases: AdoptedCase[] = [
                         { type: "object", properties: { dune: { type: "number" } } },
                       ],
                     },
-                    elm: { oneOf: [{}, {}, { type: "object", properties: { fern: { type: "boolean" } } }] },
+                    elm: {
+                      oneOf: [
+                        { type: "object", properties: { flint: { type: "string" } } },
+                        { type: "object", properties: { granite: { type: "number" } } },
+                        { type: "object", properties: { fern: { type: "boolean" } } },
+                      ],
+                    },
                   },
                 },
               },
@@ -15084,6 +15480,7 @@ export const cases: AdoptedCase[] = [
             messages: {
               yak: {
                 headers: {
+                  type: "object",
                   properties: {
                     zebra: { type: "object", properties: { anvil: { type: "string" } } },
                     beacon: {
@@ -15118,7 +15515,13 @@ export const cases: AdoptedCase[] = [
                         { type: "object", properties: { urn: { type: "number" } } },
                       ],
                     },
-                    vase: { oneOf: [{}, {}, { type: "object", properties: { wagon: { type: "boolean" } } }] },
+                    vase: {
+                      oneOf: [
+                        { type: "object", properties: { marble: { type: "string" } } },
+                        { type: "object", properties: { pebble: { type: "number" } } },
+                        { type: "object", properties: { wagon: { type: "boolean" } } },
+                      ],
+                    },
                   },
                 },
               },
@@ -15385,6 +15788,7 @@ export const cases: AdoptedCase[] = [
             messages: {
               hazel: {
                 headers: {
+                  type: "object",
                   properties: {
                     iris: {
                       anyOf: [
@@ -15420,7 +15824,12 @@ export const cases: AdoptedCase[] = [
                       ],
                     },
                     bramble: { type: "object", properties: { clover: { type: "string" } } },
-                    elm: { oneOf: [{}, {}] },
+                    elm: {
+                      oneOf: [
+                        { type: "object", properties: { flint: { type: "string" } } },
+                        { type: "object", properties: { granite: { type: "number" } } },
+                      ],
+                    },
                   },
                 },
               },
@@ -15481,6 +15890,7 @@ export const cases: AdoptedCase[] = [
             messages: {
               yak: {
                 headers: {
+                  type: "object",
                   properties: {
                     zebra: {
                       anyOf: [
@@ -15516,7 +15926,12 @@ export const cases: AdoptedCase[] = [
                       ],
                     },
                     sickle: { type: "object", properties: { trowel: { type: "string" } } },
-                    vase: { oneOf: [{}, {}] },
+                    vase: {
+                      oneOf: [
+                        { type: "object", properties: { marble: { type: "string" } } },
+                        { type: "object", properties: { pebble: { type: "number" } } },
+                      ],
+                    },
                   },
                 },
               },
@@ -15772,7 +16187,7 @@ export const cases: AdoptedCase[] = [
       ["channels/ginger/messages/hazel/headers/properties/sage/anyOf/1", "remove", "N", 1],
       ["channels/ginger/messages/hazel/headers/properties/walnut/anyOf/2", "remove", "N", 1],
       ["channels/ginger/messages/hazel/headers/properties/bramble/oneOf/1", "remove", "N", 1],
-      ["channels/ginger/messages/hazel/headers/properties/elm/oneOf/2", "remove", "A", 1],
+      ["channels/ginger/messages/hazel/headers/properties/elm/oneOf/2", "remove", "N", 1],
       ["channels/moss/messages/nettle/headers/properties/oak/anyOf/1", "add", "N", 1],
       ["channels/moss/messages/nettle/headers/properties/reed/anyOf/2", "add", "N", 1],
       ["channels/moss/messages/nettle/headers/properties/vine/oneOf/1", "add", "N", 1],
@@ -15788,7 +16203,7 @@ export const cases: AdoptedCase[] = [
       ["channels/walrus/messages/yak/headers/properties/lantern/anyOf/1", "remove", "N", 1],
       ["channels/walrus/messages/yak/headers/properties/oar/anyOf/2", "remove", "N", 1],
       ["channels/walrus/messages/yak/headers/properties/sickle/oneOf/1", "remove", "N", 1],
-      ["channels/walrus/messages/yak/headers/properties/vase/oneOf/2", "remove", "A", 1],
+      ["channels/walrus/messages/yak/headers/properties/vase/oneOf/2", "remove", "N", 1],
       ["channels/fort/messages/gate/headers/properties/hall/properties/keep", "add", "N", 1],
       ["channels/mill/messages/port/headers/properties/quay/properties/ridge", "add", "N", 1],
       ["channels/tower/messages/vault/headers/properties/wharf/properties/banner", "remove", "R", 1],
@@ -15937,7 +16352,15 @@ export const cases: AdoptedCase[] = [
           moss: {},
           nettle: {
             messages: {
-              oak: { payload: { oneOf: [{}, {}, { type: "object", properties: { pine: { type: "boolean" } } }] } },
+              oak: {
+                payload: {
+                  oneOf: [
+                    { type: "object", properties: { socket: { type: "string" } } },
+                    { type: "object", properties: { tablet: { type: "number" } } },
+                    { type: "object", properties: { pine: { type: "boolean" } } },
+                  ],
+                },
+              },
             },
           },
           sorrel: {},
@@ -16249,7 +16672,18 @@ export const cases: AdoptedCase[] = [
           grove: {},
           heath: { messages: { islet: { payload: { type: "object", properties: { jade: { type: "string" } } } } } },
           moss: {},
-          nettle: { messages: { oak: { payload: { oneOf: [{}, {}] } } } },
+          nettle: {
+            messages: {
+              oak: {
+                payload: {
+                  oneOf: [
+                    { type: "object", properties: { socket: { type: "string" } } },
+                    { type: "object", properties: { tablet: { type: "number" } } },
+                  ],
+                },
+              },
+            },
+          },
           sorrel: {},
           thistle: {
             messages: {
@@ -16511,7 +16945,7 @@ export const cases: AdoptedCase[] = [
       ["channels/sage/messages/tulip/payload/anyOf/1", "remove", "N", 1],
       ["channels/alder/messages/bramble/payload/anyOf/2", "remove", "N", 1],
       ["channels/heath/messages/islet/payload/oneOf/1", "remove", "N", 1],
-      ["channels/nettle/messages/oak/payload/oneOf/2", "remove", "A", 1],
+      ["channels/nettle/messages/oak/payload/oneOf/2", "remove", "N", 1],
       ["channels/thistle/messages/vine/headers/properties/wren/properties/badger", "add", "N", 1],
       ["channels/falcon/messages/gecko/headers/properties/heron/properties/ibis", "add", "N", 1],
       ["channels/lemur/messages/marten/headers/properties/newt/properties/panda", "remove", "R", 1],
@@ -16691,7 +17125,15 @@ export const cases: AdoptedCase[] = [
           },
           walrus: {
             messages: {
-              yak: { payload: { oneOf: [{}, {}, { type: "object", properties: { zebra: { type: "boolean" } } }] } },
+              yak: {
+                payload: {
+                  oneOf: [
+                    { type: "object", properties: { beacon: { type: "string" } } },
+                    { type: "object", properties: { candle: { type: "number" } } },
+                    { type: "object", properties: { zebra: { type: "boolean" } } },
+                  ],
+                },
+              },
             },
           },
         },
@@ -16854,7 +17296,18 @@ export const cases: AdoptedCase[] = [
             },
           },
           robin: { messages: { stork: { payload: { type: "object", properties: { tapir: { type: "string" } } } } } },
-          walrus: { messages: { yak: { payload: { oneOf: [{}, {}] } } } },
+          walrus: {
+            messages: {
+              yak: {
+                payload: {
+                  oneOf: [
+                    { type: "object", properties: { beacon: { type: "string" } } },
+                    { type: "object", properties: { candle: { type: "number" } } },
+                  ],
+                },
+              },
+            },
+          },
         },
         operations: {
           fable: {
@@ -16904,7 +17357,7 @@ export const cases: AdoptedCase[] = [
       ["channels/gecko/messages/heron/payload/anyOf/1", "remove", "N", 1],
       ["channels/lemur/messages/marten/payload/anyOf/2", "remove", "N", 1],
       ["channels/robin/messages/stork/payload/oneOf/1", "remove", "N", 1],
-      ["channels/walrus/messages/yak/payload/oneOf/2", "remove", "A", 1],
+      ["channels/walrus/messages/yak/payload/oneOf/2", "remove", "N", 1],
     ],
   },
   {
@@ -17846,7 +18299,13 @@ export const cases: AdoptedCase[] = [
                   description: "Text 2",
                   content: {
                     "application/json": {
-                      schema: { oneOf: [{}, {}, { type: "object", properties: { hazel: { type: "boolean" } } }] },
+                      schema: {
+                        oneOf: [
+                          { type: "object", properties: { wren: { type: "string" } } },
+                          { type: "object", properties: { aspen: { type: "number" } } },
+                          { type: "object", properties: { hazel: { type: "boolean" } } },
+                        ],
+                      },
                     },
                   },
                 },
@@ -18026,7 +18485,13 @@ export const cases: AdoptedCase[] = [
                   description: "Text 2",
                   headers: {
                     "X-Header-1": {
-                      schema: { oneOf: [{}, {}, { type: "object", properties: { vine: { type: "boolean" } } }] },
+                      schema: {
+                        oneOf: [
+                          { type: "object", properties: { badger: { type: "string" } } },
+                          { type: "object", properties: { comet: { type: "number" } } },
+                          { type: "object", properties: { vine: { type: "boolean" } } },
+                        ],
+                      },
                     },
                   },
                 },
@@ -18194,7 +18659,19 @@ export const cases: AdoptedCase[] = [
           "/ginger": {
             post: {
               responses: {
-                "200": { description: "Text 2", content: { "application/json": { schema: { oneOf: [{}, {}] } } } },
+                "200": {
+                  description: "Text 2",
+                  content: {
+                    "application/json": {
+                      schema: {
+                        oneOf: [
+                          { type: "object", properties: { wren: { type: "string" } } },
+                          { type: "object", properties: { aspen: { type: "number" } } },
+                        ],
+                      },
+                    },
+                  },
+                },
               },
             },
           },
@@ -18366,7 +18843,19 @@ export const cases: AdoptedCase[] = [
           "/thistle": {
             post: {
               responses: {
-                "200": { description: "Text 2", headers: { "X-Header-1": { schema: { oneOf: [{}, {}] } } } },
+                "200": {
+                  description: "Text 2",
+                  headers: {
+                    "X-Header-1": {
+                      schema: {
+                        oneOf: [
+                          { type: "object", properties: { badger: { type: "string" } } },
+                          { type: "object", properties: { comet: { type: "number" } } },
+                        ],
+                      },
+                    },
+                  },
+                },
               },
             },
           },
@@ -18384,7 +18873,7 @@ export const cases: AdoptedCase[] = [
       ["paths/~1velvet/post/responses/200/content/application~1json/schema/anyOf/1", "remove", "N", 1],
       ["paths/~1zephyr/post/responses/200/content/application~1json/schema/anyOf/2", "remove", "N", 1],
       ["paths/~1dahlia/post/responses/200/content/application~1json/schema/oneOf/1", "remove", "N", 1],
-      ["paths/~1ginger/post/responses/200/content/application~1json/schema/oneOf/2", "remove", "A", 1],
+      ["paths/~1ginger/post/responses/200/content/application~1json/schema/oneOf/2", "remove", "N", 1],
       ["paths/~1iris/post/responses/200/headers/X-Header-1/schema/properties/kelp", "add", "N", 1],
       ["paths/~1lilac/post/responses/200/headers/X-Header-1/schema/properties/mango", "add", "N", 1],
       ["paths/~1nutmeg/post/responses/200/headers/X-Header-1/schema/anyOf/1", "add", "B", 1],
@@ -18396,7 +18885,89 @@ export const cases: AdoptedCase[] = [
       ["paths/~1islet/post/responses/200/headers/X-Header-1/schema/anyOf/1", "remove", "N", 1],
       ["paths/~1larch/post/responses/200/headers/X-Header-1/schema/anyOf/2", "remove", "N", 1],
       ["paths/~1pine/post/responses/200/headers/X-Header-1/schema/oneOf/1", "remove", "N", 1],
-      ["paths/~1thistle/post/responses/200/headers/X-Header-1/schema/oneOf/2", "remove", "A", 1],
+      ["paths/~1thistle/post/responses/200/headers/X-Header-1/schema/oneOf/2", "remove", "N", 1],
+    ],
+  },
+  {
+    id: "AD-COMBINATORS-248",
+    title: "type definition of property `ember` in schema `Birch`",
+    covers: [
+      "cmx:oasdiff:checker/nullable_wrapping_test.go::TestNullableKeywordBesideOneOf_StaysNullable",
+      "cmx:oasdiff:checker/nullable_wrapping_test.go::TestNullableWrapping_TypingTheBranchMakesItNullable",
+      "cmx:oasdiff:checker/nullable_wrapping_test.go::TestNullableWrapping_UndecidedSchemaStillRecognized",
+      "cmx:oasdiff:data/cases::nullable/nullability-sources-wrapping",
+      "oasdiff:request-property-became-nullable",
+    ],
+    // split from AD-COMBINATORS-086, which keeps the untyped schema of TestNullableWrapping_UntypedSchemaStopsAcceptingNull
+    // (ISSUE-479): these originals wrap a typed object, so the added null branch overlaps no other branch
+    notes: ["ISSUE-479"],
+    docs: [
+      {
+        openapi: "3.1.0",
+        info: { title: "Text 1", version: "1.0.0" },
+        paths: {
+          "/amber": {
+            post: {
+              requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/Birch" } } } },
+            },
+          },
+        },
+        components: {
+          schemas: {
+            Cedar: { type: "string", enum: ["user", "hazel"] },
+            Delta: {
+              type: "object",
+              properties: { c: { $ref: "#/components/schemas/Cedar" }, a: { type: "string" } },
+              required: ["a"],
+            },
+            Birch: {
+              type: "object",
+              properties: {
+                ember: { $ref: "#/components/schemas/Cedar" },
+                fable: { $ref: "#/components/schemas/Delta" },
+                garnet: { type: "string" },
+              },
+            },
+          },
+        },
+      },
+      {
+        openapi: "3.1.0",
+        info: { title: "Text 1", version: "1.0.0" },
+        paths: {
+          "/amber": {
+            post: {
+              requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/Birch" } } } },
+            },
+          },
+        },
+        components: {
+          schemas: {
+            Cedar: { type: "string", enum: ["user", "hazel"] },
+            Delta: {
+              type: "object",
+              properties: { c: { $ref: "#/components/schemas/Cedar" }, a: { type: "string" } },
+              required: ["a"],
+            },
+            Birch: {
+              type: "object",
+              properties: {
+                ember: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/Cedar" }] },
+                fable: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/Delta" }] },
+                garnet: { type: ["string", "null"] },
+              },
+            },
+          },
+        },
+      },
+    ],
+    expect: [
+      ["paths/~1amber/post/requestBody/content/application~1json/schema/properties/ember/oneOf/0", "add", "N", 1],
+      ["paths/~1amber/post/requestBody/content/application~1json/schema/properties/fable/oneOf/0", "add", "N", 1],
+      ["paths/~1amber/post/requestBody/content/application~1json/schema/properties/garnet/type/1", "add", "N", 1],
+      ["components/schemas/Birch/properties/ember/oneOf/0", "add", "N", 1],
+      ["components/schemas/Birch/properties/fable/oneOf/0", "add", "N", 1],
+      ["components/schemas/Birch/properties/garnet/type/1", "add", "N", 1],
     ],
   },
 ]

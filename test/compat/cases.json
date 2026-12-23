@@ -3,12 +3,12 @@
   "format": "cases/<family>.json: one record per case; expected[].type maps variant -> B/N/R/D/A/U; variants[] = '<name> <D|-><C|-><A|-> [ISSUE-NN|POLICY-NN]' (2.0.0 detection / classification / annotation); cases/adopted.json: per table file, one '<id> <name> <D|-><C|-><A|-> [ISSUE-NN]' line per case (documents, covered original tests and expected diffs in test/compat/adopted/<category>.cases.ts)",
   "families": {
     "adopted": {
-      "cases": 2352,
-      "variants": 2352,
-      "detected": 2352,
-      "classified": 2352,
-      "annotated": 2352,
-      "passing": 2352
+      "cases": 2354,
+      "variants": 2354,
+      "detected": 2354,
+      "classified": 2354,
+      "annotated": 2354,
+      "passing": 2354
     },
     "asyncapi": {
       "cases": 360,

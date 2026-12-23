@@ -570,8 +570,6 @@ export const cases: AdoptedCase[] = [
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestMemberOnReferencedObjectUsesPropertyWitness#2",
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestMemberOnReferencedObjectUsesPropertyWitness#3",
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestMemberOnReferencedObjectUsesPropertyWitness#4",
-      "cmx:libopenapi:what-changed/model/contract_union_test.go::TestMemberOnReferencedObjectUsesPropertyWitness#5",
-      "cmx:libopenapi:what-changed/model/contract_union_test.go::TestMemberOnReferencedObjectUsesPropertyWitness#6",
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestMemberOnReferencedObjectUsesPropertyWitness#7",
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestMemberOnReferencedObjectUsesPropertyWitness#8",
       "cmx:libopenapi:what-changed/model/contract_union_test.go::TestMemberOnReferencedObjectUsesPropertyWitness#9",
@@ -628,12 +626,30 @@ export const cases: AdoptedCase[] = [
           "/onyx": {
             post: {
               requestBody: {
-                content: { "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/Pepper" }, {}] } } },
+                content: {
+                  "application/json": {
+                    schema: {
+                      anyOf: [
+                        { $ref: "#/components/schemas/Pepper" },
+                        { type: "object", properties: { quartz: { enum: ["raven", "mango"] } } },
+                      ],
+                    },
+                  },
+                },
               },
               responses: {
                 "200": {
                   description: "Text 2",
-                  content: { "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/Pepper" }, {}] } } },
+                  content: {
+                    "application/json": {
+                      schema: {
+                        anyOf: [
+                          { $ref: "#/components/schemas/Pepper" },
+                          { type: "object", properties: { quartz: { enum: ["raven", "mango"] } } },
+                        ],
+                      },
+                    },
+                  },
                 },
               },
             },
@@ -731,7 +747,7 @@ export const cases: AdoptedCase[] = [
               },
             },
             Maple: { enum: ["X"] },
-            Pepper: { properties: { quartz: { enum: ["raven"] } } },
+            Pepper: { type: "object", properties: { quartz: { type: "string", enum: ["raven"] } } },
             Umber: { properties: { velvet: { enum: ["willow"] } } },
             Zephyr: {
               properties: {
@@ -788,12 +804,30 @@ export const cases: AdoptedCase[] = [
           "/onyx": {
             post: {
               requestBody: {
-                content: { "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/Pepper" }, {}] } } },
+                content: {
+                  "application/json": {
+                    schema: {
+                      anyOf: [
+                        { $ref: "#/components/schemas/Pepper" },
+                        { type: "object", properties: { quartz: { enum: ["raven", "mango"] } } },
+                      ],
+                    },
+                  },
+                },
               },
               responses: {
                 "200": {
                   description: "Text 2",
-                  content: { "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/Pepper" }, {}] } } },
+                  content: {
+                    "application/json": {
+                      schema: {
+                        anyOf: [
+                          { $ref: "#/components/schemas/Pepper" },
+                          { type: "object", properties: { quartz: { enum: ["raven", "mango"] } } },
+                        ],
+                      },
+                    },
+                  },
                 },
               },
             },
@@ -891,7 +925,7 @@ export const cases: AdoptedCase[] = [
               },
             },
             Maple: { enum: ["X", "Y", "Z"] },
-            Pepper: { properties: { quartz: { enum: ["raven", "saffron"] } } },
+            Pepper: { type: "object", properties: { quartz: { type: "string", enum: ["raven", "saffron"] } } },
             Umber: { properties: { velvet: { enum: ["willow", "yarrow"] } } },
             Zephyr: {
               properties: {
@@ -960,11 +994,23 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Kestrel/properties/lagoon/enum/2", "add", "R", 1],
       ["components/schemas/Maple/enum/1", "add", "R", 1],
       ["components/schemas/Maple/enum/2", "add", "R", 1],
-      ["components/schemas/Pepper/properties/quartz/enum/1", "add", "A", 1],
+      ["components/schemas/Pepper/properties/quartz/enum/1", "add", "R", 1],
       ["components/schemas/Umber/properties/velvet/enum/1", "add", "R", 1],
       ["components/schemas/Basil/properties/dahlia", "add", "N", 1],
       ["components/schemas/Id/pattern", "add", "N", 1],
       ["components/schemas/Address/properties/lilac/pattern", "add", "N", 1],
+      [
+        "paths/~1onyx/post/requestBody/content/application~1json/schema/anyOf/0/properties/quartz/enum/1",
+        "add",
+        "N",
+        1,
+      ],
+      [
+        "paths/~1onyx/post/responses/200/content/application~1json/schema/anyOf/0/properties/quartz/enum/1",
+        "add",
+        "R",
+        1,
+      ],
     ],
   },
   {
@@ -4094,5 +4140,78 @@ export const cases: AdoptedCase[] = [
       },
     ],
     expect: [["paths/~1amber/post/requestBody/description", "replace", "A", 1]],
+  },
+  {
+    id: "AD-REFS-COMPONENTS-084",
+    title: "possible value `ember` of property `cedar` in schema `Birch`",
+    covers: [
+      "cmx:libopenapi:what-changed/model/contract_union_test.go::TestMemberOnReferencedObjectUsesPropertyWitness#5",
+      "cmx:libopenapi:what-changed/model/contract_union_test.go::TestMemberOnReferencedObjectUsesPropertyWitness#6",
+    ],
+    // split from AD-REFS-COMPONENTS-026 (whose other branch lists values): here the other branch accepts every object
+    notes: ["RC-conv-enum-added-response-risky", "POLICY-160"],
+    docs: [
+      {
+        openapi: "3.1.0",
+        info: { title: "Text 1", version: "1.0.0" },
+        paths: {
+          "/amber": {
+            post: {
+              requestBody: {
+                content: {
+                  "application/json": {
+                    schema: { anyOf: [{ $ref: "#/components/schemas/Birch" }, { type: "object" }] },
+                  },
+                },
+              },
+              responses: {
+                "200": {
+                  description: "Text 2",
+                  content: {
+                    "application/json": {
+                      schema: { anyOf: [{ $ref: "#/components/schemas/Birch" }, { type: "object" }] },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        components: {
+          schemas: { Birch: { type: "object", properties: { cedar: { type: "string", enum: ["delta"] } } } },
+        },
+      },
+      {
+        openapi: "3.1.0",
+        info: { title: "Text 1", version: "1.0.0" },
+        paths: {
+          "/amber": {
+            post: {
+              requestBody: {
+                content: {
+                  "application/json": {
+                    schema: { anyOf: [{ $ref: "#/components/schemas/Birch" }, { type: "object" }] },
+                  },
+                },
+              },
+              responses: {
+                "200": {
+                  description: "Text 2",
+                  content: {
+                    "application/json": {
+                      schema: { anyOf: [{ $ref: "#/components/schemas/Birch" }, { type: "object" }] },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        components: {
+          schemas: { Birch: { type: "object", properties: { cedar: { type: "string", enum: ["delta", "ember"] } } } },
+        },
+      },
+    ],
+    expect: [["components/schemas/Birch/properties/cedar/enum/1", "add", "A", 1]],
   },
 ]

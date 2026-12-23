@@ -284,7 +284,12 @@ export const cases: AdoptedCase[] = [
             Quartz: { properties: { saffron: { nullable: true, oneOf: [{}] } } },
             Raven: {},
             Onyx: { additionalProperties: false },
-            Velvet: { additionalProperties: false, required: ["email"], properties: {} },
+            Velvet: {
+              type: "object",
+              additionalProperties: false,
+              required: ["email"],
+              properties: { email: { type: "string", minLength: 1 } },
+            },
             Basil: { additionalProperties: false },
             Iris: { properties: { juniper: { nullable: true, oneOf: [{}, { $ref: "#/components/schemas/Fennel" }] } } },
             Ginger: {},
@@ -421,9 +426,10 @@ export const cases: AdoptedCase[] = [
             Raven: {},
             Onyx: { additionalProperties: false },
             Velvet: {
+              type: "object",
               additionalProperties: false,
               required: ["email", "yarrow"],
-              properties: { yarrow: { type: "string" } },
+              properties: { yarrow: { type: "string" }, email: { type: "string", minLength: 1 } },
             },
             Basil: { additionalProperties: false },
             Iris: { properties: { juniper: { nullable: true, oneOf: [{}] } } },
@@ -478,8 +484,8 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Ember/properties/harbor", "add", "B", 1],
       ["components/schemas/Ember/required/0", "add", "N", 1],
       ["components/schemas/Quartz/properties/saffron/oneOf/1", "add", "B", 1],
-      ["components/schemas/Velvet/required/1", "add", "A", 1],
-      ["components/schemas/Velvet/properties/yarrow", "add", "A", 1],
+      ["components/schemas/Velvet/required/1", "add", "B", 1],
+      ["components/schemas/Velvet/properties/yarrow", "add", "N", 1],
       ["components/schemas/Iris/properties/juniper/oneOf/1", "remove", "N", 1],
     ],
   },
@@ -877,13 +883,28 @@ export const cases: AdoptedCase[] = [
             Birch: { properties: { plain: { $ref: "#/components/schemas/Cedar" } } },
             Cedar: { properties: { delta: { enum: ["cedar"] }, ember: { nullable: true } } },
             Garnet: {
+              type: "object",
               properties: {
                 harbor: {
-                  anyOf: [{ $ref: "#/components/schemas/Indigo" }, { properties: { jasper: { enum: ["kestrel"] } } }],
+                  anyOf: [
+                    { $ref: "#/components/schemas/Indigo" },
+                    {
+                      type: "object",
+                      properties: { jasper: { type: "string", enum: ["kestrel"] } },
+                      required: ["jasper"],
+                    },
+                  ],
                 },
               },
             },
-            Indigo: { properties: { lagoon: { nullable: false } } },
+            Indigo: {
+              type: "object",
+              properties: {
+                lagoon: { type: "string", nullable: false },
+                jasper: { type: "string", enum: ["kestrel"] },
+              },
+              required: ["jasper"],
+            },
             Nectar: {
               properties: {
                 onyx: {
@@ -953,13 +974,21 @@ export const cases: AdoptedCase[] = [
             },
             Panda: { properties: { quail: { enum: ["robin"] }, stork: { nullable: false } } },
             Urchin: {
+              type: "object",
               properties: {
                 viper: {
-                  anyOf: [{ $ref: "#/components/schemas/Walrus" }, { properties: { yak: { enum: ["zebra"] } } }],
+                  anyOf: [
+                    { $ref: "#/components/schemas/Walrus" },
+                    { type: "object", properties: { yak: { type: "string", enum: ["zebra"] } }, required: ["yak"] },
+                  ],
                 },
               },
             },
-            Walrus: { properties: { anvil: { nullable: true } } },
+            Walrus: {
+              type: "object",
+              properties: { anvil: { type: "string", nullable: true }, yak: { type: "string", enum: ["zebra"] } },
+              required: ["yak"],
+            },
           },
         },
       },
@@ -1127,13 +1156,25 @@ export const cases: AdoptedCase[] = [
             Birch: { properties: { plain: { $ref: "#/components/schemas/Cedar" } } },
             Cedar: { properties: { delta: { enum: ["cedar"] }, ember: { nullable: false } } },
             Garnet: {
+              type: "object",
               properties: {
                 harbor: {
-                  anyOf: [{ $ref: "#/components/schemas/Indigo" }, { properties: { jasper: { enum: ["kestrel"] } } }],
+                  anyOf: [
+                    { $ref: "#/components/schemas/Indigo" },
+                    {
+                      type: "object",
+                      properties: { jasper: { type: "string", enum: ["kestrel"] } },
+                      required: ["jasper"],
+                    },
+                  ],
                 },
               },
             },
-            Indigo: { properties: { lagoon: { nullable: true } } },
+            Indigo: {
+              type: "object",
+              properties: { lagoon: { type: "string", nullable: true }, jasper: { type: "string", enum: ["kestrel"] } },
+              required: ["jasper"],
+            },
             Nectar: {
               properties: {
                 onyx: {
@@ -1203,13 +1244,21 @@ export const cases: AdoptedCase[] = [
             },
             Panda: { properties: { quail: { enum: ["robin"] }, stork: { nullable: true } } },
             Urchin: {
+              type: "object",
               properties: {
                 viper: {
-                  anyOf: [{ $ref: "#/components/schemas/Walrus" }, { properties: { yak: { enum: ["zebra"] } } }],
+                  anyOf: [
+                    { $ref: "#/components/schemas/Walrus" },
+                    { type: "object", properties: { yak: { type: "string", enum: ["zebra"] } }, required: ["yak"] },
+                  ],
                 },
               },
             },
-            Walrus: { properties: { anvil: { nullable: false } } },
+            Walrus: {
+              type: "object",
+              properties: { anvil: { type: "string", nullable: false }, yak: { type: "string", enum: ["zebra"] } },
+              required: ["yak"],
+            },
           },
         },
       },
@@ -1225,18 +1274,6 @@ export const cases: AdoptedCase[] = [
         "paths/~1amber/post/responses/200/content/application~1json/schema/properties/plain/properties/ember/nullable",
         "replace",
         "N",
-        1,
-      ],
-      [
-        "paths/~1fable/post/requestBody/content/application~1json/schema/properties/harbor/anyOf/0/properties/lagoon/nullable",
-        "replace",
-        "N",
-        1,
-      ],
-      [
-        "paths/~1fable/post/responses/200/content/application~1json/schema/properties/harbor/anyOf/0/properties/lagoon/nullable",
-        "replace",
-        "B",
         1,
       ],
       [
@@ -1395,20 +1432,8 @@ export const cases: AdoptedCase[] = [
         "B",
         1,
       ],
-      [
-        "paths/~1tapir/post/requestBody/content/application~1json/schema/properties/viper/anyOf/0/properties/anvil/nullable",
-        "replace",
-        "B",
-        1,
-      ],
-      [
-        "paths/~1tapir/post/responses/200/content/application~1json/schema/properties/viper/anyOf/0/properties/anvil/nullable",
-        "replace",
-        "N",
-        1,
-      ],
       ["components/schemas/Cedar/properties/ember/nullable", "replace", "B", 1],
-      ["components/schemas/Indigo/properties/lagoon/nullable", "replace", "B", 1],
+      ["components/schemas/Indigo/properties/lagoon/nullable", "replace", "A", 1],
       ["components/schemas/Pepper/properties/saffron/nullable", "replace", "B", 1],
       ["components/schemas/Willow/properties/acorn/nullable", "replace", "B", 1],
       ["components/schemas/Egret/properties/hazel/nullable", "replace", "B", 1],
@@ -1420,7 +1445,7 @@ export const cases: AdoptedCase[] = [
       ["components/schemas/Aspen/properties/dingo/nullable", "replace", "B", 1],
       ["components/schemas/Ibis/properties/lemur/nullable", "replace", "B", 1],
       ["components/schemas/Panda/properties/stork/nullable", "replace", "B", 1],
-      ["components/schemas/Walrus/properties/anvil/nullable", "replace", "B", 1],
+      ["components/schemas/Walrus/properties/anvil/nullable", "replace", "A", 1],
     ],
   },
   {

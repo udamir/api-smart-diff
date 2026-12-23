@@ -876,14 +876,30 @@ export const cases: AdoptedCase[] = [
             post: {
               requestBody: {
                 content: {
-                  "application/json": { schema: { oneOf: [{ $ref: "#/components/schemas/Birch" }, {}, {}] } },
+                  "application/json": {
+                    schema: {
+                      oneOf: [
+                        { $ref: "#/components/schemas/Birch" },
+                        { type: "object", properties: { cedar: { enum: ["ember"] }, indigo: { type: "integer" } } },
+                        { type: "object", properties: { cedar: { enum: ["ember"] }, harbor: { type: "integer" } } },
+                      ],
+                    },
+                  },
                 },
               },
               responses: {
                 "200": {
                   description: "Text 2",
                   content: {
-                    "application/json": { schema: { oneOf: [{ $ref: "#/components/schemas/Birch" }, {}, {}] } },
+                    "application/json": {
+                      schema: {
+                        oneOf: [
+                          { $ref: "#/components/schemas/Birch" },
+                          { type: "object", properties: { cedar: { enum: ["ember"] }, indigo: { type: "integer" } } },
+                          { type: "object", properties: { cedar: { enum: ["ember"] }, harbor: { type: "integer" } } },
+                        ],
+                      },
+                    },
                   },
                 },
               },
@@ -902,7 +918,14 @@ export const cases: AdoptedCase[] = [
         },
         components: {
           schemas: {
-            Birch: { properties: { cedar: { enum: ["delta", "ember"] } } },
+            Birch: {
+              type: "object",
+              properties: {
+                cedar: { enum: ["delta", "ember"] },
+                harbor: { type: "string" },
+                indigo: { type: "string" },
+              },
+            },
             Garnet: { required: ["name"], properties: {} },
           },
         },
@@ -915,14 +938,30 @@ export const cases: AdoptedCase[] = [
             post: {
               requestBody: {
                 content: {
-                  "application/json": { schema: { oneOf: [{ $ref: "#/components/schemas/Birch" }, {}, {}] } },
+                  "application/json": {
+                    schema: {
+                      oneOf: [
+                        { $ref: "#/components/schemas/Birch" },
+                        { type: "object", properties: { cedar: { enum: ["ember"] }, indigo: { type: "integer" } } },
+                        { type: "object", properties: { cedar: { enum: ["ember"] }, harbor: { type: "integer" } } },
+                      ],
+                    },
+                  },
                 },
               },
               responses: {
                 "200": {
                   description: "Text 2",
                   content: {
-                    "application/json": { schema: { oneOf: [{ $ref: "#/components/schemas/Birch" }, {}, {}] } },
+                    "application/json": {
+                      schema: {
+                        oneOf: [
+                          { $ref: "#/components/schemas/Birch" },
+                          { type: "object", properties: { cedar: { enum: ["ember"] }, indigo: { type: "integer" } } },
+                          { type: "object", properties: { cedar: { enum: ["ember"] }, harbor: { type: "integer" } } },
+                        ],
+                      },
+                    },
                   },
                 },
               },
@@ -941,7 +980,10 @@ export const cases: AdoptedCase[] = [
         },
         components: {
           schemas: {
-            Birch: { properties: { cedar: { enum: ["delta"] } } },
+            Birch: {
+              type: "object",
+              properties: { cedar: { enum: ["delta"] }, harbor: { type: "string" }, indigo: { type: "string" } },
+            },
             Garnet: { required: ["name", "id"], properties: { id: { type: "string", readOnly: true } } },
           },
         },
@@ -950,9 +992,21 @@ export const cases: AdoptedCase[] = [
     expect: [
       ["paths/~1fable/post/responses/200/content/application~1json/schema/required/1", "add", "N", 1],
       ["paths/~1fable/post/responses/200/content/application~1json/schema/properties/id", "add", "N", 1],
-      ["components/schemas/Birch/properties/cedar/enum/1", "remove", "A", 1],
+      ["components/schemas/Birch/properties/cedar/enum/1", "remove", "B", 1],
       ["components/schemas/Garnet/required/1", "add", "N", 1],
       ["components/schemas/Garnet/properties/id", "add", "N", 1],
+      [
+        "paths/~1amber/post/requestBody/content/application~1json/schema/oneOf/0/properties/cedar/enum/1",
+        "remove",
+        "B",
+        1,
+      ],
+      [
+        "paths/~1amber/post/responses/200/content/application~1json/schema/oneOf/0/properties/cedar/enum/1",
+        "remove",
+        "N",
+        1,
+      ],
     ],
   },
   {
