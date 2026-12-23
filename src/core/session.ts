@@ -5,6 +5,7 @@ import { buildAnchorIndex, isAnchorFragment, parseRefCached as parseRef } from "
 import type { CompareOptions, CompareError, CompareSession, CompareSide, RefTarget } from "../types"
 import { getKeyValue, isObject } from "../utils"
 import { DIFF_META_KEY } from "./constants"
+import { createSourcePathState } from "./sourcePaths"
 
 // rule trees whose merged document holds the original input values instead of the compared ones: the ProtoApi rules,
 // whose transforms write engine-internal carrier keys (not protobuf spellings) that must not reach `merged`
@@ -214,6 +215,7 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
     unclassifiedComponents: options.components === "unclassified",
     reportCount: 0,
     mergedValues: false,
+    sourcePaths: options.sourcePaths === true ? createSourcePathState() : undefined,
   }
   return session
 }

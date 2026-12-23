@@ -1,4 +1,5 @@
 import { hasOwnKey, isRefNode } from "../own"
+import { copySourcePaths } from "../core/sourcePaths"
 
 import {
   diffFactory,
@@ -482,6 +483,7 @@ const compareCombinator = (ctx: CompareContext): CompareResult | undefined => {
           : liftedItemPath(ctx, siblings, bBranch, aBranch, diff, relative)
       if (lifted) {
         const remapped: Diff = { ...diff, path: [...parentPath, ...lifted] }
+        copySourcePaths(ctx.session, diff, remapped)
         const id = `${remapped.action}|${remapped.path.join("\u0000")}`
         if (reported.has(id)) {
           return
@@ -491,7 +493,9 @@ const compareCombinator = (ctx: CompareContext): CompareResult | undefined => {
       } else if (compared.before !== compared.after && relative.length) {
         // inside a branch paired with a branch at another index the diff is reported at the branch's merged (after)
         // position, where its merge meta is (decision §11.2, ISSUE-211)
-        _diffs.push({ ...diff, path: [...before.path, compared.after, ...relative] })
+        const moved: Diff = { ...diff, path: [...before.path, compared.after, ...relative] }
+        copySourcePaths(ctx.session, diff, moved)
+        _diffs.push(moved)
       } else {
         _diffs.push(diff)
       }
@@ -1246,6 +1250,9 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
       // without the cached description (a `delete` would turn every re-based diff into a slow dictionary object)
       const { description: _description, ...rest } = diff
       const _diff: Diff = { ...rest, path: rebasePath(diff.path, cached.bPath, before.path) }
+      if (session.sourcePaths) {
+        copySourcePaths(session, diff, _diff)
+      }
       const description = options.annotateHook?.(_diff, _ctx)
       if (description) {
         _diff.description = description
@@ -1319,6 +1326,7 @@ export const refsCompareResolver: CompareResolver = (ctx: CompareContext) => {
         before: bTarget ? bTarget.path : (before.origin ?? before.path),
         after: aTarget ? aTarget.path : (after.origin ?? after.path),
       },
+      targets: session.sourcePaths ? { before: bTarget, after: aTarget } : undefined,
     })
     // one shape for every cached result
     result = {

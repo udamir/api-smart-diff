@@ -15,6 +15,7 @@ import { isArray, isPlainObject, isString } from "../utils"
 import { isRefNode, ownValue } from "../own"
 import { followRefs } from "../core/ref"
 import { isCyclicRef, markInlined, recordAllOfInlined } from "./jsonSchema.resolver"
+import { recordMerge } from "../core/sourcePaths"
 
 export const valuesTransformation = <T = unknown>(
   values: Record<"before" | "after", T>,
@@ -376,6 +377,7 @@ export const getSessionMerger = (
   root: unknown,
   rules: MergeRules,
   options: Pick<MergeOptions, "mergeRefSibling" | "mergeCombinarySibling"> = {},
+  sourceMap = false,
 ): Merger => {
   let mergers = session.caches.get(MERGER_CACHE_KEY) as WeakMap<object, Map<string, Merger>> | undefined
   if (!mergers) {
@@ -389,10 +391,13 @@ export const getSessionMerger = (
     mergers.set(key, byRules)
   }
   const { mergeRefSibling = true, mergeCombinarySibling = true } = options
-  const mergerKey = `${ruleSetId(rules)}|${mergeRefSibling}|${mergeCombinarySibling}`
+  // (a merger with `sourceMap` records where merged values come from: `sourcePaths` merges a node again with it)
+  const mergerKey = `${ruleSetId(rules)}|${mergeRefSibling}|${mergeCombinarySibling}${sourceMap ? "|map" : ""}`
   let merger = byRules.get(mergerKey)
   if (!merger) {
-    merger = createMerger({ source: root, rules, mergeCombinarySibling, mergeRefSibling })
+    merger = sourceMap
+      ? createMerger({ source: root, rules, mergeCombinarySibling, mergeRefSibling, sourceMap })
+      : createMerger({ source: root, rules, mergeCombinarySibling, mergeRefSibling })
     byRules.set(mergerKey, merger)
   }
   return merger
@@ -414,8 +419,29 @@ const ruleSetId = (rules: MergeRules): number => {
 // lifts them into the branches by the allowed-sibling list of the rule set, as for a written schema (ISSUE-149)
 const siblingOptions = { mergeCombinarySibling: false }
 
+// the merger of the same document, rules and options that records a source map (for source paths)
+const mapMerger = (session: CompareSession, document: unknown, rules: unknown): Merger =>
+  getSessionMerger(session, document, rules as MergeRules, siblingOptions, true)
+
 // a merged conjunction no value satisfies is the boolean schema `false` (POLICY-40: a response becoming unsatisfiable)
 const unsatisfiableAsFalse = (value: unknown) => (isUnsatisfiable(value) ? false : value)
+
+// the merged value of one side (with `sourcePaths` the merge is recorded, to be run again with a source map when a
+// location below the node is needed)
+const mergeSide = (
+  ctx: CompareContext,
+  side: "before" | "after",
+  value: unknown,
+  source: unknown,
+  rules: MergeRules,
+): unknown => {
+  const { session } = ctx
+  const output = getSessionMerger(session, source, rules, siblingOptions).merge(value, { source })
+  if (session.sourcePaths) {
+    recordMerge(session, ctx[side], mapMerger, rules, value, output, source)
+  }
+  return unsatisfiableAsFalse(output)
+}
 
 /**
  * Merges `allOf` on both sides with the session's per-document mergers (contradictions become `false`). Where a side
@@ -454,16 +480,8 @@ export const jsonSchemaMergeAllOf =
     // the references in an allOf of an external document are resolved against that document (ISSUE-433)
     const bSource = ctx.session.nodeDocument("before", ctx.before.root)
     const aSource = ctx.session.nodeDocument("after", ctx.after.root)
-    let _before = bMerge
-      ? unsatisfiableAsFalse(
-          getSessionMerger(ctx.session, bSource, rules, siblingOptions).merge(before, { source: bSource }),
-        )
-      : before
-    let _after = aMerge
-      ? unsatisfiableAsFalse(
-          getSessionMerger(ctx.session, aSource, rules, siblingOptions).merge(after, { source: aSource }),
-        )
-      : after
+    let _before = bMerge ? mergeSide(ctx, "before", before, bSource, rules) : before
+    let _after = aMerge ? mergeSide(ctx, "after", after, aSource, rules) : after
     // the references the merge inlined close a cycle when met again below this node (ISSUE-440); the node holds its
     // written value while the merged value is normalized
     const bRefs = bMerge ? recordAllOfInlined(ctx, "before", before, ctx.before.value) : undefined

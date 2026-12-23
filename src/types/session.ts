@@ -1,6 +1,7 @@
 import type { JsonPath } from "json-crawl"
 
 import type { CompareContext } from "./rules"
+import type { SourcePathState } from "../core/sourcePaths"
 import type { AnnotateHook, CompareError, CompareResult, CompareScope, CompareOptions, Diff } from "./compare"
 
 export type CompareSide = "before" | "after"
@@ -123,4 +124,6 @@ export interface CompareSession {
   // a node of this session was compared as a value merged from several places (an allOf merge): diffs then look up
   // the declaration their value comes from (`mergedDeclarationPaths`, ISSUE-427)
   mergedValues: boolean
+  // the source locations of compared nodes (`options.sourcePaths`), `undefined` without the option
+  sourcePaths: SourcePathState | undefined
 }

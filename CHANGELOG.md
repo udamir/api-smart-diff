@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Features
+
+- `sourcePaths: true` adds `beforePath` and `afterPath` to every diff: where its values are written in the input documents (through `$ref`s, merged `allOf` items and normalized keywords), for highlighting in an editor.
+
 ### Changes
 
 - A change inside a renamed path, component, channel or message (any entry reported with a `rename` diff) has its `path` at the new key, where `merged` holds the entry (it was the old key, which `merged` does not have); the old location is in `origin.before`.

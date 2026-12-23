@@ -22,6 +22,8 @@ import { CompareScopes } from "./constants"
 import { createSession } from "./session"
 import { type RuleView, cachedChildRules, resolveNodeRules, resolveScope, ruleView } from "./rules"
 import { checkUnchangedSubtree } from "./unchanged"
+import { anchorRefTargets, finishSourcePaths } from "./sourcePaths"
+import type { RefTarget } from "../types"
 
 const ROOT_KEY = "#"
 const isOwnEnumerable = Object.prototype.propertyIsEnumerable
@@ -919,6 +921,8 @@ export interface NestedCompareOptions {
   origin?: { before: JsonPath; after: JsonPath }
   // scope for the nested root (default: inherited)
   scope?: CompareScope
+  // with `sourcePaths`: the `$ref` targets the nested values are (where they are written)
+  targets?: { before: RefTarget | undefined; after: RefTarget | undefined }
 }
 
 /**
@@ -964,6 +968,9 @@ export const compareNested = (
     options: ctx.options,
     scope,
     session: ctx.session,
+  }
+  if (nested.targets) {
+    anchorRefTargets(ctx.session, rootCtx, nested.targets.before, nested.targets.after)
   }
   return runCompare(rootCtx)
 }
@@ -1019,6 +1026,11 @@ export const createRootContext = (
   const aNode = rootNodeContext(after, context.after, scope, kind)
   if (!context.before && !context.after) {
     aNode.path = bNode.path
+  }
+  const state = session.sourcePaths
+  if (state) {
+    state.roots.before = bNode.root
+    state.roots.after = aNode.root
   }
   return {
     before: bNode,
@@ -1137,6 +1149,9 @@ export const compare: CompareEngine = (before, after, options = {}, context = {}
   }
   const { diffs, merged, rootMergeMeta } = result
   afterKeysInRenamedEntries(diffs, result.contexts)
+  if (session.sourcePaths) {
+    finishSourcePaths(session, diffs, result.contexts)
+  }
 
   return {
     diffs,

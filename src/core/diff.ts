@@ -32,6 +32,7 @@ import { isInvertedScope, resolveClassifyTuple, ruleView } from "./rules"
 import { componentUsageScopes, findComponentRoot } from "./usage"
 import { mergedDeclarationPaths } from "./provenance"
 import { inRenamedEntry } from "./renames"
+import { deferSourcePaths } from "./sourcePaths"
 
 const actionIndex = (action: ActionType): 0 | 1 | 2 =>
   action === DiffAction.add ? 0 : action === DiffAction.remove ? 1 : 2
@@ -334,6 +335,10 @@ const completeDiff = (_diff: Diff, ctx: CompareContext): Diff => {
         error,
       })
     }
+  }
+
+  if (ctx.session.sourcePaths) {
+    deferSourcePaths(_diff, ctx)
   }
 
   ctx.session.diffCount++
