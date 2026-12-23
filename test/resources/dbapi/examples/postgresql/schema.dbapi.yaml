@@ -1,0 +1,517 @@
+dbapi: 0.1.0
+info: {title: Sales, version: "2.1.0"}
+database: {type: postgresql, language: sql, version: "17", name: trading, defaultNamespace: sales}
+namespaces:
+  sales: {}
+tablespaces:
+  archive:
+    $ext: LOCATION '/mnt/archive/pg_tblspc'
+modules:
+  pg_trgm: {version: "1.6", namespace: sales}
+  postgres_fdw: {version: "1.1", namespace: sales}
+sequences:
+  shipment_ids:
+    type: bigint
+    start: 1
+    increment: 1
+    cache: 20
+    ownedBy: "#/tables/shipments/properties/id"
+enums:
+  order_state: [new, paid]
+collations:
+  case_insensitive:
+    locale: und-u-ks-level2
+    $ext: PROVIDER = icu, DETERMINISTIC = false
+domains:
+  money_amount:
+    type: "numeric(12,2)"
+    checks: ["VALUE >= 0"]
+  email_address:
+    type: text
+    collation: "#/collations/case_insensitive"
+    checks:
+      - '(VALUE COLLATE "C") ~ ''^[^@[:space:]]+@[^@[:space:]]+$'''
+types:
+  postal_address:
+    kind: composite
+    properties:
+      street: text
+      city: text
+      postal_code: text
+      country_code: character(2)
+    propertyOrder: [street, city, postal_code, country_code]
+  delivery_window:
+    kind: range
+    subtype: time without time zone
+tables:
+  customers:
+    properties:
+      id: bigint
+      email:
+        type: text
+        unique: true
+    constraints:
+      primaryKey:
+        customers_pk: [id]
+    propertyOrder: [id, email]
+  orders:
+    id: sales-orders
+    properties:
+      id:
+        type: bigint
+        generation:
+          kind: identity
+          mode: always
+          name: orders_id_seq
+          start: 1000
+          increment: 10
+          min: 1
+          max: "9223372036854775807"
+          cache: 50
+      customer_id:
+        type: bigint
+        foreignKeys:
+          customer_fk:
+            references: "#/tables/customers/properties/id"
+            match: simple
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+            deferrable: true
+            initially: deferred
+      reference: text
+      state:
+        type: "#/enums/order_state"
+        default: new
+      created_at:
+        type: timestamp with time zone
+        $default: CURRENT_TIMESTAMP
+      total:
+        type: "numeric(12,2)"
+        checks:
+          - total >= 0
+      discount:
+        type: "numeric(12,2)"
+        default: 0
+        checks:
+          - discount >= 0
+      tax:
+        type: "numeric(12,2)"
+        nullable: true
+        generation: {kind: computed, mode: stored, $compute: "total * 0.20"}
+      payload:
+        type: jsonb
+        default: {}
+        document:
+          schema: "#/components/schemas/Payload"
+          validation:
+            mode: native
+            via: ["#/tables/orders/constraints/checks/payload_object"]
+      note: {id: order-comment, type: text, nullable: true}
+    propertyOrder: [id, customer_id, reference, state, created_at, total, discount, tax, payload, note]
+    constraints:
+      primaryKey:
+        orders_pk: [id]
+      unique:
+        orders_customer_reference_key: [customer_id, reference]
+      checks:
+        payload_object:
+          $check: "jsonb_typeof(payload) = 'object'"
+          fields: [payload]
+    checks:
+      - discount <= total
+    indexes:
+      recent_paid:
+        method: btree
+        keys:
+          - customer_id
+          - field: created_at
+            direction: desc
+            nulls: last
+        include: [total]
+        $where: total >= 1000
+      payload_search:
+        method: gin
+        $keys: ["payload jsonb_path_ops"]
+      buyer_id:
+        method: btree
+        keys:
+          - path:
+              field: payload
+              segments: [buyer, id]
+              result: text
+      note_search:
+        method: gin
+        $keys: ["to_tsvector('sales.order_notes'::regconfig, COALESCE(note, ''))"]
+        dependsOn: ["#/extensions/textSearchConfigurations/order_notes"]
+    rowSecurity: enabled
+    policies:
+      paid_read:
+        command: select
+        roles: [{principal: PUBLIC}]
+        mode: permissive
+        $using: "state = 'paid'"
+    triggers:
+      orders_state_audit:
+        timing: after
+        events: [update]
+        level: row
+        fields: [state]
+        $when: OLD.state IS DISTINCT FROM NEW.state
+        function: "#/functions/log_state_change"
+  order_lines:
+    properties:
+      order_id:
+        type: bigint
+        foreignKeys:
+          orders:
+            references: "#/tables/orders/properties/id"
+            onDelete: CASCADE
+      line_no:
+        type: integer
+        checks: ["line_no > 0"]
+      sku: text
+    propertyOrder: [order_id, line_no, sku]
+    constraints:
+      primaryKey: [order_id, line_no]
+      unique:
+        order_id_sku: [order_id, sku]
+  order_audit:
+    properties:
+      id:
+        type: bigint
+        generation: {kind: identity, mode: always}
+      order_id: bigint
+      old_state:
+        type: "#/enums/order_state"
+        nullable: true
+      new_state: "#/enums/order_state"
+      changed_at:
+        type: timestamp with time zone
+        $default: CURRENT_TIMESTAMP
+      changed_by:
+        type: text
+        $default: CURRENT_USER
+    propertyOrder: [id, order_id, old_state, new_state, changed_at, changed_by]
+    constraints:
+      primaryKey:
+        order_audit_pk: [id]
+    storage: {tablespace: "#/tablespaces/archive"}
+  shipments:
+    properties:
+      id:
+        type: bigint
+        defaultSequence: "#/sequences/shipment_ids"
+      order_id:
+        type: bigint
+        foreignKeys:
+          shipment_order_fk:
+            references: "#/tables/orders/properties/id"
+            onDelete: CASCADE
+      address: "#/types/postal_address"
+      delivery_window:
+        type: "#/types/delivery_window"
+        nullable: true
+      contact_email: "#/domains/email_address"
+      shipping_cost: "#/domains/money_amount"
+      tracking_code:
+        type: text
+        nullable: true
+    propertyOrder: [id, order_id, address, delivery_window, contact_email, shipping_cost, tracking_code]
+    constraints:
+      primaryKey:
+        shipments_pk: [id]
+    indexes:
+      tracking_search:
+        method: gin
+        $keys: ["tracking_code gin_trgm_ops"]
+        dependsOn: ["#/modules/pg_trgm"]
+foreignTables:
+  invoices:
+    server: "#/servers/billing"
+    properties:
+      invoice_id: bigint
+      order_id: bigint
+      amount: "numeric(12,2)"
+      issued_at: timestamp with time zone
+    propertyOrder: [invoice_id, order_id, amount, issued_at]
+    $ext: OPTIONS (schema_name 'billing', table_name 'invoices')
+functions:
+  net_amount:
+    parameters:
+      gross: numeric
+      rebate: numeric
+    parameterOrder: [gross, rebate]
+    returns: numeric
+    volatility: immutable
+    security: invoker
+    $body: SELECT gross - rebate
+  net_accumulate:
+    parameters:
+      state: numeric
+      gross: numeric
+      rebate: numeric
+    parameterOrder: [state, gross, rebate]
+    returns: numeric
+    volatility: immutable
+    security: invoker
+    nullInput: strict
+    $ext: PARALLEL SAFE
+    $body: SELECT state + gross - rebate
+  net_combine:
+    parameters:
+      left_state: numeric
+      right_state: numeric
+    parameterOrder: [left_state, right_state]
+    returns: numeric
+    volatility: immutable
+    security: invoker
+    nullInput: strict
+    $ext: PARALLEL SAFE
+    $body: SELECT left_state + right_state
+  log_state_change:
+    parameters: {}
+    returns: trigger
+    volatility: volatile
+    security: definer
+    $ext: SET search_path = pg_catalog, pg_temp
+    $body:
+      language: plpgsql
+      expression: |
+        BEGIN
+          INSERT INTO sales.order_audit (order_id, old_state, new_state)
+          VALUES (NEW.id, OLD.state, NEW.state);
+          RETURN NULL;
+        END;
+  format_address:
+    parameters:
+      addr: "#/types/postal_address"
+    returns: text
+    volatility: immutable
+    security: invoker
+    nullInput: strict
+    $body: SELECT (addr).street || ', ' || (addr).postal_code || ' ' || (addr).city || ', ' ||
+      (addr).country_code
+  guard_sales_drops:
+    parameters: {}
+    returns: event_trigger
+    volatility: volatile
+    security: invoker
+    $body:
+      language: plpgsql
+      expression: |
+        DECLARE
+          obj record;
+        BEGIN
+          IF current_setting('sales.allow_drop', true) = 'on' THEN
+            RETURN;
+          END IF;
+          FOR obj IN SELECT * FROM pg_event_trigger_dropped_objects() LOOP
+            IF obj.schema_name = 'sales' AND obj.object_type = 'table' THEN
+              RAISE EXCEPTION 'dropping % requires sales.allow_drop', obj.object_identity;
+            END IF;
+          END LOOP;
+        END;
+procedures:
+  mark_paid:
+    parameters:
+      p_order_id: bigint
+      affected: {type: integer, mode: inout, default: 0}
+    parameterOrder: [p_order_id, affected]
+    security: invoker
+    $body:
+      language: plpgsql
+      expression: |
+        BEGIN
+          UPDATE sales.orders SET state = 'paid' WHERE id = p_order_id AND state = 'new';
+          GET DIAGNOSTICS affected = ROW_COUNT;
+        END;
+aggregates:
+  net_total:
+    inputs: [numeric, numeric]
+    stateType: numeric
+    initial: 0
+    accumulate: "#/functions/net_accumulate"
+    combine: "#/functions/net_combine"
+    returns: numeric
+    $ext: PARALLEL = SAFE
+views:
+  receipts:
+    security: invoker
+    dependsOn: ["#/tables/orders", "#/functions/net_amount"]
+    $query: |
+      SELECT customer_id, reference, sales.net_amount(total, discount) AS net
+      FROM sales.orders WHERE state = 'paid'
+    properties:
+      customer_id: bigint
+      reference: text
+      net: numeric
+    propertyOrder: [customer_id, reference, net]
+materializedViews:
+  daily_sales:
+    dependsOn: ["#/tables/orders", "#/aggregates/net_total"]
+    $query: |
+      SELECT date_trunc('day', created_at) AS day, count(*) AS orders, sales.net_total(total, discount) AS net
+      FROM sales.orders WHERE state = 'paid' GROUP BY 1
+    properties:
+      day: timestamp with time zone
+      orders: bigint
+      net: {type: numeric, nullable: true}
+    propertyOrder: [day, orders, net]
+    refresh: manual
+    withData: true
+    indexes:
+      daily_sales_day: {keys: [day], unique: true}
+roles:
+  sales_owner:
+    attributes: {login: false}
+  sales_reader:
+    attributes: {login: false}
+  sales_writer:
+    attributes: {login: false}
+    memberships: ["#/roles/sales_reader"]
+  sales_app:
+    attributes: {login: true, connectionLimit: 20}
+    memberships:
+      - role: "#/roles/sales_writer"
+        inherit: enabled
+        set: disabled
+  reporting:
+    attributes: {login: true}
+    memberships: ["#/roles/sales_reader"]
+  replicator:
+    attributes: {login: true, replication: true}
+grants:
+  reader_schema: {target: "#/namespaces/sales", grantee: "#/roles/sales_reader", privileges: [USAGE]}
+  reader_customers: {target: "#/tables/customers", grantee: "#/roles/sales_reader", privileges: [SELECT]}
+  reader_orders: {target: "#/tables/orders", grantee: "#/roles/sales_reader", privileges: [SELECT]}
+  reader_order_lines: {target: "#/tables/order_lines", grantee: "#/roles/sales_reader", privileges: [SELECT]}
+  reader_receipts: {target: "#/views/receipts", grantee: "#/roles/sales_reader", privileges: [SELECT]}
+  reader_net_amount: {target: "#/functions/net_amount", grantee: "#/roles/sales_reader", privileges: [EXECUTE]}
+  writer_orders: {target: "#/tables/orders", grantee: "#/roles/sales_writer", privileges: [INSERT]}
+  writer_order_state:
+    target: "#/tables/orders"
+    grantee: "#/roles/sales_writer"
+    privileges: [UPDATE]
+    columns: ["#/tables/orders/properties/state", "#/tables/orders/properties/note"]
+  writer_order_lines:
+    target: "#/tables/order_lines"
+    grantee: "#/roles/sales_writer"
+    privileges: [INSERT, UPDATE, DELETE]
+  writer_shipments:
+    target: "#/tables/shipments"
+    grantee: "#/roles/sales_writer"
+    privileges: [SELECT, INSERT, UPDATE]
+  public_mark_paid:
+    target: "#/procedures/mark_paid"
+    grantee: {principal: PUBLIC}
+    privileges: [EXECUTE]
+    effect: revoke
+  writer_mark_paid: {target: "#/procedures/mark_paid", grantee: "#/roles/sales_writer", privileges: [EXECUTE]}
+  reporting_daily_sales:
+    target: "#/materializedViews/daily_sales"
+    grantee: "#/roles/reporting"
+    privileges: [SELECT]
+  reporting_invoices: {target: "#/foreignTables/invoices", grantee: "#/roles/reporting", privileges: [SELECT]}
+  reporting_billing: {target: "#/servers/billing", grantee: "#/roles/reporting", privileges: [USAGE]}
+  replicator_orders: {target: "#/tables/orders", grantee: "#/roles/replicator", privileges: [SELECT]}
+  replicator_order_lines: {target: "#/tables/order_lines", grantee: "#/roles/replicator", privileges: [SELECT]}
+  replicator_shipments: {target: "#/tables/shipments", grantee: "#/roles/replicator", privileges: [SELECT]}
+defaultPrivileges:
+  reader_tables:
+    creator: "#/roles/sales_owner"
+    scope: "#/namespaces/sales"
+    objectKind: table
+    grantee: "#/roles/sales_reader"
+    privileges: [SELECT]
+  writer_sequences:
+    creator: "#/roles/sales_owner"
+    scope: "#/namespaces/sales"
+    objectKind: sequence
+    grantee: "#/roles/sales_writer"
+    privileges: [USAGE, SELECT]
+  public_functions:
+    creator: "#/roles/sales_owner"
+    objectKind: function
+    grantee: {principal: PUBLIC}
+    privileges: [EXECUTE]
+    effect: revoke
+servers:
+  billing:
+    dependsOn: ["#/modules/postgres_fdw"]
+    wrapper: postgres_fdw
+    $ext: OPTIONS (host 'billing.internal', port '5432', dbname 'billing')
+mappings:
+  billing_reporting:
+    server: "#/servers/billing"
+    principal: "#/roles/reporting"
+    secretRef: billing-reporting
+publications:
+  large_orders:
+    publish: [insert]
+    members:
+      orders:
+        target: "#/tables/orders"
+        fields:
+          - "#/tables/orders/properties/id"
+          - "#/tables/orders/properties/customer_id"
+          - "#/tables/orders/properties/reference"
+          - "#/tables/orders/properties/total"
+          - "#/tables/orders/properties/created_at"
+        $where: total >= 1000
+  sales_changes:
+    publish: [insert, update, delete, truncate]
+    members:
+      orders: {target: "#/tables/orders"}
+      order_lines: {target: "#/tables/order_lines"}
+      shipments: {target: "#/tables/shipments"}
+subscriptions:
+  archived_invoices:
+    connection: host=archive.internal port=5432 dbname=billing
+    secretRef: archive-replication
+    remotePublications:
+      - archived_invoices
+    state: disabled
+    $ext: WITH (connect = false)
+extensions:
+  rules:
+    order_audit_no_update:
+      target: "#/tables/order_audit"
+      $definition: CREATE RULE order_audit_no_update AS ON UPDATE TO sales.order_audit DO INSTEAD NOTHING
+    order_audit_no_delete:
+      target: "#/tables/order_audit"
+      $definition: CREATE RULE order_audit_no_delete AS ON DELETE TO sales.order_audit DO INSTEAD NOTHING
+  roleSettings:
+    sales_app_statement_timeout:
+      target: "#/roles/sales_app"
+      $definition: ALTER ROLE sales_app IN DATABASE trading SET statement_timeout = '30s'
+  casts:
+    postal_address_as_text:
+      dependsOn: ["#/types/postal_address", "#/functions/format_address"]
+      $definition: CREATE CAST (sales.postal_address AS text) WITH FUNCTION
+        sales.format_address(sales.postal_address) AS ASSIGNMENT
+  eventTriggers:
+    sales_drop_guard:
+      dependsOn: ["#/functions/guard_sales_drops"]
+      $definition: CREATE EVENT TRIGGER sales_drop_guard ON sql_drop EXECUTE FUNCTION sales.guard_sales_drops()
+  textSearchConfigurations:
+    order_notes:
+      namespace: sales
+      $definition: CREATE TEXT SEARCH CONFIGURATION sales.order_notes (COPY = pg_catalog.english)
+  statistics:
+    orders_customer_state:
+      namespace: sales
+      target: "#/tables/orders"
+      $definition: CREATE STATISTICS sales.orders_customer_state (dependencies, mcv) ON customer_id, state
+        FROM sales.orders
+components:
+  schemas:
+    Receipt:
+      type: object
+      required: [reference, amount]
+      properties:
+        reference: {type: string}
+        amount: {type: string}
+      additionalProperties: false
+    Payload:
+      type: object
+      additionalProperties: true

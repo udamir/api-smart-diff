@@ -2,3 +2,5 @@
 overrides:
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
   vitest: 5.1.0
+  # @dbapi/tools 0.1.0 depends on @dbapi/jsonschema 0.1.0; neither is on npm yet, both come from vendor/ (test-only)
+  "@dbapi/jsonschema": file:vendor/dbapi-jsonschema-0.1.0.tgz

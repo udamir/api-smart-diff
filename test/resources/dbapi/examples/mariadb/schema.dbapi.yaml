@@ -1,0 +1,196 @@
+dbapi: 0.1.0
+info:
+  title: MariaDB
+  version: 1.0.0
+  description: InnoDB order ledger with a buyer index, a paid orders view, a sequence, routines, a
+    scheduled event and role grants.
+database:
+  type: mariadb
+  language: sql
+tables:
+  customers:
+    properties:
+      tenant_id: BIGINT
+      customer_id: BIGINT
+      display_name: VARCHAR(80)
+      email:
+        type: VARCHAR(80)
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - display_name
+      - email
+    constraints:
+      primaryKey:
+        customers_pk:
+          - tenant_id
+          - customer_id
+      unique:
+        customer_email:
+          - tenant_id
+          - email
+    $ext: ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  orders:
+    properties:
+      tenant_id:
+        type: BIGINT
+        foreignKeys:
+          orders_customer:
+            references:
+              - tenant_id: "#/tables/customers/properties/tenant_id"
+              - customer_id: "#/tables/customers/properties/customer_id"
+      order_id:
+        type: BIGINT
+        defaultSequence: "#/sequences/order_ids"
+      customer_id: BIGINT
+      status_code: VARCHAR(80)
+      amount: DECIMAL(14,2)
+      memo:
+        type: VARCHAR(80)
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - customer_id
+      - status_code
+      - amount
+      - memo
+    constraints:
+      primaryKey:
+        orders_pk:
+          - tenant_id
+          - order_id
+      checks:
+        amount_nonnegative:
+          $check: amount >= 0
+    indexes:
+      orders_customer_idx:
+        - tenant_id
+        - customer_id
+    triggers:
+      orders_status_lowercase:
+        timing: before
+        events:
+          - insert
+        level: row
+        $body: SET NEW.status_code = LOWER(NEW.status_code)
+      orders_paid_amount_guard:
+        timing: before
+        events:
+          - update
+        level: row
+        $body: |-
+          BEGIN
+            IF OLD.status_code = 'paid' AND NEW.amount <> OLD.amount THEN
+              SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Paid order amounts are immutable';
+            END IF;
+          END
+    $ext: ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+views:
+  paid_orders:
+    properties:
+      tenant_id: BIGINT
+      order_id: BIGINT
+      amount: DECIMAL(14,2)
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - amount
+    dependsOn:
+      - "#/tables/orders"
+    $query: SELECT tenant_id, order_id, amount FROM orders WHERE status_code = 'paid'
+sequences:
+  order_ids:
+    start: 1000
+    increment: 1
+    cache: 50
+functions:
+  customer_paid_total:
+    parameters:
+      p_tenant_id: BIGINT
+      p_customer_id: BIGINT
+    parameterOrder:
+      - p_tenant_id
+      - p_customer_id
+    returns: DECIMAL(14,2)
+    security: invoker
+    volatility: notDeterministic
+    dependsOn:
+      - "#/tables/orders"
+    $body: |-
+      RETURN (SELECT COALESCE(SUM(amount), 0) FROM orders
+        WHERE tenant_id = p_tenant_id AND customer_id = p_customer_id AND status_code = 'paid')
+    $ext: READS SQL DATA
+procedures:
+  set_order_status:
+    parameters:
+      p_tenant_id: BIGINT
+      p_order_id: BIGINT
+      p_status: VARCHAR(80)
+      p_updated:
+        type: INT
+        mode: out
+    parameterOrder:
+      - p_tenant_id
+      - p_order_id
+      - p_status
+      - p_updated
+    security: definer
+    dependsOn:
+      - "#/tables/orders"
+    $body: |-
+      BEGIN
+        UPDATE orders SET status_code = p_status
+        WHERE tenant_id = p_tenant_id AND order_id = p_order_id;
+        SET p_updated = ROW_COUNT();
+      END
+    $ext: MODIFIES SQL DATA
+jobs:
+  purge_cancelled_orders:
+    $schedule: EVERY 1 DAY STARTS '2026-01-01 02:00:00'
+    state: enabled
+    dependsOn:
+      - "#/tables/orders"
+    $body: DELETE FROM orders WHERE status_code = 'cancelled'
+    $ext: ON COMPLETION PRESERVE
+roles:
+  sales_reader: {}
+  sales_writer:
+    memberships:
+      - "#/roles/sales_reader"
+grants:
+  reader_customers:
+    target: "#/tables/customers"
+    grantee: "#/roles/sales_reader"
+    privileges:
+      - SELECT
+  reader_paid_orders:
+    target: "#/views/paid_orders"
+    grantee: "#/roles/sales_reader"
+    privileges:
+      - SELECT
+  reader_paid_total:
+    target: "#/functions/customer_paid_total"
+    grantee: "#/roles/sales_reader"
+    privileges:
+      - EXECUTE
+  writer_orders:
+    target: "#/tables/orders"
+    grantee: "#/roles/sales_writer"
+    privileges:
+      - SELECT
+      - INSERT
+  writer_order_notes:
+    target: "#/tables/orders"
+    grantee: "#/roles/sales_writer"
+    privileges:
+      - UPDATE
+    columns:
+      - "#/tables/orders/properties/status_code"
+      - "#/tables/orders/properties/memo"
+  writer_set_status:
+    target: "#/procedures/set_order_status"
+    grantee: "#/roles/sales_writer"
+    privileges:
+      - EXECUTE

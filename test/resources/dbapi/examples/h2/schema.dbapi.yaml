@@ -1,0 +1,165 @@
+dbapi: 0.1.0
+info:
+  title: H2
+  version: 1.0.0
+  description: H2 order tables, an independent sequence for receipt numbers, a domain, a function and role grants.
+database:
+  type: h2
+  language: sql
+tables:
+  CUSTOMERS:
+    properties:
+      TENANT_ID: BIGINT
+      CUSTOMER_ID: BIGINT
+      DISPLAY_NAME: VARCHAR(80)
+      EMAIL:
+        type: VARCHAR(80)
+        nullable: true
+    propertyOrder:
+      - TENANT_ID
+      - CUSTOMER_ID
+      - DISPLAY_NAME
+      - EMAIL
+    constraints:
+      primaryKey:
+        CUSTOMERS_PK:
+          - TENANT_ID
+          - CUSTOMER_ID
+      unique:
+        CUSTOMER_EMAIL:
+          - TENANT_ID
+          - EMAIL
+  ORDERS:
+    properties:
+      TENANT_ID:
+        type: BIGINT
+        foreignKeys:
+          ORDERS_CUSTOMER:
+            references:
+              - TENANT_ID: "#/tables/CUSTOMERS/properties/TENANT_ID"
+              - CUSTOMER_ID: "#/tables/CUSTOMERS/properties/CUSTOMER_ID"
+      ORDER_ID: BIGINT
+      CUSTOMER_ID: BIGINT
+      STATUS_CODE: "#/domains/ORDER_STATUS"
+      AMOUNT: DECIMAL(14,2)
+      MEMO:
+        type: VARCHAR(80)
+        nullable: true
+    propertyOrder:
+      - TENANT_ID
+      - ORDER_ID
+      - CUSTOMER_ID
+      - STATUS_CODE
+      - AMOUNT
+      - MEMO
+    constraints:
+      primaryKey:
+        ORDERS_PK:
+          - TENANT_ID
+          - ORDER_ID
+      checks:
+        AMOUNT_NONNEGATIVE:
+          $check: amount >= 0
+    indexes:
+      ORDERS_CUSTOMER_IDX:
+        - TENANT_ID
+        - CUSTOMER_ID
+    triggers:
+      ORDERS_PAID_AMOUNT_GUARD:
+        timing: before
+        events:
+          - update
+        level: row
+        $body:
+          language: java
+          expression: |-
+            org.h2.api.Trigger create() {
+              return new org.h2.api.Trigger() {
+                public void fire(java.sql.Connection conn, Object[] oldRow, Object[] newRow) throws java.sql.SQLException {
+                  if ("paid".equals(oldRow[3]) && ((java.math.BigDecimal) oldRow[4]).compareTo((java.math.BigDecimal) newRow[4]) != 0) {
+                    throw new java.sql.SQLException("Paid order amounts are immutable", "45000");
+                  }
+                }
+              };
+            }
+views:
+  PAID_ORDERS:
+    properties:
+      TENANT_ID: BIGINT
+      ORDER_ID: BIGINT
+      AMOUNT: DECIMAL(14,2)
+    propertyOrder:
+      - TENANT_ID
+      - ORDER_ID
+      - AMOUNT
+    dependsOn:
+      - "#/tables/ORDERS"
+    $query: SELECT tenant_id, order_id, amount FROM orders WHERE status_code = 'paid'
+sequences:
+  RECEIPT_NO:
+    type: BIGINT
+    start: 100
+    increment: 1
+namespaces:
+  REPORTING: {}
+domains:
+  ORDER_STATUS:
+    type: VARCHAR(80)
+    default: new
+    checks:
+      - VALUE IN ('new', 'paid', 'cancelled')
+functions:
+  CUSTOMER_PAID_TOTAL:
+    namespace: REPORTING
+    parameters:
+      P1: BIGINT
+      P2: BIGINT
+    parameterOrder:
+      - P1
+      - P2
+    returns: NUMERIC
+    volatility: notDeterministic
+    dependsOn:
+      - "#/tables/ORDERS"
+    $body:
+      language: java
+      expression: |-
+        java.math.BigDecimal customerPaidTotal(java.sql.Connection conn, long tenantId, long customerId) throws java.sql.SQLException {
+          try (java.sql.PreparedStatement ps = conn.prepareStatement(
+              "SELECT COALESCE(SUM(AMOUNT), 0) FROM PUBLIC.ORDERS WHERE TENANT_ID = ? AND CUSTOMER_ID = ? AND STATUS_CODE = 'paid'")) {
+            ps.setLong(1, tenantId);
+            ps.setLong(2, customerId);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+              rs.next();
+              return rs.getBigDecimal(1);
+            }
+          }
+        }
+roles:
+  SALES_READER: {}
+  SALES_WRITER:
+    memberships:
+      - "#/roles/SALES_READER"
+grants:
+  READER_CUSTOMERS:
+    target: "#/tables/CUSTOMERS"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - SELECT
+  READER_PAID_ORDERS:
+    target: "#/views/PAID_ORDERS"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - SELECT
+  READER_REPORTING:
+    target: "#/namespaces/REPORTING"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - SELECT
+  WRITER_ORDERS:
+    target: "#/tables/ORDERS"
+    grantee: "#/roles/SALES_WRITER"
+    privileges:
+      - SELECT
+      - INSERT
+      - UPDATE

@@ -1,0 +1,181 @@
+dbapi: 0.1.0
+info:
+  title: Databricks SQL
+  version: 1.0.0
+  description: Delta tables with informational keys, a paid orders view, SQL and Python functions, a scheduled
+    materialized summary and Unity Catalog grants in the sales schema.
+database:
+  type: databricks
+  language: sql
+  defaultNamespace: sales
+namespaces:
+  sales:
+    comment: Order management
+tables:
+  customers:
+    properties:
+      tenant_id: BIGINT
+      customer_id: BIGINT
+      display_name: STRING
+      email:
+        type: STRING
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - display_name
+      - email
+    constraints:
+      primaryKey:
+        customers_pk:
+          fields:
+            - tenant_id
+            - customer_id
+          $ext: RELY
+    $ext: USING DELTA
+  orders:
+    properties:
+      tenant_id:
+        type: BIGINT
+        foreignKeys:
+          orders_customers_fk:
+            references:
+              - tenant_id: "#/tables/customers/properties/tenant_id"
+              - customer_id: "#/tables/customers/properties/customer_id"
+      order_id: BIGINT
+      customer_id: BIGINT
+      status_code: STRING
+      amount: DECIMAL(14,2)
+      memo:
+        type: STRING
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - customer_id
+      - status_code
+      - amount
+      - memo
+    constraints:
+      primaryKey:
+        orders_pk:
+          - tenant_id
+          - order_id
+    $ext: USING DELTA
+views:
+  paid_orders:
+    properties:
+      tenant_id: BIGINT
+      order_id: BIGINT
+      amount: DECIMAL(14,2)
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - amount
+    dependsOn:
+      - "#/tables/orders"
+    $query: SELECT tenant_id, order_id, amount FROM orders WHERE status_code = 'paid'
+materializedViews:
+  customer_totals:
+    properties:
+      tenant_id: BIGINT
+      customer_id: BIGINT
+      total: DECIMAL(24,2)
+      order_count: BIGINT
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - total
+      - order_count
+    dependsOn:
+      - "#/tables/orders"
+    $query: |
+      SELECT tenant_id, customer_id, SUM(amount) AS total, COUNT(*) AS order_count
+      FROM orders
+      GROUP BY tenant_id, customer_id
+    refresh:
+      mode: scheduled
+      schedule:
+        value: 1
+        unit: hour
+functions:
+  net_amount:
+    parameters:
+      amount: DECIMAL(14,2)
+      discount_rate:
+        type: DECIMAL(5,4)
+        mode: in
+        default: 0
+    parameterOrder:
+      - amount
+      - discount_rate
+    returns: DECIMAL(14,2)
+    security: definer
+    volatility: deterministic
+    $ext: CONTAINS SQL
+    $body: amount * (1 - discount_rate)
+  customer_orders:
+    parameters:
+      p_tenant_id: BIGINT
+      p_customer_id: BIGINT
+    parameterOrder:
+      - p_tenant_id
+      - p_customer_id
+    returns:
+      cardinality: many
+      properties:
+        order_id: BIGINT
+        status_code: STRING
+        amount: DECIMAL(14,2)
+      propertyOrder:
+        - order_id
+        - status_code
+        - amount
+    security: definer
+    dependsOn:
+      - "#/tables/orders"
+    $ext: READS SQL DATA
+    $body: |
+      SELECT order_id, status_code, amount
+      FROM orders
+      WHERE tenant_id = p_tenant_id AND customer_id = p_customer_id
+  normalize_email:
+    parameters:
+      email: STRING
+    returns: STRING
+    volatility: deterministic
+    $body:
+      language: python
+      expression: return email.strip().lower() if email is not None else None
+grants:
+  analysts_use_sales:
+    target: "#/namespaces/sales"
+    grantee:
+      principal: analysts
+    privileges:
+      - USE SCHEMA
+  analysts_select_paid_orders:
+    target: "#/views/paid_orders"
+    grantee:
+      principal: analysts
+    privileges:
+      - SELECT
+  analysts_select_customer_totals:
+    target: "#/materializedViews/customer_totals"
+    grantee:
+      principal: analysts
+    privileges:
+      - SELECT
+  analysts_execute_customer_orders:
+    target: "#/functions/customer_orders"
+    grantee:
+      principal: analysts
+    privileges:
+      - EXECUTE
+  etl_modify_orders:
+    target: "#/tables/orders"
+    grantee:
+      principal: etl-jobs
+    privileges:
+      - SELECT
+      - MODIFY

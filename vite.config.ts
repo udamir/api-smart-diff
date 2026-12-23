@@ -84,6 +84,9 @@ export default defineConfig({
       "test/compat/coverage/**",
       // fixtures are test data: their exact text is part of what the tests read
       "test/resources/**",
+      // verbatim copy of `@dbapi/tools` normalize (D-06, D-39): upstream style (semicolons, its own wrapping) is kept
+      // byte-equal; it type-checks and lints with the rest of src/
+      "src/dbapi/dbapi.normalize.ts",
     ],
     semi: false,
     printWidth: 120,

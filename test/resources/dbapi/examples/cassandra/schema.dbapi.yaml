@@ -1,0 +1,169 @@
+dbapi: 0.1.0
+info:
+  title: Apache Cassandra
+  version: 1.0.0
+  description: Daily events with a composite partition, descending clustering time, provider-side default
+    TTL, a source UDT, SAI indexes, a lookup materialized view, Java functions with an aggregate, and
+    role grants.
+database:
+  type: cassandra
+  language: cql
+  version: "5.0"
+  defaultNamespace: sales
+namespaces:
+  sales:
+    $ext: "WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3} AND durable_writes = true"
+types:
+  event_source:
+    kind: composite
+    properties:
+      app: text
+      app_version: text
+      ip: inet
+    propertyOrder:
+      - app
+      - app_version
+      - ip
+tables:
+  events:
+    properties:
+      tenant: text
+      day: date
+      ts: timestamp
+      event_id: uuid
+      message:
+        type: text
+        nullable: true
+      labels:
+        type: set<text>
+        nullable: true
+      source:
+        type: frozen<event_source>
+        nullable: true
+        dependsOn:
+          - "#/types/event_source"
+    propertyOrder:
+      - tenant
+      - day
+      - ts
+      - event_id
+      - message
+      - labels
+      - source
+    partitioning:
+      method: hash
+      terms:
+        - tenant
+        - day
+    layout:
+      clusterBy:
+        - field: ts
+          direction: desc
+        - field: event_id
+          direction: asc
+    indexes:
+      events_message_sai:
+        method: sai
+        keys:
+          - message
+        $ext: "WITH OPTIONS = {'case_sensitive': 'false', 'normalize': 'true'}"
+      events_labels_sai:
+        method: sai
+        keys:
+          - labels
+    $ext: WITH default_time_to_live = 604800
+materializedViews:
+  events_by_id:
+    properties:
+      tenant: text
+      event_id: uuid
+      day: date
+      ts: timestamp
+      message:
+        type: text
+        nullable: true
+    propertyOrder:
+      - tenant
+      - event_id
+      - day
+      - ts
+      - message
+    dependsOn:
+      - "#/tables/events"
+    $query: |-
+      SELECT tenant, event_id, day, ts, message FROM sales.events
+      WHERE tenant IS NOT NULL AND event_id IS NOT NULL AND day IS NOT NULL AND ts IS NOT NULL
+    refresh: automatic
+    storage:
+      mode: owned
+      partitioning:
+        method: hash
+        terms:
+          - tenant
+          - event_id
+      layout:
+        clusterBy:
+          - field: day
+            direction: desc
+          - field: ts
+            direction: desc
+functions:
+  label_count:
+    parameters:
+      labels: set<text>
+    returns: int
+    nullInput: strict
+    $body:
+      language: java
+      expression: return labels.size();
+  max_labels_state:
+    parameters:
+      state: int
+      labels: set<text>
+    parameterOrder:
+      - state
+      - labels
+    returns: int
+    nullInput: calledOnNullInput
+    $body:
+      language: java
+      expression: "return labels == null ? state : Math.max(state, labels.size());"
+aggregates:
+  max_label_count:
+    inputs:
+      - set<text>
+    stateType: int
+    initial: 0
+    accumulate: "#/functions/max_labels_state"
+    returns: int
+roles:
+  sales_reader: {}
+  sales_writer:
+    memberships:
+      - "#/roles/sales_reader"
+grants:
+  reader_select_sales:
+    target: "#/namespaces/sales"
+    grantee: "#/roles/sales_reader"
+    privileges:
+      - SELECT
+  reader_execute_label_count:
+    target: "#/functions/label_count"
+    grantee: "#/roles/sales_reader"
+    privileges:
+      - EXECUTE
+  reader_execute_max_labels_state:
+    target: "#/functions/max_labels_state"
+    grantee: "#/roles/sales_reader"
+    privileges:
+      - EXECUTE
+  reader_execute_max_label_count:
+    target: "#/aggregates/max_label_count"
+    grantee: "#/roles/sales_reader"
+    privileges:
+      - EXECUTE
+  writer_modify_events:
+    target: "#/tables/events"
+    grantee: "#/roles/sales_writer"
+    privileges:
+      - MODIFY

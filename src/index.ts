@@ -11,6 +11,7 @@ export { compareAsyncApi } from "./asyncapi/asyncapi.compare"
 export { compareJsonSchema } from "./jsonSchema/jsonSchema.compare"
 export { compareGraphApi } from "./graphapi/graphapi.compare"
 export { compareProtoApi } from "./protoapi/protoapi.compare"
+export { compareDbApi } from "./dbapi/dbapi.compare"
 export { UnsupportedSpecError } from "./core/errors"
 
 // --- constants ----------------------------------------------------------------------------------------------------
@@ -30,12 +31,14 @@ export { asyncApi2Rules } from "./asyncapi/asyncapi2.rules"
 export { asyncApi3Rules } from "./asyncapi/asyncapi3.rules"
 export { graphApiRules } from "./graphapi/graphapi.rules"
 export { protoApiRules } from "./protoapi/protoapi.rules"
+export { dbApiRules } from "./dbapi/dbapi.rules"
 
 export { jsonSchemaAnnotationHook } from "./jsonSchema/jsonSchema.annotate"
 export { openApi3AnnotateHook } from "./openapi/openapi3.annotate"
 export { asyncApiAnnotateHook } from "./asyncapi/asyncapi.annotate"
 export { graphApiAnnotateHook } from "./graphapi/graphapi.annotate"
 export { protoApiAnnotateHook } from "./protoapi/protoapi.annotate"
+export { dbApiAnnotateHook } from "./dbapi/dbapi.annotate"
 
 // --- custom rules: classifier shorthands --------------------------------------------------------------------------
 
@@ -115,6 +118,7 @@ export type {
   ProtoApiDocument,
   ProtoApiRulesOptions,
 } from "./protoapi/protoapi.types"
+export type { DbApiCompareOptions } from "./dbapi/dbapi.types"
 
 // --- types: custom rules ------------------------------------------------------------------------------------------
 

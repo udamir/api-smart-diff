@@ -1,0 +1,270 @@
+dbapi: 0.1.0
+info:
+  title: Snowflake
+  version: 1.0.0
+  description: Standard tables with informational keys, a clustering key, routines, a change stream with a
+    task, a materialized summary, masking and tagging, and role-based grants.
+database:
+  type: snowflake
+  language: sql
+  defaultNamespace: SALES
+namespaces:
+  SALES:
+    comment: Order management
+    $ext: DATA_RETENTION_TIME_IN_DAYS = 7
+sequences:
+  ORDER_SEQ:
+    start: 1000
+    increment: 1
+tables:
+  CUSTOMERS:
+    properties:
+      TENANT_ID: NUMBER(18,0)
+      CUSTOMER_ID: NUMBER(18,0)
+      DISPLAY_NAME: VARCHAR(80)
+      EMAIL:
+        type: VARCHAR(80)
+        nullable: true
+        dependsOn:
+          - "#/extensions/maskingPolicies/EMAIL_MASK"
+          - "#/extensions/tags/PII"
+        $ext: WITH MASKING POLICY EMAIL_MASK WITH TAG (PII = 'email')
+    propertyOrder:
+      - TENANT_ID
+      - CUSTOMER_ID
+      - DISPLAY_NAME
+      - EMAIL
+    constraints:
+      primaryKey:
+        CUSTOMERS_PK:
+          - TENANT_ID
+          - CUSTOMER_ID
+  ORDERS:
+    properties:
+      TENANT_ID: NUMBER(18,0)
+      ORDER_ID:
+        type: NUMBER(18,0)
+        defaultSequence: "#/sequences/ORDER_SEQ"
+      CUSTOMER_ID: NUMBER(18,0)
+      STATUS_CODE: VARCHAR(80)
+      AMOUNT: NUMBER(14,2)
+      MEMO:
+        type: VARCHAR(80)
+        nullable: true
+    propertyOrder:
+      - TENANT_ID
+      - ORDER_ID
+      - CUSTOMER_ID
+      - STATUS_CODE
+      - AMOUNT
+      - MEMO
+    constraints:
+      primaryKey:
+        ORDERS_PK:
+          - TENANT_ID
+          - ORDER_ID
+    layout:
+      clusterBy:
+        - TENANT_ID
+        - CUSTOMER_ID
+  ORDER_STATUS_HISTORY:
+    properties:
+      TENANT_ID:
+        type: NUMBER(18,0)
+        foreignKeys:
+          ORDER_STATUS_HISTORY_ORDERS_FK:
+            references:
+              - TENANT_ID: "#/tables/ORDERS/properties/TENANT_ID"
+              - ORDER_ID: "#/tables/ORDERS/properties/ORDER_ID"
+      ORDER_ID: NUMBER(18,0)
+      STATUS_CODE: VARCHAR(80)
+      CHANGED_AT: TIMESTAMP_NTZ
+    propertyOrder:
+      - TENANT_ID
+      - ORDER_ID
+      - STATUS_CODE
+      - CHANGED_AT
+views:
+  PAID_ORDERS:
+    properties:
+      TENANT_ID: NUMBER(18,0)
+      ORDER_ID: NUMBER(18,0)
+      AMOUNT: NUMBER(14,2)
+    propertyOrder:
+      - TENANT_ID
+      - ORDER_ID
+      - AMOUNT
+    dependsOn:
+      - "#/tables/ORDERS"
+    $query: SELECT tenant_id, order_id, amount FROM orders WHERE status_code = 'paid'
+materializedViews:
+  CUSTOMER_TOTALS:
+    properties:
+      TENANT_ID: NUMBER(18,0)
+      CUSTOMER_ID: NUMBER(18,0)
+      TOTAL: NUMBER(38,2)
+      ORDER_COUNT: NUMBER(18,0)
+    propertyOrder:
+      - TENANT_ID
+      - CUSTOMER_ID
+      - TOTAL
+      - ORDER_COUNT
+    dependsOn:
+      - "#/tables/ORDERS"
+    $query: |
+      SELECT tenant_id, customer_id, SUM(amount) AS total, COUNT(*) AS order_count
+      FROM orders
+      GROUP BY tenant_id, customer_id
+    refresh: automatic
+    storage:
+      mode: owned
+      layout:
+        clusterBy:
+          - TENANT_ID
+functions:
+  NET_AMOUNT:
+    parameters:
+      AMOUNT: NUMBER(14,2)
+      DISCOUNT_RATE:
+        type: NUMBER(5,4)
+        mode: in
+        default: 0
+    parameterOrder:
+      - AMOUNT
+      - DISCOUNT_RATE
+    returns: NUMBER(14,2)
+    volatility: immutable
+    $body: AMOUNT * (1 - DISCOUNT_RATE)
+  CUSTOMER_ORDERS:
+    parameters:
+      P_TENANT_ID: NUMBER(18,0)
+      P_CUSTOMER_ID: NUMBER(18,0)
+    parameterOrder:
+      - P_TENANT_ID
+      - P_CUSTOMER_ID
+    returns:
+      cardinality: many
+      properties:
+        ORDER_ID: NUMBER(18,0)
+        STATUS_CODE: VARCHAR(80)
+        AMOUNT: NUMBER(14,2)
+      propertyOrder:
+        - ORDER_ID
+        - STATUS_CODE
+        - AMOUNT
+    volatility: volatile
+    dependsOn:
+      - "#/tables/ORDERS"
+    $body: |
+      SELECT order_id, status_code, amount
+      FROM orders
+      WHERE tenant_id = p_tenant_id AND customer_id = p_customer_id
+procedures:
+  APPLY_DISCOUNT:
+    parameters:
+      P_TENANT_ID: NUMBER(18,0)
+      P_CUSTOMER_ID: NUMBER(18,0)
+      P_RATE:
+        type: NUMBER(5,4)
+        mode: in
+        default: 0.05
+    parameterOrder:
+      - P_TENANT_ID
+      - P_CUSTOMER_ID
+      - P_RATE
+    returns: NUMBER(18,0)
+    security: definer
+    dependsOn:
+      - "#/tables/ORDERS"
+      - "#/functions/NET_AMOUNT"
+    $body: |
+      BEGIN
+        UPDATE orders
+        SET amount = net_amount(amount, :p_rate)
+        WHERE tenant_id = :p_tenant_id AND customer_id = :p_customer_id AND status_code = 'open';
+        RETURN SQLROWCOUNT;
+      END;
+streams:
+  ORDERS_CHANGES:
+    target: "#/tables/ORDERS"
+jobs:
+  RECORD_STATUS_CHANGES:
+    dependsOn:
+      - "#/streams/ORDERS_CHANGES"
+      - "#/tables/ORDER_STATUS_HISTORY"
+    schedule:
+      value: 5
+      unit: minute
+    state: started
+    $ext: |-
+      USER_TASK_MANAGED_INITIAL_WAREHOUSE_SIZE = 'XSMALL'
+      WHEN SYSTEM$STREAM_HAS_DATA('ORDERS_CHANGES')
+    $body: |
+      INSERT INTO order_status_history (tenant_id, order_id, status_code, changed_at)
+      SELECT tenant_id, order_id, status_code, CURRENT_TIMESTAMP()
+      FROM orders_changes
+      WHERE METADATA$ACTION = 'INSERT'
+roles:
+  SALES_READER:
+    comment: Read access to sales reporting objects
+  SALES_WRITER:
+    comment: Maintains orders
+    memberships:
+      - "#/roles/SALES_READER"
+grants:
+  READER_USAGE_SALES:
+    target: "#/namespaces/SALES"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - USAGE
+  READER_SELECT_PAID_ORDERS:
+    target: "#/views/PAID_ORDERS"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - SELECT
+  READER_SELECT_CUSTOMER_TOTALS:
+    target: "#/materializedViews/CUSTOMER_TOTALS"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - SELECT
+  READER_USAGE_NET_AMOUNT:
+    target: "#/functions/NET_AMOUNT"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - USAGE
+  READER_USAGE_CUSTOMER_ORDERS:
+    target: "#/functions/CUSTOMER_ORDERS"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - USAGE
+  WRITER_MODIFY_ORDERS:
+    target: "#/tables/ORDERS"
+    grantee: "#/roles/SALES_WRITER"
+    privileges:
+      - SELECT
+      - INSERT
+      - UPDATE
+  WRITER_USAGE_APPLY_DISCOUNT:
+    target: "#/procedures/APPLY_DISCOUNT"
+    grantee: "#/roles/SALES_WRITER"
+    privileges:
+      - USAGE
+extensions:
+  fileFormats:
+    ORDERS_CSV:
+      $definition: CREATE FILE FORMAT ORDERS_CSV TYPE = CSV FIELD_DELIMITER = ',' SKIP_HEADER = 1
+  stages:
+    ORDERS_LANDING:
+      dependsOn:
+        - "#/extensions/fileFormats/ORDERS_CSV"
+      $definition: CREATE STAGE ORDERS_LANDING FILE_FORMAT = (FORMAT_NAME = 'ORDERS_CSV')
+  maskingPolicies:
+    EMAIL_MASK:
+      dependsOn:
+        - "#/roles/SALES_WRITER"
+      $definition: |-
+        CREATE MASKING POLICY EMAIL_MASK AS (VAL VARCHAR) RETURNS VARCHAR ->
+          CASE WHEN IS_ROLE_IN_SESSION('SALES_WRITER') THEN VAL ELSE '***MASKED***' END
+  tags:
+    PII:
+      $definition: CREATE TAG PII ALLOWED_VALUES 'email', 'name'

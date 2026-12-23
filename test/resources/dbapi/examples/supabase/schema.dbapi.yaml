@@ -1,0 +1,308 @@
+dbapi: 0.1.0
+info:
+  title: Supabase
+  version: 1.0.0
+  description: Sales schema with an authenticated read policy on orders, a status history trigger,
+    functions, grants and a realtime publication. Requires Supabase auth.uid() and the authenticated
+    role.
+database:
+  type: supabase
+  language: sql
+  defaultNamespace: sales
+tables:
+  customers:
+    properties:
+      tenant_id: bigint
+      customer_id: bigint
+      display_name: text
+      email:
+        type: text
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - display_name
+      - email
+    constraints:
+      primaryKey:
+        customers_pk:
+          - tenant_id
+          - customer_id
+      unique:
+        customer_email:
+          - tenant_id
+          - email
+  orders:
+    properties:
+      tenant_id:
+        type: bigint
+        foreignKeys:
+          orders_customer:
+            references:
+              - tenant_id: "#/tables/customers/properties/tenant_id"
+              - customer_id: "#/tables/customers/properties/customer_id"
+      order_id: bigint
+      customer_id: bigint
+      status_code: text
+      amount: numeric(14,2)
+      memo:
+        type: text
+        nullable: true
+      owner_id:
+        type: uuid
+        $default: auth.uid()
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - customer_id
+      - status_code
+      - amount
+      - memo
+      - owner_id
+    constraints:
+      primaryKey:
+        orders_pk:
+          - tenant_id
+          - order_id
+      checks:
+        amount_nonnegative:
+          $check: amount >= 0
+    indexes:
+      orders_customer_idx:
+        - tenant_id
+        - customer_id
+    rowSecurity: enabled
+    policies:
+      my_orders:
+        command: select
+        mode: permissive
+        roles:
+          - principal: authenticated
+        $using: owner_id = auth.uid()
+      support_read:
+        command: select
+        mode: permissive
+        roles:
+          - "#/roles/sales_support"
+        $using: "true"
+    triggers:
+      on_status_change:
+        timing: after
+        events:
+          - update
+        level: row
+        fields:
+          - status_code
+        $when: OLD.status_code IS DISTINCT FROM NEW.status_code
+        function: "#/functions/record_status_change"
+  order_status_history:
+    properties:
+      history_id:
+        type: bigint
+        generation:
+          kind: identity
+          mode: always
+      tenant_id:
+        type: bigint
+        foreignKeys:
+          history_order:
+            references:
+              - tenant_id: "#/tables/orders/properties/tenant_id"
+              - order_id: "#/tables/orders/properties/order_id"
+            onDelete: CASCADE
+      order_id: bigint
+      status: "#/enums/order_status"
+      changed_at:
+        type: timestamptz
+        $default: now()
+      changed_by:
+        type: uuid
+        nullable: true
+        $default: auth.uid()
+    propertyOrder:
+      - history_id
+      - tenant_id
+      - order_id
+      - status
+      - changed_at
+      - changed_by
+    constraints:
+      primaryKey:
+        order_status_history_pk:
+          - history_id
+    indexes:
+      history_order_idx:
+        - tenant_id
+        - order_id
+    rowSecurity: enabled
+    policies:
+      history_of_my_orders:
+        command: select
+        mode: permissive
+        roles:
+          - principal: authenticated
+        $using: sales.is_order_owner(tenant_id, order_id)
+      support_read:
+        command: select
+        mode: permissive
+        roles:
+          - "#/roles/sales_support"
+        $using: "true"
+views:
+  paid_orders:
+    properties:
+      tenant_id: bigint
+      order_id: bigint
+      amount: numeric(14,2)
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - amount
+    dependsOn:
+      - "#/tables/orders"
+    $query: SELECT tenant_id, order_id, amount FROM sales.orders WHERE status_code = 'paid'
+    security: invoker
+namespaces:
+  sales: {}
+enums:
+  order_status:
+    - pending
+    - paid
+    - refunded
+    - cancelled
+functions:
+  record_status_change:
+    parameters: {}
+    returns: trigger
+    volatility: volatile
+    security: definer
+    $ext: SET search_path = ''
+    $body:
+      language: plpgsql
+      expression: |
+        BEGIN
+          INSERT INTO sales.order_status_history (tenant_id, order_id, status)
+          VALUES (NEW.tenant_id, NEW.order_id, NEW.status_code::sales.order_status);
+          RETURN NULL;
+        END;
+  is_order_owner:
+    parameters:
+      p_tenant_id: bigint
+      p_order_id: bigint
+    parameterOrder:
+      - p_tenant_id
+      - p_order_id
+    returns: boolean
+    volatility: stable
+    security: definer
+    $ext: SET search_path = ''
+    $body: SELECT EXISTS (SELECT 1 FROM sales.orders o WHERE o.tenant_id = p_tenant_id AND o.order_id =
+      p_order_id AND o.owner_id = (SELECT auth.uid()))
+  my_order_totals:
+    parameters:
+      p_tenant_id: bigint
+    returns:
+      cardinality: many
+      properties:
+        status_code: text
+        order_count: bigint
+        total_amount: numeric
+      propertyOrder:
+        - status_code
+        - order_count
+        - total_amount
+    volatility: stable
+    security: invoker
+    $body: SELECT status_code, count(*), sum(amount) FROM sales.orders WHERE tenant_id = p_tenant_id AND
+      owner_id = (SELECT auth.uid()) GROUP BY status_code
+roles:
+  sales_support:
+    attributes:
+      login: false
+  sales_bi:
+    attributes:
+      login: true
+    memberships:
+      - "#/roles/sales_support"
+grants:
+  authenticated_schema:
+    target: "#/namespaces/sales"
+    grantee:
+      principal: authenticated
+    privileges:
+      - USAGE
+  authenticated_orders:
+    target: "#/tables/orders"
+    grantee:
+      principal: authenticated
+    privileges:
+      - SELECT
+  authenticated_history:
+    target: "#/tables/order_status_history"
+    grantee:
+      principal: authenticated
+    privileges:
+      - SELECT
+  authenticated_paid_orders:
+    target: "#/views/paid_orders"
+    grantee:
+      principal: authenticated
+    privileges:
+      - SELECT
+  public_order_totals:
+    target: "#/functions/my_order_totals"
+    grantee:
+      principal: PUBLIC
+    privileges:
+      - EXECUTE
+    effect: revoke
+  anon_order_totals:
+    target: "#/functions/my_order_totals"
+    grantee:
+      principal: anon
+    privileges:
+      - EXECUTE
+    effect: revoke
+  authenticated_order_totals:
+    target: "#/functions/my_order_totals"
+    grantee:
+      principal: authenticated
+    privileges:
+      - EXECUTE
+  support_schema:
+    target: "#/namespaces/sales"
+    grantee: "#/roles/sales_support"
+    privileges:
+      - USAGE
+  support_customers:
+    target: "#/tables/customers"
+    grantee: "#/roles/sales_support"
+    privileges:
+      - SELECT
+  support_orders:
+    target: "#/tables/orders"
+    grantee: "#/roles/sales_support"
+    privileges:
+      - SELECT
+  support_history:
+    target: "#/tables/order_status_history"
+    grantee: "#/roles/sales_support"
+    privileges:
+      - SELECT
+publications:
+  sales_changes:
+    publish:
+      - insert
+      - update
+      - delete
+    members:
+      orders:
+        target: "#/tables/orders"
+        fields:
+          - "#/tables/orders/properties/tenant_id"
+          - "#/tables/orders/properties/order_id"
+          - "#/tables/orders/properties/customer_id"
+          - "#/tables/orders/properties/status_code"
+          - "#/tables/orders/properties/amount"
+      order_status_history:
+        target: "#/tables/order_status_history"

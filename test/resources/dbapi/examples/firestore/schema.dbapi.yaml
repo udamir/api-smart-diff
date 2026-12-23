@@ -1,0 +1,27 @@
+dbapi: 0.1.0
+info:
+  title: Cloud Firestore
+  version: 1.0.0
+  description: Orders in an existing Firestore project. The explicit composite index supports customer history.
+    Field types describe the expected document shape.
+database:
+  type: firestore
+  language: json
+  name: (default)
+collections:
+  orders:
+    additionalProperties: true
+    systemFields:
+      name: {}
+    properties:
+      customer: stringValue
+      created: timestampValue
+      paid: booleanValue
+    indexes:
+      customer_history:
+        keys:
+          - customer
+          - field: created
+            direction: desc
+        $ext:
+          queryScope: COLLECTION

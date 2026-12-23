@@ -9,6 +9,7 @@ import {
 import { compareAsyncApi } from "./asyncapi"
 import { compareOpenApi } from "./openapi"
 import { compareProtoApi, PROTOAPI_VERSION_PATTERN } from "./protoapi"
+import { compareDbApi, DBAPI_VERSION_PATTERN } from "./dbapi"
 import { UnsupportedSpecError } from "./core"
 import { isObject } from "./utils"
 
@@ -23,6 +24,7 @@ const engines: Record<CompareEngineName, CompareEngine> = {
   asyncapi: compareAsyncApi,
   graphapi: compareGraphApi,
   protoapi: compareProtoApi,
+  dbapi: compareDbApi,
   jsonschema: compareJsonSchema,
 }
 
@@ -32,7 +34,7 @@ const versionOf = (value: unknown): string | undefined =>
 /**
  * Detects the specification of a document. Objects without a specification marker are JSON Schemas; documents of a
  * recognized but unsupported specification (Swagger 2, OpenAPI 4+, AsyncAPI 1.x/4+, GraphApi versions other than
- * 1.x (0.1.2 included), unknown ProtoApi versions) throw `UnsupportedSpecError`.
+ * 1.x (0.1.2 included), unknown ProtoApi versions, DBAPI versions other than 0.1.x) throw `UnsupportedSpecError`.
  */
 export const detectSpec = (document: unknown): DetectedSpec => {
   if (!isObject(document)) {
@@ -79,6 +81,14 @@ export const detectSpec = (document: unknown): DetectedSpec => {
       `Unsupported ProtoApi version: ${version ?? JSON.stringify(document.protoapi)}`,
       version,
     )
+  }
+
+  if ("dbapi" in document && document.dbapi) {
+    const version = versionOf(document.dbapi)
+    if (version !== undefined && DBAPI_VERSION_PATTERN.test(version)) {
+      return { engine: "dbapi", version }
+    }
+    throw new UnsupportedSpecError(`Unsupported DBAPI version: ${version ?? JSON.stringify(document.dbapi)}`, version)
   }
 
   return { engine: "jsonschema" }

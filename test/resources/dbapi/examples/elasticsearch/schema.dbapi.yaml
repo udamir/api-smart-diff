@@ -1,0 +1,122 @@
+dbapi: 0.1.0
+info:
+  title: Elasticsearch
+  version: 1.0.0
+  description: Strict product mapping, settings and a search alias, with the composable templates, normalizing ingest
+    pipeline, stored script and ILM policy that product index versions are created from.
+database:
+  type: elasticsearch
+  language: json
+collections:
+  products-v1:
+    dependsOn:
+      - "#/extensions/ingestPipelines/products-normalize"
+      - "#/extensions/ilmPolicies/products"
+    systemFields:
+      _id: {}
+    properties:
+      sku:
+        type: keyword
+        nullable: true
+      title:
+        type: text
+        nullable: true
+      category:
+        type: keyword
+        nullable: true
+      price_cents:
+        type: long
+        nullable: true
+    $ext:
+      mappings:
+        dynamic: strict
+      settings:
+        number_of_shards: 1
+        number_of_replicas: 1
+        default_pipeline: products-normalize
+        lifecycle:
+          name: products
+extensions:
+  aliases:
+    products:
+      target: "#/collections/products-v1"
+      $definition:
+        add:
+          index: products-v1
+          alias: products
+  componentTemplates:
+    products-mappings:
+      $definition:
+        template:
+          mappings:
+            dynamic: strict
+            properties:
+              sku:
+                type: keyword
+              title:
+                type: text
+              category:
+                type: keyword
+              price_cents:
+                type: long
+    products-settings:
+      dependsOn:
+        - "#/extensions/ingestPipelines/products-normalize"
+        - "#/extensions/ilmPolicies/products"
+      $definition:
+        template:
+          settings:
+            number_of_shards: 1
+            number_of_replicas: 1
+            default_pipeline: products-normalize
+            lifecycle:
+              name: products
+  indexTemplates:
+    products:
+      dependsOn:
+        - "#/extensions/componentTemplates/products-mappings"
+        - "#/extensions/componentTemplates/products-settings"
+      $definition:
+        index_patterns:
+          - products-v*
+        composed_of:
+          - products-mappings
+          - products-settings
+        priority: 200
+  storedScripts:
+    products-price-cents:
+      $definition:
+        script:
+          lang: painless
+          source: ctx.price_cents = (long) Math.round(ctx.price * 100); ctx.remove('price');
+  ingestPipelines:
+    products-normalize:
+      dependsOn:
+        - "#/extensions/storedScripts/products-price-cents"
+      $definition:
+        description: Normalizes product documents before indexing.
+        processors:
+          - trim:
+              field: title
+              ignore_missing: true
+          - uppercase:
+              field: sku
+              ignore_missing: true
+          - script:
+              id: products-price-cents
+              if: ctx.price != null
+  ilmPolicies:
+    products:
+      $definition:
+        policy:
+          phases:
+            hot:
+              min_age: 0ms
+              actions:
+                set_priority:
+                  priority: 100
+            warm:
+              min_age: 30d
+              actions:
+                set_priority:
+                  priority: 50

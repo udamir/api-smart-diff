@@ -1,0 +1,120 @@
+dbapi: 0.1.0
+info:
+  title: Couchbase
+  version: 1.0.0
+  description: Products in an inventory scope with a SQL++ secondary index and price UDF, an Eventing
+    price history, and a reader group with scoped roles.
+database:
+  type: couchbase
+  language: sqlpp
+  name: shop
+  defaultNamespace: inventory
+namespaces:
+  inventory: {}
+collections:
+  products:
+    additionalProperties: true
+    properties:
+      sku: string
+      category: string
+      price: number
+    indexes:
+      by_category:
+        keys:
+          - category
+          - price
+        method: gsi
+  price_history:
+    additionalProperties: true
+    properties:
+      sku: string
+      price: number
+      changed_at: string
+    indexes:
+      by_sku:
+        keys:
+          - sku
+          - changed_at
+        method: gsi
+  eventing:
+    description: Eventing metadata keyspace.
+    additionalProperties: true
+functions:
+  price_with_tax:
+    parameters:
+      price:
+        mode: in
+      rate:
+        mode: in
+    parameterOrder:
+      - price
+      - rate
+    returns:
+      cardinality: one
+    $body: price * (1 + rate)
+roles:
+  catalog_readers:
+    description: Couchbase user group.
+    kind: group
+  storefront:
+    description: Local Couchbase user. The password is managed outside the document.
+    kind: user
+    attributes:
+      domain: local
+    memberships:
+      - "#/roles/catalog_readers"
+grants:
+  catalog_readers_products:
+    grantee: "#/roles/catalog_readers"
+    target: "#/collections/products"
+    privileges:
+      - data_reader
+      - query_select
+  catalog_readers_history:
+    grantee: "#/roles/catalog_readers"
+    target: "#/collections/price_history"
+    privileges:
+      - query_select
+  catalog_readers_functions:
+    grantee: "#/roles/catalog_readers"
+    target: "#/namespaces/inventory"
+    privileges:
+      - query_execute_functions
+extensions:
+  eventingFunctions:
+    price_history:
+      dependsOn:
+        - "#/collections/products"
+        - "#/collections/price_history"
+        - "#/collections/eventing"
+      $definition:
+        language: json
+        expression:
+          appname: price_history
+          function_scope:
+            bucket: shop
+            scope: inventory
+          appcode: |-
+            function OnUpdate(doc, meta) {
+              if (typeof doc.price !== "number") return;
+              var at = new Date().toISOString();
+              history[meta.id + "::" + at] = {sku: doc.sku, price: doc.price, changed_at: at};
+            }
+          depcfg:
+            source_bucket: shop
+            source_scope: inventory
+            source_collection: products
+            metadata_bucket: shop
+            metadata_scope: inventory
+            metadata_collection: eventing
+            buckets:
+              - alias: history
+                bucket_name: shop
+                scope_name: inventory
+                collection_name: price_history
+                access: rw
+          settings:
+            dcp_stream_boundary: from_now
+            deployment_status: true
+            processing_status: true
+            language_compatibility: 7.2.0

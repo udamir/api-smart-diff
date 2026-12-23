@@ -1,0 +1,264 @@
+dbapi: 0.1.0
+info:
+  title: IBM Db2 LUW
+  version: 1.0.0
+  description: Db2 LUW sales ledger with a named check, composite reference, view, array type, routines, a
+    materialized query table refreshed by a scheduled task and role grants.
+database:
+  type: db2
+  language: sql
+  defaultNamespace: SALES
+tables:
+  CUSTOMERS:
+    properties:
+      TENANT_ID: BIGINT
+      CUSTOMER_ID: BIGINT
+      DISPLAY_NAME: VARCHAR(80)
+      EMAIL:
+        type: VARCHAR(80)
+        nullable: true
+    propertyOrder:
+      - TENANT_ID
+      - CUSTOMER_ID
+      - DISPLAY_NAME
+      - EMAIL
+    constraints:
+      primaryKey:
+        CUSTOMERS_PK:
+          - TENANT_ID
+          - CUSTOMER_ID
+      unique:
+        CUSTOMER_EMAIL:
+          - TENANT_ID
+          - EMAIL
+  ORDERS:
+    properties:
+      TENANT_ID:
+        type: BIGINT
+        foreignKeys:
+          ORDERS_CUSTOMER:
+            references:
+              - TENANT_ID: "#/tables/CUSTOMERS/properties/TENANT_ID"
+              - CUSTOMER_ID: "#/tables/CUSTOMERS/properties/CUSTOMER_ID"
+      ORDER_ID: BIGINT
+      CUSTOMER_ID: BIGINT
+      STATUS_CODE: VARCHAR(80)
+      AMOUNT: DECIMAL(14,2)
+      MEMO:
+        type: VARCHAR(80)
+        nullable: true
+    propertyOrder:
+      - TENANT_ID
+      - ORDER_ID
+      - CUSTOMER_ID
+      - STATUS_CODE
+      - AMOUNT
+      - MEMO
+    constraints:
+      primaryKey:
+        ORDERS_PK:
+          - TENANT_ID
+          - ORDER_ID
+      checks:
+        AMOUNT_NONNEGATIVE:
+          $check: amount >= 0
+    indexes:
+      ORDERS_CUSTOMER_IDX:
+        - TENANT_ID
+        - CUSTOMER_ID
+    triggers:
+      ORDERS_STATUS_LOWERCASE:
+        timing: before
+        events:
+          - insert
+        level: row
+        $body: SET N.STATUS_CODE = LOWER(N.STATUS_CODE)
+        $ext: REFERENCING NEW AS N
+      ORDERS_PAID_AMOUNT_GUARD:
+        timing: before
+        events:
+          - update
+        level: row
+        fields:
+          - AMOUNT
+        $when: O.STATUS_CODE = 'paid'
+        $body: SIGNAL SQLSTATE '75001' SET MESSAGE_TEXT = 'Paid order amounts are immutable'
+        $ext: REFERENCING OLD AS O NEW AS N
+views:
+  PAID_ORDERS:
+    properties:
+      TENANT_ID: BIGINT
+      ORDER_ID: BIGINT
+      AMOUNT: DECIMAL(14,2)
+    propertyOrder:
+      - TENANT_ID
+      - ORDER_ID
+      - AMOUNT
+    dependsOn:
+      - "#/tables/ORDERS"
+    $query: SELECT tenant_id, order_id, amount FROM orders WHERE status_code = 'paid'
+namespaces:
+  SALES: {}
+  REPORTING: {}
+sequences:
+  ORDER_IDS:
+    type: BIGINT
+    start: 1000
+    increment: 1
+    cache: 50
+types:
+  ORDER_ID_LIST:
+    kind: array
+    items: BIGINT
+functions:
+  CUSTOMER_PAID_TOTAL:
+    parameters:
+      P_TENANT_ID: BIGINT
+      P_CUSTOMER_ID: BIGINT
+      P_STATUS:
+        type: VARCHAR(80)
+        mode: in
+        default: paid
+    parameterOrder:
+      - P_TENANT_ID
+      - P_CUSTOMER_ID
+      - P_STATUS
+    returns: DECIMAL(31,2)
+    volatility: notDeterministic
+    nullInput: calledOnNullInput
+    dependsOn:
+      - "#/tables/ORDERS"
+    $body: |-
+      RETURN (SELECT COALESCE(SUM(amount), 0) FROM sales.orders
+        WHERE tenant_id = p_tenant_id AND customer_id = p_customer_id AND status_code = p_status)
+    $ext: READS SQL DATA
+procedures:
+  CREATE_ORDER:
+    parameters:
+      P_TENANT_ID: BIGINT
+      P_CUSTOMER_ID: BIGINT
+      P_AMOUNT: DECIMAL(14,2)
+      P_STATUS:
+        type: VARCHAR(80)
+        mode: in
+        default: new
+      P_ORDER_ID:
+        type: BIGINT
+        mode: out
+    parameterOrder:
+      - P_TENANT_ID
+      - P_CUSTOMER_ID
+      - P_AMOUNT
+      - P_STATUS
+      - P_ORDER_ID
+    dependsOn:
+      - "#/tables/ORDERS"
+      - "#/sequences/ORDER_IDS"
+    $body: |-
+      BEGIN
+        SET p_order_id = NEXT VALUE FOR sales.order_ids;
+        INSERT INTO sales.orders (tenant_id, order_id, customer_id, status_code, amount)
+          VALUES (p_tenant_id, p_order_id, p_customer_id, p_status, p_amount);
+      END
+    $ext: MODIFIES SQL DATA
+  MARK_ORDERS_PAID:
+    parameters:
+      P_TENANT_ID: BIGINT
+      P_ORDER_IDS: "#/types/ORDER_ID_LIST"
+      P_UPDATED:
+        type: INTEGER
+        mode: out
+    parameterOrder:
+      - P_TENANT_ID
+      - P_ORDER_IDS
+      - P_UPDATED
+    dependsOn:
+      - "#/tables/ORDERS"
+    $body: |-
+      BEGIN
+        UPDATE sales.orders SET status_code = 'paid'
+          WHERE tenant_id = p_tenant_id
+            AND order_id IN (SELECT t.id FROM UNNEST(p_order_ids) AS t(id));
+        GET DIAGNOSTICS p_updated = ROW_COUNT;
+      END
+    $ext: MODIFIES SQL DATA
+  REFRESH_CUSTOMER_TOTALS:
+    dependsOn:
+      - "#/materializedViews/CUSTOMER_TOTALS"
+    $body: |-
+      BEGIN
+        EXECUTE IMMEDIATE 'REFRESH TABLE REPORTING.CUSTOMER_TOTALS';
+      END
+materializedViews:
+  CUSTOMER_TOTALS:
+    namespace: REPORTING
+    properties:
+      TENANT_ID: BIGINT
+      CUSTOMER_ID: BIGINT
+      PAID_TOTAL: DECIMAL(31,2)
+      ORDER_COUNT: INTEGER
+    propertyOrder:
+      - TENANT_ID
+      - CUSTOMER_ID
+      - PAID_TOTAL
+      - ORDER_COUNT
+    dependsOn:
+      - "#/tables/ORDERS"
+    $query: |-
+      SELECT tenant_id, customer_id, SUM(amount) AS paid_total, COUNT(*) AS order_count
+      FROM sales.orders WHERE status_code = 'paid'
+      GROUP BY tenant_id, customer_id
+    refresh: manual
+jobs:
+  NIGHTLY_CUSTOMER_TOTALS:
+    $schedule:
+      language: cron
+      expression: 0 2 * * *
+    routine: "#/procedures/REFRESH_CUSTOMER_TOTALS"
+roles:
+  SALES_READER: {}
+  SALES_WRITER:
+    memberships:
+      - "#/roles/SALES_READER"
+grants:
+  READER_CUSTOMERS:
+    target: "#/tables/CUSTOMERS"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - SELECT
+  READER_PAID_ORDERS:
+    target: "#/views/PAID_ORDERS"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - SELECT
+  READER_CUSTOMER_TOTALS:
+    target: "#/materializedViews/CUSTOMER_TOTALS"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - SELECT
+  READER_PAID_TOTAL:
+    target: "#/functions/CUSTOMER_PAID_TOTAL"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - EXECUTE
+  WRITER_ORDERS:
+    target: "#/tables/ORDERS"
+    grantee: "#/roles/SALES_WRITER"
+    privileges:
+      - INSERT
+      - UPDATE
+  WRITER_ORDER_IDS:
+    target: "#/sequences/ORDER_IDS"
+    grantee: "#/roles/SALES_WRITER"
+    privileges:
+      - USAGE
+  WRITER_CREATE_ORDER:
+    target: "#/procedures/CREATE_ORDER"
+    grantee: "#/roles/SALES_WRITER"
+    privileges:
+      - EXECUTE
+  WRITER_MARK_ORDERS_PAID:
+    target: "#/procedures/MARK_ORDERS_PAID"
+    grantee: "#/roles/SALES_WRITER"
+    privileges:
+      - EXECUTE

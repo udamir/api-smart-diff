@@ -1,0 +1,19 @@
+{
+  "id": "sales.orders",
+  "properties": {
+    "order_id": "TEXT",
+    "buyer": {
+      "type": "TEXT",
+      "foreignKeys": {
+        "orders_buyer": {"references": "#/tables/customers/properties/customer_id"}
+      }
+    },
+    "state": "TEXT"
+  },
+  "propertyOrder": ["order_id", "buyer", "state"],
+  "$ext": "STRICT",
+  "constraints": {
+    "primaryKey": {"orders_pk": ["order_id"]},
+    "checks": {"orders_state": {"$check": "state IN ('new','paid')"}}
+  }
+}

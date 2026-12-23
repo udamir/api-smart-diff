@@ -1,0 +1,50 @@
+dbapi: 0.1.0
+info:
+  title: CouchDB
+  version: 1.0.0
+  description: Orders database with a Mango index and a JavaScript design document for totals by buyer,
+    with admin and member roles in its security object.
+database:
+  type: couchdb
+  language: json
+  name: orders
+collections:
+  orders:
+    additionalProperties: true
+    systemFields:
+      _id: {}
+      _rev: {}
+    properties:
+      buyer: string
+      amount: number
+    indexes:
+      by_buyer:
+        method: json
+        keys:
+          - buyer
+extensions:
+  designDocuments:
+    _design/totals:
+      target: "#/collections/orders"
+      $definition:
+        language: javascript
+        views:
+          by_buyer:
+            map: function(doc) { if (doc.buyer && typeof doc.amount === "number") emit(doc.buyer, doc.amount); }
+            reduce: _sum
+roles:
+  order_admins:
+    description: CouchDB user role listed under admins in the database security object.
+  order_clerks:
+    description: CouchDB user role listed under members in the database security object.
+grants:
+  order_admins:
+    grantee: "#/roles/order_admins"
+    target: "#/collections/orders"
+    privileges:
+      - admins
+  order_clerks:
+    grantee: "#/roles/order_clerks"
+    target: "#/collections/orders"
+    privileges:
+      - members

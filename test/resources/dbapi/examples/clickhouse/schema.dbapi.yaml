@@ -1,0 +1,111 @@
+dbapi: 0.1.0
+info: {title: Event totals, version: "1.3.0"}
+database: {type: clickhouse, language: sql, version: "26.11", name: sales, defaultNamespace: sales}
+namespaces:
+  sales: {comment: Customer events and totals}
+tables:
+  events:
+    properties:
+      customer_id: UInt64
+      created: "DateTime('UTC')"
+      amount: "Decimal(12, 2)"
+      tags: Array(String)
+      comment: {type: Nullable(String), nullable: true}
+    propertyOrder: [customer_id, created, amount, tags, comment]
+    partitioning:
+      method: expression
+      $terms: ["toYYYYMM(created)"]
+    layout:
+      primaryKey: [customer_id]
+      orderBy: [customer_id, created]
+    indexes:
+      by_amount:
+        purpose: skipping
+        method: minmax
+        keys: [amount]
+        $ext: GRANULARITY 4
+    lifecycle:
+      Archive:
+        $at: created + INTERVAL 30 DAY
+        action: move
+        destination: {kind: volume, name: cold}
+      Expire:
+        $at: created + INTERVAL 365 DAY
+        action: delete
+    lifecycleOrder: [Archive, Expire]
+    storage:
+      $ext: ENGINE = MergeTree
+    policies:
+      public_tags_only:
+        command: select
+        roles: ["#/roles/sales_reader"]
+        mode: permissive
+        $using: "has(tags, 'public')"
+    $ext: SETTINGS index_granularity = 4096, storage_policy = 'hot_cold'
+materializedViews:
+  totals:
+    $query: SELECT customer_id, sum(amount) AS total FROM sales.events GROUP BY customer_id
+    dependsOn: ["#/tables/events"]
+    properties:
+      customer_id: UInt64
+      total: "Decimal(38, 2)"
+    propertyOrder: [customer_id, total]
+    refresh: onInsert
+    storage:
+      mode: owned
+      layout:
+        orderBy: [customer_id]
+      $ext: ENGINE = SummingMergeTree
+views:
+  daily_amounts:
+    $query: |
+      SELECT customer_id, toDate(created) AS day, sum(amount) AS amount, count() AS events
+      FROM sales.events GROUP BY customer_id, day
+    dependsOn: ["#/tables/events"]
+    security: invoker
+    properties:
+      customer_id: UInt64
+      day: Date
+      amount: "Decimal(38, 2)"
+      events: UInt64
+    propertyOrder: [customer_id, day, amount, events]
+functions:
+  net_amount:
+    parameters:
+      amount:
+        mode: in
+      rate:
+        mode: in
+    parameterOrder:
+      - amount
+      - rate
+    returns:
+      cardinality: one
+    $body: amount * (1 - rate)
+roles:
+  sales_reader: {}
+  sales_writer: {memberships: ["#/roles/sales_reader"]}
+grants:
+  reader_events:
+    target: "#/tables/events"
+    grantee: "#/roles/sales_reader"
+    privileges: [SELECT]
+    columns:
+      - "#/tables/events/properties/customer_id"
+      - "#/tables/events/properties/created"
+      - "#/tables/events/properties/amount"
+      - "#/tables/events/properties/tags"
+  reader_totals: {target: "#/materializedViews/totals", grantee: "#/roles/sales_reader", privileges: [SELECT]}
+  reader_daily_amounts: {target: "#/views/daily_amounts", grantee: "#/roles/sales_reader", privileges: [SELECT]}
+  writer_events: {target: "#/tables/events", grantee: "#/roles/sales_writer", privileges: [INSERT]}
+extensions:
+  projections:
+    by_created:
+      target: "#/tables/events"
+      $definition: PROJECTION by_created (SELECT * ORDER BY created)
+    daily_customer_amounts:
+      target: "#/tables/events"
+      $definition: |-
+        PROJECTION daily_customer_amounts (
+          SELECT customer_id, toDate(created), sum(amount) GROUP BY customer_id, toDate(created)
+        )

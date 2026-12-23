@@ -1,0 +1,184 @@
+import { allBreaking, compareDbApi, dbApiRules, type CompareRules, type Diff } from "../../src"
+import { clone, deepFreeze, loadExample, pgDoc } from "./helpers"
+
+const SEVERITY = ["breaking", "risky", "unclassified", "non-breaking", "deprecated", "annotation"]
+const mostSevere = (diffs: Diff[]) =>
+  [...diffs].sort((a, b) => SEVERITY.indexOf(a.type) - SEVERITY.indexOf(b.type))[0].type
+
+// no `database`: generic model, so the cases do not depend on the type model of a provider
+const generic = (members: Record<string, unknown>) => ({ dbapi: "0.1.0", ...members })
+
+describe("dbapi output: merged keeps the written form (D-12)", () => {
+  it("T-78 compact column type change keeps the compact scalar and one parent meta entry", () => {
+    const doc = (type: string) => generic({ tables: { orders: { properties: { total: type, id: "int" } } } })
+    const { diffs, merged } = compareDbApi(doc("numeric(10,2)"), doc("numeric(8,2)"))
+    expect(diffs).toHaveLength(1)
+    const properties = merged.tables.orders.properties
+    expect(properties.total).toBe("numeric(8,2)")
+    expect(properties.$diff.total).toEqual({ action: "replace", type: mostSevere(diffs), replaced: "numeric(10,2)" })
+    expect(Object.keys(properties.$diff)).toEqual(["total"])
+  })
+
+  it("T-78 compact index list change keeps the list and one parent meta entry", () => {
+    const doc = (keys: string[]) =>
+      generic({ tables: { t: { properties: { id: "int", b: "int" }, indexes: { by_id: keys } } } })
+    const { diffs, merged } = compareDbApi(doc(["id"]), doc(["id", "b"]))
+    expect(diffs.length).toBeGreaterThan(0)
+    const indexes = merged.tables.t.indexes
+    expect(indexes.by_id).toEqual(["id", "b"])
+    expect(indexes.$diff.by_id).toEqual({ action: "replace", type: mostSevere(diffs), replaced: ["id"] })
+  })
+
+  it("T-78 compact enum label added keeps the list and one parent meta entry", () => {
+    const doc = (labels: string[]) => generic({ enums: { order_state: labels } })
+    const { diffs, merged } = compareDbApi(doc(["new", "paid"]), doc(["new", "paid", "refunded"]))
+    expect(diffs.length).toBeGreaterThan(0)
+    expect(merged.enums.order_state).toEqual(["new", "paid", "refunded"])
+    expect(merged.enums.$diff.order_state).toEqual({
+      action: "replace",
+      type: mostSevere(diffs),
+      replaced: ["new", "paid"],
+    })
+  })
+
+  it("T-78 expanded column changed to compact keeps the after form and the before value as written", () => {
+    const before = generic({ tables: { t: { properties: { total: { type: "int" }, id: "int" } } } })
+    const after = generic({ tables: { t: { properties: { total: "bigint", id: "int" } } } })
+    const { diffs, merged } = compareDbApi(before, after)
+    expect(diffs).toHaveLength(1)
+    expect(merged.tables.t.properties.total).toBe("bigint")
+    expect(merged.tables.t.properties.$diff.total).toEqual({
+      action: "replace",
+      type: mostSevere(diffs),
+      replaced: { type: "int" },
+    })
+  })
+
+  it("T-78 database.version change does not add the provider default language to merged", () => {
+    const doc = (version: string) => ({ dbapi: "0.1.0", database: { type: "postgresql", version }, tables: {} })
+    const { diffs, merged } = compareDbApi(doc("16"), doc("17"))
+    expect(diffs).toHaveLength(1)
+    expect(merged.database.version).toBe("17")
+    expect("language" in merged.database).toBe(false)
+    expect(merged.database.$diff.version).toEqual({ action: "replace", type: mostSevere(diffs), replaced: "16" })
+  })
+
+  it("T-78 a one-column table type change does not add propertyOrder to merged", () => {
+    const doc = (type: string) => generic({ tables: { t: { properties: { id: type } } } })
+    const { diffs, merged } = compareDbApi(doc("int"), doc("bigint"))
+    expect(diffs).toHaveLength(1)
+    expect("propertyOrder" in merged.tables.t).toBe(false)
+    expect(merged.tables.t.properties.id).toBe("bigint")
+    expect(merged.tables.t.properties.$diff.id).toEqual({ action: "replace", type: mostSevere(diffs), replaced: "int" })
+  })
+
+  it("T-78 a materialized view refresh change keeps refresh, not materialization, with the meta", () => {
+    const doc = (refresh: string) =>
+      pgDoc({
+        materializedViews: { totals: { $query: "SELECT 1 AS a", properties: { a: "int" }, refresh } },
+      })
+    const { diffs, merged } = compareDbApi(doc("onInsert"), doc("periodic"))
+    expect(diffs.length).toBeGreaterThan(0)
+    const view = merged.materializedViews.totals
+    expect(view.refresh).toBe("periodic")
+    expect("materialization" in view).toBe(false)
+    expect(view.$diff.refresh).toEqual({ action: "replace", type: mostSevere(diffs), replaced: "onInsert" })
+  })
+})
+
+const changedPostgres = () => {
+  const before = loadExample("postgresql")
+  const after = clone(before)
+  after.info.version = "2.2.0"
+  after.tables.customers.properties.id = "integer"
+  after.enums.order_state = ["new", "paid", "refunded"]
+  after.tables.orders.properties.reference = "varchar(40)"
+  after.tables.orders.properties.total.type = "numeric(10,2)"
+  after.tables.orders.indexes.recent_paid.include = ["total", "discount"]
+  after.tables.order_lines.properties.sku = "varchar(20)"
+  after.functions.net_amount.volatility = "stable"
+  after.views.receipts.$query += "LIMIT 1\n"
+  after.tables.orders.checks = ["discount <= total + 1"]
+  return { before, after }
+}
+
+describe("dbapi output: JSON-safe, immutable, normalized, customizable", () => {
+  it("T-79 merged is JSON-safe and the inputs are not mutated (deep-frozen inputs)", () => {
+    const { before, after } = changedPostgres()
+    const snapshot = { before: clone(before), after: clone(after) }
+    const result = compareDbApi(deepFreeze(before), deepFreeze(after))
+    expect(result.diffs.length).toBeGreaterThanOrEqual(10)
+    expect(result.errors).toBeUndefined()
+    expect(JSON.parse(JSON.stringify(result.merged))).toEqual(result.merged)
+    expect(before).toEqual(snapshot.before)
+    expect(after).toEqual(snapshot.after)
+  })
+
+  it("T-79 merged: normalized is the expanded tree", () => {
+    const { before, after } = changedPostgres()
+    const { merged } = compareDbApi(before, after, { merged: "normalized" } as any)
+    expect(typeof merged.tables.customers.properties.id).toBe("object")
+    expect(merged.tables.customers.properties.id.type).toBe("integer")
+    expect(Array.isArray(merged.enums.order_state.enum)).toBe(true)
+    expect(merged.enums.order_state.enum).toContain("refunded")
+  })
+
+  it("T-82 options.rules replaces a classifier", () => {
+    const rules = { ...dbApiRules(), "/info": { "/title": { $: allBreaking } } } as CompareRules
+    const doc = (title: string) => pgDoc({ info: { title, version: "1" }, tables: {} })
+    const result = compareDbApi(doc("A"), doc("B"), { rules })
+    expect(result.diffs).toHaveLength(1)
+    expect(result.diffs[0].type).toBe("breaking")
+  })
+
+  it("T-82 annotateHook supplies the description", () => {
+    const before = pgDoc({ tables: { t: { properties: { a: "int" } } } })
+    const after = pgDoc({ tables: { t: { properties: { a: "int", b: "text" } } } })
+    const result = compareDbApi(before, after, { annotateHook: (diff) => `custom ${diff.path.join("/")}` })
+    expect(result.diffs.length).toBeGreaterThan(0)
+    for (const diff of result.diffs) expect(diff.description).toBe(`custom ${diff.path.join("/")}`)
+  })
+
+  it("T-82 a symbol metaKey carries the meta", () => {
+    const metaKey = Symbol("diff")
+    const doc = (title: string) => pgDoc({ info: { title, version: "1" }, tables: {} })
+    const { merged } = compareDbApi(doc("A"), doc("B"), { metaKey })
+    expect(merged.info[metaKey].title).toMatchObject({ action: "replace", replaced: "A" })
+    expect("$diff" in merged.info).toBe(false)
+  })
+})
+
+describe("dbapi output: errors", () => {
+  const doc = (query: string, orders: string) => ({
+    dbapi: "0.1.0",
+    database: { type: "postgresql" },
+    tables: { [orders]: { id: "sales-orders", properties: { id: "bigint" } } },
+    materializedViews: {
+      totals: {
+        $query: query,
+        properties: { a: "int" },
+        refresh: "onInsert",
+        materialization: { refresh: "onInsert" },
+      },
+    },
+  })
+
+  it("T-95 a throwing expansion is one transform error, the member is compared as written, other diffs are reported", () => {
+    const result = compareDbApi(doc("SELECT 1", "orders"), doc("SELECT 2", "purchases"))
+    expect(result.errors?.filter((error) => error.kind === "transform")).toHaveLength(1)
+    expect(result.errors?.filter((error) => error.kind === "mapping")).toEqual([])
+    expect(
+      result.diffs.some((diff) => diff.path[0] === "materializedViews" && diff.path[diff.path.length - 1] === "$query"),
+    ).toBe(true)
+    expect(result.diffs.some((diff) => diff.path[0] === "tables")).toBe(true)
+  })
+
+  // Phase 3 (D-14): the rename finder pairs the tables by `id`; until then they are a remove and an add
+  it.fails("T-95 the table rename by id is still found next to a throwing expansion", () => {
+    const result = compareDbApi(doc("SELECT 1", "orders"), doc("SELECT 2", "purchases"))
+    const rename = result.diffs.filter((diff) => diff.action === "rename")
+    expect(rename).toHaveLength(1)
+    expect(rename[0].path).toEqual(["tables"])
+    expect(rename[0].type).toBe("breaking")
+  })
+})

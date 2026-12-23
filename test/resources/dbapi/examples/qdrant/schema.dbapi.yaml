@@ -1,0 +1,25 @@
+dbapi: 0.1.0
+info:
+  title: Qdrant
+  version: 1.0.0
+  description: Three-dimensional demonstration embeddings, a named cosine vector and a keyword payload filter.
+database:
+  type: qdrant
+  language: json
+collections:
+  products:
+    additionalProperties: true
+    properties:
+      sku: keyword
+      category: keyword
+    indexes:
+      category:
+        method: keyword
+        keys:
+          - category
+    $ext:
+      vectors:
+        description:
+          size: 3
+          distance: Cosine
+      on_disk_payload: true

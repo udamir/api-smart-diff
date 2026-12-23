@@ -1,0 +1,338 @@
+dbapi: 0.1.0
+info:
+  title: CockroachDB
+  version: 1.0.0
+  description: Tenant-scoped orders with a covering secondary index, views, a materialized summary, enum
+    and composite types, routines, an audit trigger, roles, grants and default privileges.
+database:
+  type: cockroachdb
+  language: sql
+  version: "25.2"
+tables:
+  customers:
+    properties:
+      tenant_id: INT8
+      customer_id: INT8
+      display_name: STRING
+      email:
+        type: STRING
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - display_name
+      - email
+    constraints:
+      primaryKey:
+        customers_pk:
+          - tenant_id
+          - customer_id
+      unique:
+        customer_email:
+          - tenant_id
+          - email
+  orders:
+    properties:
+      tenant_id:
+        type: INT8
+        foreignKeys:
+          orders_customer:
+            references:
+              - tenant_id: "#/tables/customers/properties/tenant_id"
+              - customer_id: "#/tables/customers/properties/customer_id"
+      order_id: INT8
+      customer_id: INT8
+      status_code: STRING
+      amount: DECIMAL(14,2)
+      memo:
+        type: STRING
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - customer_id
+      - status_code
+      - amount
+      - memo
+    constraints:
+      primaryKey:
+        orders_pk:
+          - tenant_id
+          - order_id
+      checks:
+        amount_nonnegative:
+          $check: amount >= 0
+    indexes:
+      orders_customer_idx:
+        keys:
+          - tenant_id
+          - customer_id
+        include:
+          - amount
+    rowSecurity: enabled
+    policies:
+      tenant_isolation:
+        command: all
+        mode: permissive
+        roles:
+          - "#/roles/app_user"
+        $using: tenant_id = current_setting('app.tenant_id')::INT8
+        $check: tenant_id = current_setting('app.tenant_id')::INT8
+    triggers:
+      orders_status_audit:
+        timing: after
+        events:
+          - update
+        level: row
+        function: "#/functions/audit_status_change"
+  order_audit:
+    namespace: audit
+    properties:
+      audit_id:
+        type: INT8
+        defaultSequence: "#/sequences/audit_ids"
+      tenant_id: INT8
+      order_id: INT8
+      old_status:
+        type: "#/enums/order_status"
+        nullable: true
+      new_status: "#/enums/order_status"
+      changed_at:
+        type: TIMESTAMPTZ
+        $default: now()
+      changed_by:
+        type: STRING
+        $default: current_user
+    propertyOrder:
+      - audit_id
+      - tenant_id
+      - order_id
+      - old_status
+      - new_status
+      - changed_at
+      - changed_by
+    constraints:
+      primaryKey:
+        order_audit_pk:
+          - audit_id
+views:
+  paid_orders:
+    properties:
+      tenant_id: INT8
+      order_id: INT8
+      amount: DECIMAL(14,2)
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - amount
+    dependsOn:
+      - "#/tables/orders"
+    $query: SELECT tenant_id, order_id, amount FROM orders WHERE status_code = 'paid'
+  customer_totals:
+    properties:
+      tenant_id: INT8
+      customer_id: INT8
+      display_name: STRING
+      order_count: INT8
+      total_amount: DECIMAL
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - display_name
+      - order_count
+      - total_amount
+    dependsOn:
+      - "#/tables/customers"
+      - "#/tables/orders"
+    $query: SELECT c.tenant_id, c.customer_id, c.display_name, count(o.order_id) AS order_count,
+      COALESCE(sum(o.amount), 0) AS total_amount FROM customers AS c LEFT JOIN orders AS o ON
+      o.tenant_id = c.tenant_id AND o.customer_id = c.customer_id GROUP BY c.tenant_id, c.customer_id,
+      c.display_name
+materializedViews:
+  status_totals:
+    properties:
+      tenant_id: INT8
+      status_code: STRING
+      order_count: INT8
+      total_amount: DECIMAL
+    propertyOrder:
+      - tenant_id
+      - status_code
+      - order_count
+      - total_amount
+    dependsOn:
+      - "#/tables/orders"
+    $query: SELECT tenant_id, status_code, count(*) AS order_count, sum(amount) AS total_amount FROM orders
+      GROUP BY tenant_id, status_code
+    refresh: manual
+    withData: true
+    indexes:
+      status_totals_tenant_idx:
+        - tenant_id
+        - status_code
+namespaces:
+  public: {}
+  audit: {}
+sequences:
+  audit_ids:
+    namespace: audit
+    type: INT8
+    start: 1
+    increment: 1
+    cache: 100
+    ownedBy: "#/tables/order_audit/properties/audit_id"
+enums:
+  order_status:
+    - pending
+    - paid
+    - shipped
+    - cancelled
+types:
+  order_summary:
+    kind: composite
+    properties:
+      order_count: INT8
+      total_amount: DECIMAL(14,2)
+    propertyOrder:
+      - order_count
+      - total_amount
+functions:
+  audit_status_change:
+    parameters: {}
+    returns: TRIGGER
+    volatility: volatile
+    security: invoker
+    $body:
+      language: plpgsql
+      expression: |
+        BEGIN
+          IF OLD.status_code IS DISTINCT FROM NEW.status_code THEN
+            INSERT INTO audit.order_audit (tenant_id, order_id, old_status, new_status)
+            VALUES (NEW.tenant_id, NEW.order_id, OLD.status_code::public.order_status, NEW.status_code::public.order_status);
+          END IF;
+          RETURN NEW;
+        END;
+  customer_summary:
+    parameters:
+      p_tenant_id: INT8
+      p_customer_id: INT8
+    parameterOrder:
+      - p_tenant_id
+      - p_customer_id
+    returns: "#/types/order_summary"
+    volatility: stable
+    security: invoker
+    $body: SELECT count(*), COALESCE(sum(amount), 0) FROM orders WHERE tenant_id = p_tenant_id AND
+      customer_id = p_customer_id
+procedures:
+  cancel_order:
+    parameters:
+      p_tenant_id: INT8
+      p_order_id: INT8
+    parameterOrder:
+      - p_tenant_id
+      - p_order_id
+    security: invoker
+    $body:
+      language: plpgsql
+      expression: |
+        BEGIN
+          UPDATE orders SET status_code = 'cancelled'
+          WHERE tenant_id = p_tenant_id AND order_id = p_order_id AND status_code = 'pending';
+        END;
+roles:
+  app_owner:
+    attributes:
+      login: false
+  app_user:
+    attributes:
+      login: true
+  reporting:
+    attributes:
+      login: false
+  analyst:
+    attributes:
+      login: true
+    memberships:
+      - "#/roles/reporting"
+grants:
+  app_customers:
+    target: "#/tables/customers"
+    grantee: "#/roles/app_user"
+    privileges:
+      - SELECT
+      - INSERT
+      - UPDATE
+  app_orders:
+    target: "#/tables/orders"
+    grantee: "#/roles/app_user"
+    privileges:
+      - SELECT
+      - INSERT
+      - UPDATE
+  app_audit_schema:
+    target: "#/namespaces/audit"
+    grantee: "#/roles/app_user"
+    privileges:
+      - USAGE
+  app_audit:
+    target: "#/tables/order_audit"
+    grantee: "#/roles/app_user"
+    privileges:
+      - INSERT
+  app_audit_ids:
+    target: "#/sequences/audit_ids"
+    grantee: "#/roles/app_user"
+    privileges:
+      - USAGE
+  app_cancel_order:
+    target: "#/procedures/cancel_order"
+    grantee: "#/roles/app_user"
+    privileges:
+      - EXECUTE
+  app_customer_summary:
+    target: "#/functions/customer_summary"
+    grantee: "#/roles/app_user"
+    privileges:
+      - EXECUTE
+  reporting_paid_orders:
+    target: "#/views/paid_orders"
+    grantee: "#/roles/reporting"
+    privileges:
+      - SELECT
+  reporting_customer_totals:
+    target: "#/views/customer_totals"
+    grantee: "#/roles/reporting"
+    privileges:
+      - SELECT
+  reporting_status_totals:
+    target: "#/materializedViews/status_totals"
+    grantee: "#/roles/reporting"
+    privileges:
+      - SELECT
+  reporting_audit_schema:
+    target: "#/namespaces/audit"
+    grantee: "#/roles/reporting"
+    privileges:
+      - USAGE
+  reporting_audit:
+    target: "#/tables/order_audit"
+    grantee: "#/roles/reporting"
+    privileges:
+      - SELECT
+defaultPrivileges:
+  reporting_tables:
+    creator: "#/roles/app_owner"
+    scope: "#/namespaces/public"
+    objectKind: table
+    grantee: "#/roles/reporting"
+    privileges:
+      - SELECT
+  public_functions:
+    creator: "#/roles/app_owner"
+    objectKind: function
+    grantee:
+      principal: public
+    privileges:
+      - EXECUTE
+    effect: revoke

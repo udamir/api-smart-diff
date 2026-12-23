@@ -1,0 +1,98 @@
+dbapi: 0.1.0
+info:
+  title: Azure Cosmos DB for NoSQL
+  version: 1.0.0
+  description: Order container with a tenant partition path, unique per-tenant reference and automatic
+    item expiry, a net total UDF, an order creation stored procedure and pre and post triggers.
+database:
+  type: cosmosdb
+  language: json
+  name: sales
+collections:
+  orders:
+    additionalProperties: true
+    properties:
+      id:
+        type: string
+        required: true
+      tenant: string
+      reference: string
+      total: number
+    triggers:
+      stampCreated:
+        timing: pre
+        events:
+          - create
+        level: item
+        $body:
+          language: javascript
+          expression: |-
+            function stampCreated() {
+              var request = getContext().getRequest();
+              var item = request.getBody();
+              if (!item.created) item.created = new Date().toISOString();
+              request.setBody(item);
+            }
+      checkTenant:
+        timing: post
+        events:
+          - create
+        level: item
+        $body:
+          language: javascript
+          expression: |-
+            function checkTenant() {
+              var created = getContext().getResponse().getBody();
+              if (!created.tenant) throw new Error("tenant is required");
+            }
+    $ext:
+      partitionKey:
+        paths:
+          - /tenant
+        kind: Hash
+        version: 2
+      uniqueKeyPolicy:
+        uniqueKeys:
+          - paths:
+              - /reference
+      defaultTtl: 604800
+functions:
+  netTotal:
+    description: Order total after a discount, for use in container queries as udf.netTotal.
+    target: "#/collections/orders"
+    parameters:
+      total:
+        mode: in
+      discount:
+        mode: in
+    parameterOrder:
+      - total
+      - discount
+    returns:
+      cardinality: one
+    $body:
+      language: javascript
+      expression: |-
+        function netTotal(total, discount) {
+          return total - (discount || 0);
+        }
+procedures:
+  createOrder:
+    description: Creates an order in one tenant partition after checking its reference.
+    target: "#/collections/orders"
+    parameters:
+      order:
+        mode: in
+    $body:
+      language: javascript
+      expression: |-
+        function createOrder(order) {
+          var collection = getContext().getCollection();
+          if (!order || !order.id || !order.tenant || !order.reference)
+            throw new Error("id, tenant and reference are required");
+          var accepted = collection.createDocument(collection.getSelfLink(), order, function (err, created) {
+            if (err) throw err;
+            getContext().getResponse().setBody(created);
+          });
+          if (!accepted) throw new Error("Request not accepted, retry");
+        }
