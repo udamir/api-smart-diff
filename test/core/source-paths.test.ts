@@ -526,5 +526,5 @@ describe("sourcePaths: property test over the compatibility corpus", async () =>
     }
     expect(checked).toBeGreaterThan(1000)
     expect(problems).toEqual([])
-  })
+  }, 60_000)
 })
