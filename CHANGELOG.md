@@ -1,72 +1,13 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 (2026-12-23)
 
-### Features
-
-- `sourcePaths: true` adds `beforePath` and `afterPath` to every diff: where its values are written in the input documents (through `$ref`s, merged `allOf` items and normalized keywords), for highlighting in an editor.
-
-### Changes
-
-- A change inside a renamed path, component, channel or message (any entry reported with a `rename` diff) has its `path` at the new key, where `merged` holds the entry (it was the old key, which `merged` does not have); the old location is in `origin.before`.
-- A removed OpenAPI or AsyncAPI component is `unclassified` instead of breaking; what the removal changes for clients is reported where the component was used (a removed operation, or an inline copy that differs from it). A component replaced by identical inline copies reports nothing else.
-- A request `default` value changed or removed is `risky` (it was breaking): every request stays valid, only clients that leave the value out get another behavior.
-- A parameter schema type change is classified by what the serialized parameter accepts under its `style` / `explode`: `integer` → `string`, `[string, integer]` → `array` of strings in an exploded query, or `integer` → `array` of integers in a header is non-breaking; `string` → `array` in a query with `explode: false` is breaking.
-- An OpenAPI security scheme removed while a security requirement still names it is `breaking` (it was non-breaking), as in AsyncAPI.
-- A change inside an `x-*` extension at any depth of AsyncAPI `bindings` is an annotation like every other extension (it was `unclassified`).
-- A change inside one `anyOf` / `oneOf` branch that leaves the values the union accepts the same (a sibling branch already accepts them, or two `$ref` branches swap their types) is an annotation, also in a component used only as such a branch.
-
-### Fixes
-
-- A `pattern` changed to `^.*$` is breaking in a request like any other changed pattern (it was read as matching every string, but `.` does not match a line break); `.*`, `^.*`, `[\s\S]*` and `^[\s\S]*$` generalize any pattern (`[\s\S]*` was not recognised before).
-- An added or removed `oneOf` branch that accepts a whole JSON type another branch accepts is classified by its effect on the union: a value matching two branches is rejected, so adding `{ type: string }` next to `{ type: string }` (or wrapping an untyped schema as `oneOf: [{ type: "null" }, Pet]`) is breaking in a request, and removing such a branch is breaking in a response (it was non-breaking). A partial overlap keeps the old classes.
-- A change inside a component used only as an `allOf` item is an annotation when every schema using it merges to the same schema (`allOf: [A, B]` where `B` still requires what `A` stops requiring); it was risky or breaking at the component.
-- An `enum` branch of an `anyOf` / `oneOf` whose values move to other branches (`anyOf: [{ enum: [a, b] }]` → `anyOf: [{ enum: [a] }, { const: b }]`) leaves the union the same: an annotation (it was breaking or non-breaking).
-- A `oneOf` whose branches accept a whole JSON type twice is judged by the values it really accepts: a value matching two branches is rejected, so `nullable` removed from `{ type: string, nullable: true }` next to an untyped branch lets `null` through (non-breaking in a request, breaking in a response; it was the reverse), and a change inside `oneOf: [A, {}, {}]` (which accepts nothing) is an annotation.
-- A `pattern` changed to the empty pattern `""` (which matches every string) is a generalization like `.*`: non-breaking in a request (it was breaking).
-- A schema change that leaves the accepted values the same is an annotation: an `enum` listing every value of a `boolean` or `null` type, an `enum` value the `type`, `maxLength`, `pattern` or bounds of the same schema reject, or a bound every `enum` value satisfies (it was breaking, non-breaking or risky).
-- An inline schema replaced by a `$ref` to the schema that contains it (or the reverse) is compared by content: `items: { type: object }` → `items: { $ref: Node }` inside `Node` reports the properties the items gain, not a removed `type` and an added `$ref`.
-- A change under a key that is not a schema keyword (a `defs` container, a document without a specification marker) is described with its location and values: "[Replaced] `type` of defs.A from `string` to `integer`" instead of "[Replaced] `type`".
-- A change inside an `x-*` extension of a schema's `discriminator`, `externalDocs` or `xml` object is an annotation like the extension itself (it was `unclassified`), and a change in the `externalDocs` of an AsyncAPI schema is an annotation.
-- An `allOf` wrapper around a `$ref` (or a `$ref` with sibling keywords) replaced by the bare `$ref` into a recursive schema reports only the removed sibling keywords, not keywords deep inside the recursion.
-- An empty schema `{}` that becomes an `anyOf` / `oneOf` (or the reverse) is classified in the right direction: `{}` → `anyOf [string, number]` is breaking in a request and non-breaking in a response, and a recursive `anyOf` naming every type is reported as an equivalent schema.
-- A change inside a component used as a `oneOf` / `anyOf` branch (`oneOf: [{ $ref: Cat }, { $ref: Dog }]`) is reported at each usage, not only at the component.
-- A change inside a recursive schema whose self-reference has sibling keywords or sits in an `allOf` is reported once per location instead of three times.
-- In a `oneOf` / `anyOf` with many changed branches, each `$ref` branch is paired with the same `$ref`, and the pairing no longer depends on the order of the operations in the document.
-- Large `oneOf` / `anyOf` schemas with many changed branches compare several times faster.
-- A schema with only a description that becomes an `anyOf` of every type is reported as an equivalent schema, also when the branches carry descriptions.
-- A `oneOf` / `anyOf` of `$ref`s into a non-standard container (`#/defs/A`) reports a change of the targets at the usage; extensions next to a combinator stay where they are written.
-- A `required` name added next to a `oneOf` whose branch has its own `required` is reported once, at the parent.
-- An extension or description added inside `not: {}` or `anyOf: [{}]` is reported where it is written, not as an equivalent replacement of the whole schema.
-- A change in a component used through `allOf: [{ $ref: ... }]` has `origin` pointing at that component.
-- A change inside `not` reports the scope of its location (`request` in a request body); the classification is unchanged.
-- A path-level parameter of a path without operations is compared as a request parameter: a changed type or a new required parameter there is reported as breaking (before, nothing was reported).
-- An AsyncAPI 3 `$ref` to a security scheme, tag or external documentation replaced with an inline copy (or the reverse) is compared by content: an identical copy reports nothing where it is used.
-- An OpenAPI parameter, request body or header declared through a chain of `$ref`s or in an external document is identified by its own `in` and `name`: a path-level parameter is no longer dropped, reordered parameters report nothing, and a required one is classified as required.
-- A schema `$ref` used in several kinds of places (a query parameter, a header, a request body) is classified at each place by that place's rules: `string` → `array` is no longer non-breaking in a request body because a query parameter using the same schema came first.
-- A local reference (`#/...`) inside an `externalSources` document is resolved against that document: a change behind it is reported, and a valid reference is no longer reported as unresolvable.
-- A JSON Schema anchor reference (`$ref: "#item"` to `$anchor: item`, also `$dynamicAnchor` and a draft-07 `$id: "#item"`) is followed: a change behind it is reported where it is used; a reference to an unknown or ambiguous anchor is reported in `errors`.
-- AsyncAPI traits are classified by the merged message or operation (2.x: the trait wins, 3.0: the object wins): a trait field the object overrides, an object field a 2.x trait overrides, or a field moved between a message and its trait component is an annotation instead of breaking.
-- An OpenAPI or AsyncAPI component added by extracting identical inline values (every usage reads the same value as before) is `unclassified` instead of breaking or non-breaking. A component used by a new or changed usage keeps the class of its usages.
-- A removed media type or response code that a wildcard (`application/*`) or range (`4XX`) added in its place still covers is classified like the change to that wildcard or range: a removed `application/xml` request body still accepted through `application/*` is no longer breaking, and a removed `404` covered by a new `4XX` is classified like the change from `404` to `4XX`, but never more severely than removing `404` (non-breaking).
-- A change in a path-level parameter reported inside an operation, in an `additionalOperations` entry or inside a renamed component has `origin` pointing at where it is written (`paths/~1users~1{id}/parameters/1`, `additionalOperations/QUERY`, the new component key).
-- Descriptions name the right thing: a path item with only path-level parameters reads "parameters `id` to path `/pets/{id}`" instead of an operation `PARAMETERS`, a change on the old side of a renamed component names its new key, and an added `items` or `additionalProperties` names the schema holding it instead of `[]` / `{.*}`.
-- A `oneOf` / `anyOf` branch whose target `allOf`-references the schema holding the combinator (`Pet: { oneOf: [Dog] }`, `Dog: { allOf: [Pet] }`) no longer makes the comparison run out of memory; a change inside it is reported at the component and where the branch reads it.
-- A recursive schema whose self-reference is repointed to another schema (`items: { $ref: Item }` → `{ $ref: Child }`) is compared by the referenced schemas: a property type changed behind the new reference is reported and classified, instead of one unclassified `$ref` replacement.
-- A form-style query parameter changed from `string` to an array is breaking when the item schema rejects strings it accepted (`array` of `integer`, a `pattern`); with items that accept every string it stays non-breaking.
-- `unevaluatedProperties` / `unevaluatedItems` next to `allOf`, `$ref` or `oneOf` / `anyOf` is compared with what the other keywords evaluate: adding `unevaluatedProperties: false` next to an `allOf` is breaking in a request, and the properties of the `allOf` are no longer reported as removed.
-- `unevaluatedProperties` next to `additionalProperties` (or `unevaluatedItems` next to an `items` schema) is an annotation: the other keyword already evaluates every property, so adding `unevaluatedProperties: false` there changes no valid value.
-- Path-level `parameters` added or removed as a whole on a path without operations are classified as request parameters: a new required parameter is breaking, a new optional one non-breaking. An `additionalOperations` key in an OpenAPI 3.0 / 3.1 path item is no longer read as an operation.
-- A request body rewritten as a `oneOf` whose branches each accept every previously valid payload (so every such payload now matches two branches) is breaking.
-- A type list is compared as a set: `type: [integer, string]` → `[number, string]` is non-breaking in a request (every integer is a number) instead of a breaking replacement.
-- The `name` of an apiKey security scheme sent in a header is compared case-insensitively: `X-API-Key` → `x-api-key` is an annotation, not a breaking change.
-- `prefixItems` whose entries equal the `items` schema next to them (`prefixItems: [S]`, `items: S`) is reported as an annotation when added or removed: the same arrays are valid.
-- `schema: true` or `schema: {}` added to or removed from an OpenAPI media type (or header) without a schema is an annotation: a missing schema accepts any payload too.
-- `type: [object, "null"]` rewritten as `oneOf: [{ $ref: C }, { type: "null" }]` with the same object in `C` (or the reverse) reports no change at the usage, as with an inline object branch.
-- Parameters of an OpenAPI 3.1 webhook or callback request (sent by the API) follow response rules: a parameter made required or added is non-breaking, a required one removed is breaking.
-- A `type` added to a schema whose `const` / `enum` values are all of that type is not a narrowing: `enum: [a, b]` → `type: string` is non-breaking in a request, and adding or removing `type: string` next to the same enum is an annotation.
-- An `anyOf` / `oneOf` branch that gains a `title` is paired with its own new position when another branch is inserted before it, instead of with the inserted branch.
-- A change written inside a schema that accepts no value on either side (a `oneOf` branch or `allOf` contradicting the `type` next to it), such as a changed example, is reported as an annotation instead of being dropped.
+- **Source paths:** `sourcePaths: true` adds `beforePath` / `afterPath` to every diff, where its values are written in the inputs.
+- **Unions and `oneOf`:** a branch change is classified by its effect on the whole union, overlapping `oneOf` branches included.
+- **Parameters:** a parameter type change is classified by what the serialized value accepts under its `style` / `explode`.
+- **New classes:** a request `default` changed or removed is `risky`; a removed component is `unclassified`, reported where it was used.
+- **Renamed entries:** a change inside a renamed component, path or channel has its `path` at the new key.
+- **Fixes:** more accurate results for `$ref` cycles, `allOf`, `anyOf`, patterns, enums, security schemes and AsyncAPI traits.
 
 ## 2.0.2
 

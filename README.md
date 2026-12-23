@@ -12,6 +12,7 @@ Compare two versions of an API document and get every change as a list of diffs 
 - Six change classes, with request and response direction handled for you
 - Shared components classified by where they are used; `$ref`s resolved, including circular ones
 - Renames reported as renames, and a description for every change
+- Where each change is written in the input documents (`sourcePaths`), for highlighting in an editor
 - Custom classification, matching and description rules
 
 ## Supported specifications
