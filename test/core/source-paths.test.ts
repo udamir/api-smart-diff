@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util"
 
-import { apiCompare, type CompareOptions, type Diff } from "../../src"
+import { allBreaking, apiCompare, compare, type CompareOptions, type CompareRules, type Diff } from "../../src"
 import { setSourcePathChecks } from "../../src/core/sourcePaths"
 
 // every merge run again for its source map must return the value of the first merge (an error is thrown otherwise)
@@ -474,6 +474,74 @@ const checkDiff = (diff: Diff, before: unknown, after: unknown, options: Compare
   }
   return problems
 }
+
+// D-13: a list written as `[...]` that a transform wraps into an object (`{keys: [...]}`) is compared as the child
+// `keys`; its location is the written list itself, so `keys/1` maps to the list element
+describe("T-81 sourcePaths: list-wrap step (D-13)", () => {
+  // the transform of the collection (a transform is not applied to a list itself): each list member becomes `{keys}`
+  // holding a copy of the list, as the DBAPI expansion does (the very list object would be found by identity)
+  const wrapMembers = (members: unknown): unknown =>
+    typeof members === "object" && members !== null
+      ? Object.fromEntries(
+          Object.entries(members).map(([name, member]) => [
+            name,
+            Array.isArray(member) ? { keys: structuredClone(member) } : member,
+          ]),
+        )
+      : members
+  const rules: CompareRules = {
+    "/indexes": {
+      $: allBreaking,
+      transform: [(before: unknown, after: unknown) => [wrapMembers(before), wrapMembers(after)]],
+      "/**": { $: allBreaking },
+    },
+  }
+  const doc = (index: unknown) => ({ indexes: { i: index } })
+  const run = (before: unknown, after: unknown) =>
+    compare(doc(before), doc(after), { rules, sourcePaths: true }).diffs.map((d) => [
+      d.action,
+      d.path.join("/"),
+      d.beforePath,
+      d.afterPath,
+    ])
+
+  it("T-81 a label changed in the wrapped list maps to the element on both sides", () => {
+    expect(run(["a", "b"], ["a", "c"])).toEqual([["replace", "indexes/i/keys/1", "#/indexes/i/1", "#/indexes/i/1"]])
+  })
+
+  it("T-81 an element added to the wrapped list maps to the new element, the before side to the list", () => {
+    expect(run(["a"], ["a", "b"])).toEqual([["add", "indexes/i/keys/1", "#/indexes/i", "#/indexes/i/1"]])
+  })
+
+  it("T-81 an element removed from the wrapped list maps to the old element, the after side to the list", () => {
+    expect(run(["a", "b"], ["a"])).toEqual([["remove", "indexes/i/keys/1", "#/indexes/i/1", "#/indexes/i"]])
+  })
+
+  it("T-81 the written object form still maps through its own keys", () => {
+    expect(run({ keys: ["a"] }, ["a", "b"])).toEqual([["add", "indexes/i/keys/1", "#/indexes/i/keys", "#/indexes/i/1"]])
+  })
+
+  it("T-81 a list on the before side only maps the after side through its written object form", () => {
+    expect(run(["a"], { keys: ["a", "b"] })).toEqual([["add", "indexes/i/keys/1", "#/indexes/i", "#/indexes/i/keys/1"]])
+  })
+
+  it("T-81 the object form on both sides maps through its own keys", () => {
+    expect(run({ keys: ["a", "b"] }, { keys: ["a", "c"] })).toEqual([
+      ["replace", "indexes/i/keys/1", "#/indexes/i/keys/1", "#/indexes/i/keys/1"],
+    ])
+  })
+
+  it("T-81 lists of differing length by more than one map each new element", () => {
+    expect(run(["a"], ["a", "b", "c"])).toEqual([
+      ["add", "indexes/i/keys/1", "#/indexes/i", "#/indexes/i/1"],
+      ["add", "indexes/i/keys/2", "#/indexes/i", "#/indexes/i/2"],
+    ])
+  })
+
+  it("T-81 an empty list filled maps the new element, the before side to the empty list", () => {
+    expect(run([], ["a"])).toEqual([["add", "indexes/i/keys/0", "#/indexes/i", "#/indexes/i/0"]])
+  })
+})
 
 describe("sourcePaths: property test over the compatibility corpus", async () => {
   const { readdirSync, readFileSync } = await import("node:fs")

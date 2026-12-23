@@ -1,5 +1,5 @@
 import { allBreaking, compareDbApi, dbApiRules, type CompareRules, type Diff } from "../../src"
-import { clone, deepFreeze, loadExample, pgDoc } from "./helpers"
+import { clone, deepFreeze, exampleDocuments, loadExample, pgDoc } from "./helpers"
 
 const SEVERITY = ["breaking", "risky", "unclassified", "non-breaking", "deprecated", "annotation"]
 const mostSevere = (diffs: Diff[]) =>
@@ -180,5 +180,114 @@ describe("dbapi output: errors", () => {
     expect(rename).toHaveLength(1)
     expect(rename[0].path).toEqual(["tables"])
     expect(rename[0].type).toBe("breaking")
+  })
+})
+
+// T-80 (D-13): sourcePaths of every compact position of the 38 example documents. One value is changed at a time; every
+// location a diff reports resolves in its input, and the diff of a compact position points at the written position
+type Position = { kind: "column" | "check" | "foreignKey" | "label" | "key"; path: (string | number)[] }
+
+const KEY_LISTS = new Set(["primaryKey", "unique", "indexes"])
+const positionsOf = (document: unknown): Position[] => {
+  const found: Position[] = []
+  const walk = (value: unknown, path: (string | number)[]) => {
+    const parent = path[path.length - 2]
+    const key = path[path.length - 1]
+    if (typeof value === "string") {
+      if (parent === "properties" && path.length === 4 && path[0] === "tables") found.push({ kind: "column", path })
+      else if (key === "$check" || parent === "checks") found.push({ kind: "check", path })
+      else if (path.includes("foreignKeys") && value.startsWith("#/")) found.push({ kind: "foreignKey", path })
+      else if (typeof key === "number" && path[0] === "enums" && path.length === 3) found.push({ kind: "label", path })
+      else if (typeof key === "number" && path.slice(0, -1).some((part) => KEY_LISTS.has(String(part)))) {
+        found.push({ kind: "key", path })
+      }
+      return
+    }
+    if (typeof value === "object" && value !== null) {
+      for (const [k, child] of Object.entries(value)) walk(child, [...path, Array.isArray(value) ? Number(k) : k])
+    }
+  }
+  walk(document, [])
+  return found
+}
+
+const pointerOf = (path: (string | number)[]) =>
+  `#/${path.map((part) => String(part).replace(/~/g, "~0").replace(/\//g, "~1")).join("/")}`
+
+const resolves = (uri: string | undefined, root: unknown): boolean => {
+  if (typeof uri !== "string" || !uri.startsWith("#")) return false
+  let value: any = root
+  for (const segment of uri === "#" ? [] : uri.slice(2).split("/")) {
+    const key = decodeURIComponent(segment).replace(/~1/g, "/").replace(/~0/g, "~")
+    if (typeof value !== "object" || value === null || !Object.prototype.hasOwnProperty.call(value, key)) return false
+    value = value[key]
+  }
+  return true
+}
+
+const changeAt = (document: Record<string, any>, path: (string | number)[]) => {
+  const after = clone(document)
+  let node: any = after
+  for (const part of path.slice(0, -1)) node = node[part]
+  node[path[path.length - 1]] = `${node[path[path.length - 1]]}_x`
+  return after
+}
+
+describe("T-80 dbapi sourcePaths: every compact position (D-13)", () => {
+  const cases = exampleDocuments().flatMap(({ name, document }) =>
+    positionsOf(document).map((position) => ({ name, document, ...position })),
+  )
+
+  it("T-80 the generator reaches the 38 examples and every kind of position", () => {
+    expect(exampleDocuments()).toHaveLength(38)
+    for (const kind of ["column", "check", "foreignKey", "label", "key"]) {
+      expect(cases.some((c) => c.kind === kind)).toBe(true)
+    }
+  })
+
+  it("T-80 every sourcePaths entry of a single change at a compact position resolves in its input", () => {
+    const problems: string[] = []
+    for (const { name, document, kind, path } of cases) {
+      const after = changeAt(document, path)
+      const { diffs } = compareDbApi(document, after, { sourcePaths: true } as any)
+      if (diffs.length === 0) problems.push(`${name} ${kind} ${pointerOf(path)}: no diff`)
+      for (const diff of diffs) {
+        if (!resolves(diff.beforePath, document))
+          problems.push(`${name} ${kind} ${diff.path.join("/")}: before ${diff.beforePath}`)
+        if (!resolves(diff.afterPath, after))
+          problems.push(`${name} ${kind} ${diff.path.join("/")}: after ${diff.afterPath}`)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  const exact = (kinds: Position["kind"][], match: (diff: Diff, pointer: string) => boolean) => {
+    const problems: string[] = []
+    for (const { name, document, kind, path } of cases.filter((c) => kinds.includes(c.kind))) {
+      const pointer = pointerOf(path)
+      const { diffs } = compareDbApi(document, changeAt(document, path), { sourcePaths: true } as any)
+      if (!diffs.some((diff) => match(diff, pointer))) {
+        problems.push(
+          `${name} ${kind} ${pointer}: ${diffs.map((d) => `${d.action} ${d.beforePath} ${d.afterPath}`).join("; ")}`,
+        )
+      }
+    }
+    return problems
+  }
+
+  it("T-80 a compact column type change maps to the column scalar on both sides", () => {
+    expect(exact(["column"], (d, p) => d.beforePath === p && d.afterPath === p)).toEqual([])
+  })
+
+  it("T-80 a $check or FK string change maps to the string on both sides", () => {
+    expect(exact(["check", "foreignKey"], (d, p) => d.beforePath === p && d.afterPath === p)).toEqual([])
+  })
+
+  it("T-80 an enum label change maps to the list element", () => {
+    expect(exact(["label"], (d, p) => d.beforePath === p || d.afterPath === p)).toEqual([])
+  })
+
+  it("T-80 an index, primary key or unique key change maps to the list element", () => {
+    expect(exact(["key"], (d, p) => d.beforePath === p || d.afterPath === p)).toEqual([])
   })
 })

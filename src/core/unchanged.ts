@@ -1,11 +1,11 @@
-import type { CompareContext, CompareSession } from "../types"
+import type { CompareContext, CompareRule, CompareSession } from "../types"
 import { isObject } from "../utils"
 import { ownValue } from "../own"
 import { parseRefCached } from "./ref"
 
 // root keys that select a specification profile: a subtree is interpreted the same way on both sides only when the
 // two documents agree on them (OpenAPI 3.0 and 3.1 read `exclusiveMaximum`, `nullable` or `example` differently)
-const PROFILE_KEYS = ["openapi", "asyncapi", "graphapi", "protoapi", "swagger", "$schema", "jsonSchemaDialect"]
+const PROFILE_KEYS = ["openapi", "asyncapi", "graphapi", "protoapi", "dbapi", "swagger", "$schema", "jsonSchemaDialect"]
 
 const UNCHANGED_KEY = "unchanged-subtrees"
 
@@ -23,7 +23,12 @@ interface UnchangedState {
   // compared (a cycle) is assumed unchanged until its own check ends
   frames: RefFrame[]
   pending: Map<string, number>
+  // the root rule's `stringReference`, read once per session; `undefined` (every built-in engine but DBAPI) skips the
+  // string test entirely
+  stringRef: StringReference | undefined
 }
+
+type StringReference = NonNullable<CompareRule["stringReference"]>
 
 // a `$ref` pair being compared: `low` is the outermost pending pair its result assumed unchanged (its own index when
 // none), `tentative` the pairs found unchanged under the assumption that this pair is unchanged (ISSUE-416)
@@ -57,7 +62,17 @@ const stateOf = (ctx: CompareContext): UnchangedState => {
       isObject(bRoot) &&
       isObject(aRoot) &&
       PROFILE_KEYS.every((key) => sameValue(ownValue(bRoot, key), ownValue(aRoot, key)))
-    state = { enabled, refs: new Map(), changed: new WeakMap(), equal: new WeakMap(), frames: [], pending: new Map() }
+    const rules = ctx.options.rules as CompareRule | undefined
+    const stringRef = rules && typeof rules === "object" ? rules.stringReference : undefined
+    state = {
+      enabled,
+      refs: new Map(),
+      changed: new WeakMap(),
+      equal: new WeakMap(),
+      frames: [],
+      pending: new Map(),
+      stringRef,
+    }
     session.caches.set(UNCHANGED_KEY, state)
   }
   return state
@@ -113,7 +128,15 @@ const equalRefs = (session: CompareSession, state: UnchangedState, ctx: CompareC
   const aOuter = aBase
   bBase = parseRefCached(bTarget.ref).filePath || undefined
   aBase = parseRefCached(aTarget.ref).filePath || undefined
-  const result = equalNodes(session, state, ctx, bValue, aValue, 0)
+  let result = equalNodes(session, state, ctx, bValue, aValue, 0)
+  // a target that is itself a pointer string (a DBAPI compact domain `d: "#/enums/e"`) is unchanged only when its own
+  // targets are: followed through the hook while this pair is pending (a string cycle ends at the pending pair), in
+  // the target's document
+  const { stringRef } = state
+  if (result && stringRef !== undefined && typeof bValue === "string") {
+    const path = bTarget.path
+    result = equalStringTargets(session, state, ctx, stringRef, path.length > 0 ? path[path.length - 1] : "", bValue)
+  }
   bBase = bOuter
   aBase = aOuter
   // the keys inside the target are not keys of the tree being checked (the walk compares a target through the
@@ -201,6 +224,23 @@ const equalNodes = (
   return equal
 }
 
+// an equal string pair that names a pointer (the root rule's `stringReference`) is unchanged only when the pointer's
+// targets are; called only when the hook exists
+const equalStringTargets = (
+  session: CompareSession,
+  state: UnchangedState,
+  ctx: CompareContext,
+  stringRef: StringReference,
+  key: string | number,
+  value: unknown,
+): boolean => {
+  if (typeof value !== "string") {
+    return true
+  }
+  const ref = stringRef(key, value)
+  return ref === undefined || equalRefs(session, state, ctx, ref)
+}
+
 const equalContainers = (
   session: CompareSession,
   state: UnchangedState,
@@ -213,8 +253,12 @@ const equalContainers = (
     if (!Array.isArray(after) || before.length !== after.length) {
       return false
     }
+    const { stringRef } = state
     for (let i = 0; i < before.length; i++) {
-      if (!equalNodes(session, state, ctx, before[i], after[i], depth + 1)) {
+      if (
+        !equalNodes(session, state, ctx, before[i], after[i], depth + 1) ||
+        (stringRef !== undefined && !equalStringTargets(session, state, ctx, stringRef, i, before[i]))
+      ) {
         diffPath.push(i)
         return false
       }
@@ -228,13 +272,17 @@ const equalContainers = (
   // differs for almost every node, and V8 deoptimized this function again and again (ISSUE-191); the after side is
   // only counted
   const keys = Object.keys(before)
+  const { stringRef } = state
   let count = keys.length
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i]
     if (!(key in after)) {
       return false
     }
-    if (!equalNodes(session, state, ctx, before[key], after[key], depth + 1)) {
+    if (
+      !equalNodes(session, state, ctx, before[key], after[key], depth + 1) ||
+      (stringRef !== undefined && !equalStringTargets(session, state, ctx, stringRef, key, before[key]))
+    ) {
       diffPath.push(key)
       return false
     }
