@@ -1,5 +1,5 @@
 import { annotation, breaking, nonBreaking, unclassified } from "../../../src"
-import { type CompatCase, runCases } from "../../helpers/compat"
+import { type CompatCase, risky, runCases } from "../../helpers/compat"
 
 // Parameters (structural attributes): add / remove, required, in / name, header case, path-level vs operation-level,
 // style / explode / allowReserved / allowEmptyValue, content instead of schema, description, example(s), $ref
@@ -592,6 +592,132 @@ const cases: CompatCase[] = [
         mentions: ["path parameter `petId`"],
       },
     ],
+  },
+  // path-level parameters of a path item without operations (POLICY-149, ISSUE-429 (fixed)): the owner decided that
+  // a parameter declared at path level is compared and classified as a request parameter even when the path item has
+  // no operations, so a change that breaks compatibility is reported (before: no diff at all)
+  {
+    kind: "doc",
+    id: "OAS-PARAM-051",
+    title: "path-level path parameter type changed on a path item without operations",
+    before: "/users/{id} path-level path parameter id: string, no operations",
+    after: "id: integer",
+    rationale: "POLICY-149: a path-level parameter is a request parameter of the path; string ids are rejected",
+    annotation: "names the path parameter and the new type",
+    sources: [{ tool: "fork", ref: "path item parameters without operations (declaration-based)" }],
+    docs: {
+      "3.0": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")] } }, {}, "3.0.3"),
+        oas({ "/users/{id}": { parameters: [pathParam("id", { schema: { type: "integer" } })] } }, {}, "3.0.3"),
+      ],
+      "3.1": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")] } }),
+        oas({ "/users/{id}": { parameters: [pathParam("id", { schema: { type: "integer" } })] } }),
+      ],
+    },
+    expect: [
+      {
+        at: "paths/~1users~1{id}/parameters/0/schema/type",
+        action: "replace",
+        type: breaking,
+        mentions: ["path parameter `id`", "integer"],
+      },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "OAS-PARAM-052",
+    title: "required query parameter added at path level of a path item without operations",
+    before: "/users/{id} path-level path parameter id, no operations",
+    after: "plus a path-level required query parameter limit",
+    rationale:
+      "POLICY-149: a path-level parameter is a request parameter of the path; calls without limit are rejected",
+    annotation: "names the added query parameter",
+    sources: [{ tool: "fork", ref: "path item parameters without operations (declaration-based)" }],
+    docs: {
+      "3.0": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")] } }, {}, "3.0.3"),
+        oas({ "/users/{id}": { parameters: [pathParam("id"), query("limit", { required: true })] } }, {}, "3.0.3"),
+      ],
+      "3.1": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")] } }),
+        oas({ "/users/{id}": { parameters: [pathParam("id"), query("limit", { required: true })] } }),
+      ],
+    },
+    expect: [
+      {
+        at: "paths/~1users~1{id}/parameters/1",
+        action: "add",
+        type: breaking,
+        mentions: ["query parameter `limit`"],
+      },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "OAS-PARAM-053",
+    title: "every operation removed while a path-level parameter changes",
+    before: "/users/{id} GET with path-level path parameter id: string",
+    after: "/users/{id} without operations, path-level id: integer",
+    rationale:
+      "POLICY-149: the removed operation is reported once (breaking); the path-level parameter is compared at path level on both sides, so its change is reported once and not repeated as an added parameter",
+    annotation: "names the removed operation, and the path parameter with its new type",
+    sources: [{ tool: "fork", ref: "path item parameters without operations (declaration-based)" }],
+    docs: {
+      "3.0": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")], get: op() } }, {}, "3.0.3"),
+        oas({ "/users/{id}": { parameters: [pathParam("id", { schema: { type: "integer" } })] } }, {}, "3.0.3"),
+      ],
+      "3.1": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")], get: op() } }),
+        oas({ "/users/{id}": { parameters: [pathParam("id", { schema: { type: "integer" } })] } }),
+      ],
+    },
+    expect: [
+      { at: "paths/~1users~1{id}/get", action: "remove", type: breaking, mentions: ["GET /users/{id}"] },
+      {
+        at: "paths/~1users~1{id}/parameters/0/schema/type",
+        action: "replace",
+        type: breaking,
+        mentions: ["path parameter `id`", "integer"],
+      },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "OAS-PARAM-054",
+    title: "operation added to a path item that declared only path-level parameters",
+    before: "/users/{id} path-level path parameter id, no operations",
+    after: "the same parameter and GET",
+    rationale: "POLICY-149: the new operation is one addition; the unchanged path-level parameter reports nothing",
+    annotation: "names the added operation",
+    sources: [{ tool: "fork", ref: "path item parameters without operations (declaration-based)" }],
+    docs: {
+      "3.0": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")] } }, {}, "3.0.3"),
+        oas({ "/users/{id}": { parameters: [pathParam("id")], get: op() } }, {}, "3.0.3"),
+      ],
+      "3.1": [
+        oas({ "/users/{id}": { parameters: [pathParam("id")] } }),
+        oas({ "/users/{id}": { parameters: [pathParam("id")], get: op() } }),
+      ],
+    },
+    expect: [{ at: "paths/~1users~1{id}/get", action: "add", type: nonBreaking, mentions: ["GET /users/{id}"] }],
+  },
+  {
+    kind: "doc",
+    id: "OAS-PARAM-055",
+    title: "path item with path-level parameters and operations added",
+    before: "no /users/{id}",
+    after: "/users/{id} with path-level path parameter id and GET",
+    rationale: "a new path is reported per operation, the path-level parameter is part of each operation (unchanged)",
+    annotation: "names the added operation",
+    sources: [{ tool: "asd", ref: "test/openapi/paths-operations.test.ts C2.5" }],
+    docs: [
+      oas({ "/pets": { get: op() } }),
+      oas({ "/pets": { get: op() }, "/users/{id}": { parameters: [pathParam("id")], get: op() } }),
+    ],
+    expect: [{ at: "paths/~1users~1{id}/get", action: "add", type: nonBreaking, mentions: ["GET /users/{id}"] }],
   },
   // ---------------------------------------------------------------------------------------------------------------
   // serialization: style / explode / allowReserved / allowEmptyValue
@@ -1318,6 +1444,215 @@ const cases: CompatCase[] = [
     ],
     // ISSUE-87 (fixed)
   },
+  // POLICY-161 (owner decision Q2): a request default changed or removed is risky (it was breaking): every request
+  // stays valid, clients that omit the value get another behavior; a required parameter keeps the same class
+  {
+    kind: "doc",
+    id: "OAS-PARAM-056",
+    title: "default of a query parameter changed or removed",
+    before: "query limit { type: integer, default: 10 } (optional / required)",
+    after: "default 20 / no default",
+    rationale: "every request accepted before is still accepted; a client that leaves the value out gets another value",
+    annotation: "names the default and the parameter",
+    sources: [
+      { tool: "oasdiff", ref: "data/cases::default/request-parameter-default-value-changed", verdict: "INFO" },
+      { tool: "oasdiff", ref: "data/cases::default/request-parameter-default-value-removed", verdict: "INFO" },
+      { tool: "asd", ref: "temp/open-questions/REPORT.md Q2" },
+    ],
+    docs: {
+      changed: [
+        withParams(query("limit", { schema: { type: "integer", default: 10 } })),
+        withParams(query("limit", { schema: { type: "integer", default: 20 } })),
+      ],
+      removed: [
+        withParams(query("limit", { schema: { type: "integer", default: 10 } })),
+        withParams(query("limit", { schema: { type: "integer" } })),
+      ],
+      "required-changed": [
+        withParams(query("limit", { required: true, schema: { type: "integer", default: 10 } })),
+        withParams(query("limit", { required: true, schema: { type: "integer", default: 20 } })),
+      ],
+    },
+    expect: {
+      changed: [{ at: `${P0}/schema/default`, action: "replace", type: risky, mentions: ["default", "limit"] }],
+      removed: [{ at: `${P0}/schema/default`, action: "remove", type: risky, mentions: ["default", "limit"] }],
+      "required-changed": [
+        { at: `${P0}/schema/default`, action: "replace", type: risky, mentions: ["default", "limit"] },
+      ],
+    },
+  },
+  // ISSUE-472 (fixed) / POLICY-162 (owner decision Q3): a serialized parameter is classified by what the wire accepts under
+  // its style / explode: a scalar text of a narrower class (integer ⊂ number ⊂ string, boolean ⊂ string) is accepted,
+  // a scalar is a one-item array when it is sent as one occurrence (repeated serializations) or its text cannot hold
+  // the delimiter; a string scalar of a delimited parameter, a removed null, an array that becomes a scalar or a
+  // constraint on the new side stay breaking
+  (() => {
+    const W = "paths/~1pets~1{p}/get/parameters/0"
+    const variants: [string, string, Record<string, unknown>, unknown, unknown][] = [
+      [
+        "query-union-to-array",
+        "query",
+        {},
+        { type: ["string", "integer"] },
+        { type: "array", items: { type: "string" } },
+      ],
+      ["query-integer-to-string", "query", {}, { type: "integer" }, { type: "string" }],
+      ["query-string-to-integer", "query", {}, { type: "string" }, { type: "integer" }],
+      ["query-union-to-string", "query", {}, { type: ["string", "integer"] }, { type: "string" }],
+      ["query-null-removed", "query", {}, { type: ["string", "null"] }, { type: "string" }],
+      [
+        "query-items-integer-to-string",
+        "query",
+        {},
+        { type: "array", items: { type: "integer" } },
+        { type: "array", items: { type: "string" } },
+      ],
+      ["query-array-to-string", "query", {}, { type: "array", items: { type: "string" } }, { type: "string" }],
+      [
+        "query-union-to-constrained-array",
+        "query",
+        {},
+        { type: ["string", "integer"] },
+        { type: "array", items: { type: "string", maxLength: 3 } },
+      ],
+      [
+        "form-not-exploded-integer-to-array",
+        "query",
+        { explode: false },
+        { type: "integer" },
+        { type: "array", items: { type: "integer" } },
+      ],
+      [
+        "form-not-exploded-string-to-array",
+        "query",
+        { explode: false },
+        { type: "string" },
+        { type: "array", items: { type: "string" } },
+      ],
+      [
+        "pipe-items-integer-to-string",
+        "query",
+        { style: "pipeDelimited", explode: false },
+        { type: "array", items: { type: "integer" } },
+        { type: "array", items: { type: "string" } },
+      ],
+      ["header-string-to-array", "header", {}, { type: "string" }, { type: "array", items: { type: "string" } }],
+      ["header-integer-to-array", "header", {}, { type: "integer" }, { type: "array", items: { type: "integer" } }],
+      [
+        "path-label-exploded-number-to-array",
+        "path",
+        { style: "label", explode: true },
+        { type: "number" },
+        { type: "array", items: { type: "number" } },
+      ],
+      [
+        "path-label-number-to-array",
+        "path",
+        { style: "label" },
+        { type: "number" },
+        { type: "array", items: { type: "number" } },
+      ],
+      ["path-integer-to-string", "path", {}, { type: "integer" }, { type: "string" }],
+      [
+        "matrix-exploded-string-to-array",
+        "path",
+        { style: "matrix", explode: true },
+        { type: "string" },
+        { type: "array", items: { type: "string" } },
+      ],
+      ["cookie-boolean-to-string", "cookie", {}, { type: "boolean" }, { type: "string" }],
+    ]
+    const wireDoc = (location: string, extra: Record<string, unknown>, schema: unknown) =>
+      oas({
+        "/pets/{p}": {
+          get: op({
+            parameters: [
+              { name: "p", in: location, ...(location === "path" ? { required: true } : {}), ...extra, schema },
+            ],
+          }),
+        },
+      })
+    return {
+      kind: "doc",
+      id: "OAS-PARAM-057",
+      title: "parameter schema type changed in a way the serialized text still accepts (or not)",
+      before: "query / header / path / cookie parameter p with a scalar, union or array schema, per style and explode",
+      after: "another scalar, union or array schema",
+      rationale:
+        "a parameter reaches the server as text: a change is breaking only when a text that was accepted (with the same meaning) is rejected",
+      annotation: "names the parameter",
+      sources: [
+        { tool: "oasdiff", ref: "data/cases::type/request-query-param-multi-type-to-form-explode-array-safe" },
+        { tool: "asd", ref: "temp/open-questions/REPORT.md Q3" },
+      ],
+      docs: Object.fromEntries(
+        variants.map(([name, location, extra, before, after]) => [
+          name,
+          [wireDoc(location, extra, before), wireDoc(location, extra, after)],
+        ]),
+      ) as Record<string, [unknown, unknown]>,
+      expect: {
+        "query-union-to-array": [
+          { at: `${W}/schema/type/1`, action: "remove", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/type/0`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "query-integer-to-string": [
+          { at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "query-string-to-integer": [{ at: `${W}/schema/type`, action: "replace", type: breaking, mentions: ["`p`"] }],
+        "query-union-to-string": [{ at: `${W}/schema/type/1`, action: "remove", type: nonBreaking, mentions: ["`p`"] }],
+        "query-null-removed": [{ at: `${W}/schema/type/1`, action: "remove", type: breaking, mentions: ["`p`"] }],
+        "query-items-integer-to-string": [
+          { at: `${W}/schema/items/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "query-array-to-string": [
+          { at: `${W}/schema/items`, action: "remove", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/type`, action: "replace", type: breaking, mentions: ["`p`"] },
+        ],
+        "query-union-to-constrained-array": [
+          { at: `${W}/schema/type/1`, action: "remove", type: breaking, mentions: ["`p`"] },
+          { at: `${W}/schema/type/0`, action: "replace", type: breaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "form-not-exploded-integer-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "form-not-exploded-string-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: breaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "pipe-items-integer-to-string": [
+          { at: `${W}/schema/items/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "header-string-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: breaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "header-integer-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "path-label-exploded-number-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: breaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "path-label-number-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "path-integer-to-string": [{ at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] }],
+        "matrix-exploded-string-to-array": [
+          { at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+          { at: `${W}/schema/items`, action: "add", type: nonBreaking, mentions: ["`p`"] },
+        ],
+        "cookie-boolean-to-string": [
+          { at: `${W}/schema/type`, action: "replace", type: nonBreaking, mentions: ["`p`"] },
+        ],
+      },
+    } as CompatCase
+  })(),
 ]
 
 runCases("openapi", "parameters", cases, import.meta.filename)

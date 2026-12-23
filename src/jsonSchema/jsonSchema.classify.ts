@@ -20,7 +20,10 @@ import {
   disjointByType,
   effectiveBound,
   effectiveMaxCount,
+  finiteValues,
+  isMultipleOf,
   isSubschema,
+  sameFiniteValues,
   schemaRelation,
 } from "./jsonSchema.semantics"
 
@@ -183,10 +186,7 @@ export const boundClassifyRule = (kind: BoundKind): ClassifyRule => {
   return [request, request, request, response, response, response]
 }
 
-const isMultiple = (value: number, of: number) => {
-  const ratio = value / of
-  return Math.abs(ratio - Math.round(ratio)) < 1e-9
-}
+const isMultiple = isMultipleOf
 
 export const booleanClassifier: ClassifyRule = [breakingIfAfterTrue, nonBreaking, breakingIfAfterTrue]
 
@@ -211,13 +211,29 @@ const formatGeneralizations: Record<string, string[]> = {
   float: ["double"],
 }
 
+// a pattern (matched anywhere in the string, without flags) that matches every string: one that finds an empty match
+// (``, `^`, `$`; ISSUE-475), a repetition of any character class (`[\s\S]*`, `[^]*`, any anchors), or `.*` with at most
+// one anchor: `.` rejects line terminators, so `^.*$` rejects a multi-line string (ISSUE-480)
+const ANY_CHARACTER = String.raw`(?:\[(?:\\s\\S|\\S\\s|\\d\\D|\\D\\d|\\w\\W|\\W\\w|\^)\])`
+// `X*` (`X{0,}`, lazy or not), also in a group: `(?:X)*`, `(?:X*)`, `(X*)`
+const REPEATED = (atom: string) => {
+  const star = String.raw`(?:\*|\{0,\})\??`
+  const repeated = String.raw`(?:${atom}|\(\?:${atom}\)|\(${atom}\))${star}`
+  return String.raw`(?:${repeated}|\(\?:${repeated}\)|\(${repeated}\))`
+}
+const UNIVERSAL_PATTERN = new RegExp(
+  String.raw`^(?:[$^]?|\^?${REPEATED(ANY_CHARACTER)}\$?|\^?${REPEATED("\\.")}|${REPEATED("\\.")}\$?)$`,
+)
+
+const matchesEveryString = (pattern: string): boolean => UNIVERSAL_PATTERN.test(pattern)
+
 const generalizes = (before: unknown, after: unknown, key: unknown): boolean => {
   if (!isString(before) || !isString(after)) {
     return false
   }
   if (key === "pattern") {
     // a pattern that matches every string generalizes any other
-    return /^\^?\.\*\$?$/.test(after)
+    return matchesEveryString(after)
   }
   return !!formatGeneralizations[before]?.includes(after)
 }
@@ -339,12 +355,48 @@ const isNarrowing = (before: unknown, after: unknown) => before === "number" && 
  * `type` keyword: adding a type restricts (breaking in a request), removing it loosens, replacing it is breaking in
  * both directions except for the integer/number lattice (widening is harmless for a request, narrowing for a response).
  */
+// the JSON type of a value, `integer` for a number without fraction
+const instanceType = (value: unknown): string =>
+  value === null
+    ? "null"
+    : isArray(value)
+      ? "array"
+      : typeof value === "number"
+        ? Number.isInteger(value)
+          ? "integer"
+          : "number"
+        : typeof value
+
+// the values a schema admits by its `const` / `enum`, `undefined` when it has neither
+const enumeratedValues = (schema: unknown): unknown[] | undefined => {
+  const values =
+    getKeyValue(schema, "const") !== undefined ? [getKeyValue(schema, "const")] : getKeyValue(schema, "enum")
+  return isArray(values) ? values : undefined
+}
+
+/**
+ * A `type` added to (or removed from) a schema whose `const` / `enum` admits values of that type only: the type rejects
+ * none of them (ISSUE-453): an annotation when the enumeration stays, else the change of the enumeration carries the
+ * widening or narrowing.
+ */
+const typeNextToEnum =
+  (side: "before" | "after", otherwise: DiffType): DiffTypeClassifier =>
+  (ctx) => {
+    const values = enumeratedValues(ctx[side === "after" ? "before" : "after"].parent)
+    const value = ctx[side].value
+    const types = isString(value) ? [value] : isArray(value) ? value : undefined
+    if (!values || !types || !values.every((item) => typeCovered(instanceType(item), types))) {
+      return otherwise
+    }
+    return deepEqual(values, enumeratedValues(ctx[side].parent)) ? annotation : nonBreaking
+  }
+
 export const typeChangeClassifyRule: ClassifyRule = [
-  breaking,
-  nonBreaking,
+  typeNextToEnum("after", breaking),
+  typeNextToEnum("before", nonBreaking),
   ({ before, after }) => (isWidening(before.value, after.value) ? nonBreaking : breaking),
-  nonBreaking,
-  breaking,
+  typeNextToEnum("after", nonBreaking),
+  typeNextToEnum("before", breaking),
   ({ before, after }) => (isNarrowing(before.value, after.value) ? nonBreaking : breaking),
 ]
 
@@ -364,14 +416,25 @@ const typeItem =
   (ctx) =>
     integerUnderNumber(ctx) ? annotation : type
 
+// the type is in the type list, `integer` also under `number`
+const typeCovered = (type: unknown, list: unknown) =>
+  isArray(list) && (list.includes(type) || (type === "integer" && list.includes("number")))
+
+// a type replaced in a type list: the list is a set, so the replaced type matters only when the other side's list
+// does not admit it (`[integer, string]` -> `[number, string]` widens; ISSUE-447)
+const replacedTypeItem =
+  (side: "before" | "after"): DiffTypeClassifier =>
+  (ctx) =>
+    typeCovered(ctx[side].value, ctx[side === "before" ? "after" : "before"].parent) ? nonBreaking : breaking
+
 // items of a `type` array: adding a type widens the accepted values, removing narrows them
 export const typeItemClassifyRule: ClassifyRule = [
   typeItem(nonBreaking),
   typeItem(breaking),
-  breaking,
+  replacedTypeItem("before"),
   typeItem(breaking),
   typeItem(nonBreaking),
-  breaking,
+  replacedTypeItem("after"),
 ]
 
 // a changed constraint value (format, pattern, const) breaks both producers and consumers
@@ -455,6 +518,28 @@ export const permissivenessClassifyRule: ClassifyRule = [
   ({ before, after }) => breakingIf(permissiveness(after.value) < permissiveness(before.value)),
 ]
 
+/**
+ * `unevaluatedProperties` next to `additionalProperties` (`unevaluatedItems` next to an `items` schema or
+ * `additionalItems`) applies to no value: the other keyword evaluates every property (item) the node does not name
+ * (ISSUE-443: `additionalProperties: true` with `unevaluatedProperties: false` added was breaking). On every side that
+ * has the keyword the change is an annotation then.
+ */
+const unevaluatedRule = (evaluatesRest: (schema: unknown) => boolean): ClassifyRule =>
+  transformClassifyRule(permissivenessClassifyRule, (type, { before, after }, action) => {
+    const sides = action === "add" ? [after] : action === "remove" ? [before] : [before, after]
+    return sides.every((side) => evaluatesRest(side.parent)) ? annotation : type
+  })
+
+export const unevaluatedPropertiesClassifyRule = unevaluatedRule(
+  (schema) => isObject(schema) && ownValue(schema, "additionalProperties") !== undefined,
+)
+export const unevaluatedItemsClassifyRule = unevaluatedRule(
+  (schema) =>
+    isObject(schema) &&
+    (ownValue(schema, "additionalItems") !== undefined ||
+      (ownValue(schema, "items") !== undefined && !isArray(ownValue(schema, "items")))),
+)
+
 // the branch is contained in another branch of the after side: adding or removing it changes no valid value of an
 // anyOf, and in a oneOf only values that matched two branches (rejected before) are concerned
 const containedInOtherBranch = (branch: unknown, branches: unknown, self?: unknown): boolean =>
@@ -464,8 +549,25 @@ const containedInOtherBranch = (branch: unknown, branches: unknown, self?: unkno
  * An `anyOf` / `oneOf` branch added or removed (ISSUE-153): removing a branch contained in a remaining one rejects no
  * value in a request, adding one contained in another branch delivers no new value in a response.
  */
+// every value the `before` branches accepted matches at least two `after` branches, so a `oneOf` rejects it
+const everyBeforeBranchOverlapped = (beforeBranches: unknown, afterBranches: unknown): boolean =>
+  isArray(beforeBranches) &&
+  isArray(afterBranches) &&
+  beforeBranches.length > 0 &&
+  beforeBranches.every(
+    (branch) => afterBranches.filter((other) => isSubschema(branch, other)).length > 1 && !isSubschema(branch, false),
+  )
+
+/**
+ * A `oneOf` branch added in a request: a widening (POLICY-24 decided (a), an overlap with an existing branch is
+ * ignored), unless every previously valid value now matches two branches and the `oneOf` rejects them all
+ * (ISSUE-446, narrows POLICY-24 (a)).
+ */
+const addedBranchClassifier: DiffTypeClassifier = ({ before, after }) =>
+  after.up?.key === "oneOf" && everyBeforeBranchOverlapped(before.parent, after.parent) ? breaking : nonBreaking
+
 export const branchClassifyRule: ClassifyRule = [
-  nonBreaking,
+  addedBranchClassifier,
   ({ before, after }) => (containedInOtherBranch(before.value, after.parent) ? nonBreaking : breaking),
   breaking,
   ({ after }) => (containedInOtherBranch(after.value, after.parent, after.key) ? nonBreaking : breaking),
@@ -542,12 +644,29 @@ const itemsGovern = (schema: unknown): boolean => {
  * `prefixItems` as a whole (ISSUE-90): a tuple added narrows a request; where `items` governed the positions, the
  * tuple replaces it there (breaking in both directions); removing a tuple without `items` widens the positions.
  */
+// every tuple entry accepts what the `items` schema next to it accepts: the tuple constrains no position differently
+// (`prefixItems: [S]` next to `items: S`; ISSUE-449)
+const tupleSameAsItems = (side: NodeContext): boolean => {
+  const items = getKeyValue(side.parent, "items")
+  return (
+    isArray(side.value) &&
+    items !== undefined &&
+    !isArray(items) &&
+    side.value.every((entry) => isSubschema(entry, items) && isSubschema(items, entry))
+  )
+}
+
+const tupleChange =
+  (side: "before" | "after", classifier: DiffTypeClassifier): DiffTypeClassifier =>
+  (ctx) =>
+    tupleSameAsItems(ctx[side]) ? annotation : classifier(ctx)
+
 export const prefixItemsKeywordRule: ClassifyRule = [
+  tupleChange("after", () => breaking),
+  tupleChange("before", ({ after }) => breakingIf(itemsGovern(after.parent))),
   breaking,
-  ({ after }) => breakingIf(itemsGovern(after.parent)),
-  breaking,
-  ({ after }) => breakingIf(itemsGovern(after.parent)),
-  breaking,
+  tupleChange("after", ({ after }) => breakingIf(itemsGovern(after.parent))),
+  tupleChange("before", () => breaking),
   breaking,
 ]
 
@@ -586,8 +705,12 @@ export const ifClassifyRule: ClassifyRule = [
   conditional(breaking),
 ]
 
-/** `default` (POLICY-23 decided (c)): request add non-breaking, remove / replace breaking; response annotation. */
-export const defaultClassifyRule: ClassifyRule = [nonBreaking, breaking, breaking, annotation, annotation, annotation]
+/**
+ * `default` (POLICY-23 decided (c)): request add non-breaking, response annotation; a request default removed or
+ * changed is risky (POLICY-161, ISSUE-473): every request stays valid, clients that omit the value get another
+ * behavior (POLICY-05), as for a GraphQL argument default.
+ */
+export const defaultClassifyRule: ClassifyRule = [nonBreaking, risky, risky, annotation, annotation, annotation]
 
 /** `deprecated` and other status keywords: a change of the boolean flag only. */
 export const statusClassifyRule: ClassifyRule = [annotation, annotation, annotation]
@@ -629,6 +752,54 @@ export const hiddenInDirection = (ctx: CompareContext): boolean => {
   }
   const after = hiddenOnSide(ctx.after, flag)
   return after !== false && (before === true || after === true)
+}
+
+const valueSetRules = new Map<string, WeakMap<object, ClassifyRule>>()
+
+// the schema of a value keyword (`depth` 1) or of an item of one (`depth` 2) admits finitely many values, and `value`
+// is not one of them (the other keywords of the schema reject it)
+const rejectedBySchema = (node: NodeContext, value: unknown): boolean => {
+  const values = finiteValues(node.up?.parent)
+  return !!values && !values.some((item) => deepEqual(item, value))
+}
+
+/**
+ * Wraps the classifier of a value keyword of a schema (`depth` 1: the keyword, 2: an item of it, such as an `enum`
+ * value) so that a change is an annotation when the schema admits the same finite set of scalar values on both sides
+ * (ISSUE-460): `{ type: boolean }` -> `{ type: boolean, enum: [true, false] }`, a `maxLength` every `enum` value
+ * satisfies. With `member` (the items of `enum`), an item the other keywords of its schema reject (an `enum` value of
+ * another type, longer than `maxLength`) is an annotation as well, whatever else changes in the set. Decided from the
+ * (allOf-merged) schema alone, a combinator in it leaves the class as it is; memoized per rule object.
+ */
+export const valueSetAware = (rule: ClassifyRule, depth: 1 | 2 = 1, member = false): ClassifyRule => {
+  const key = `${depth}${member}`
+  let cache = valueSetRules.get(key)
+  if (!cache) {
+    cache = new WeakMap()
+    valueSetRules.set(key, cache)
+  }
+  let result = cache.get(rule)
+  if (!result) {
+    const schemaOf = depth === 1 ? (node: NodeContext) => node.parent : (node: NodeContext) => node.up?.parent
+    result = transformClassifyRule(rule, (type, { before, after }, action) => {
+      if (type === annotation || type === unclassified) {
+        return type
+      }
+      if (
+        member &&
+        (action === "add"
+          ? rejectedBySchema(after, after.value)
+          : action === "remove"
+            ? rejectedBySchema(before, before.value)
+            : rejectedBySchema(before, before.value) && rejectedBySchema(after, after.value))
+      ) {
+        return annotation
+      }
+      return sameFiniteValues(schemaOf(before), schemaOf(after)) ? annotation : type
+    })
+    cache.set(rule, result)
+  }
+  return result
 }
 
 const exposedRules = new WeakMap<object, ClassifyRule>()

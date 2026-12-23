@@ -224,6 +224,7 @@ describe("Block A10 — rename detection by reference sites", () => {
       apiCompare(before, after).diffs.map((d) => `${d.path.join("/")} | ${d.description}`)
 
     it("A10.25 OpenAPI: parameters, encodings, callbacks, path items and media type components", () => {
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
       const r = (kind: string, name: string) => ({ $ref: `#/components/${kind}/${name}` })
       const doc = (n: string, v: number) => {
         const type = { type: v ? "integer" : "string" }
@@ -286,18 +287,18 @@ describe("Block A10 — rename detection by reference sites", () => {
         (t) => t.startsWith("components/") && !t.includes("[Renamed]"),
       )
       expect(texts).toEqual([
-        "components/parameters/POld/schema/type | [Replaced] type definition from `string` to `integer` in query parameter `q` of parameter component `PNew` (renamed from `POld`)",
-        "components/parameters/POld/description | [Replaced] annotation (description) of query parameter `q` of parameter component `PNew` (renamed from `POld`) from `a` to `b`",
-        "components/requestBodies/BOld/description | [Replaced] annotation (description) of Request Body `BNew` (renamed from `BOld`) from `a` to `b`",
-        "components/requestBodies/BOld/content/multipart/form-data/encoding/part/contentType | [Replaced] `contentType` of encoding `part` in Request Body `BNew` (renamed from `BOld`) content (multipart/form-data) from `image/png` to `text/plain`",
-        "components/requestBodies/BOld/content/multipart/form-data/encoding/part/headers/Y/schema/type | [Replaced] type definition from `string` to `integer` in header `Y` of encoding `part` in Request Body `BNew` (renamed from `BOld`) content (multipart/form-data)",
-        "components/responses/ROld/description | [Replaced] annotation (description) of Response RNew (renamed from `ROld`) from `a` to `b`",
-        "components/responses/ROld/headers/X/description | [Replaced] annotation (description) of Response RNew (renamed from `ROld`) header `X` from `a` to `b`",
-        "components/callbacks/COld/{$request.body#/url}/post/parameters/0/schema/type | [Replaced] type definition from `string` to `integer` in query parameter `z` of callback component `CNew` (renamed from `COld`)",
+        "components/parameters/PNew/schema/type | [Replaced] type definition from `string` to `integer` in query parameter `q` of parameter component `PNew` (renamed from `POld`)",
+        "components/parameters/PNew/description | [Replaced] annotation (description) of query parameter `q` of parameter component `PNew` (renamed from `POld`) from `a` to `b`",
+        "components/requestBodies/BNew/description | [Replaced] annotation (description) of Request Body `BNew` (renamed from `BOld`) from `a` to `b`",
+        "components/requestBodies/BNew/content/multipart/form-data/encoding/part/contentType | [Replaced] `contentType` of encoding `part` in Request Body `BNew` (renamed from `BOld`) content (multipart/form-data) from `image/png` to `text/plain`",
+        "components/requestBodies/BNew/content/multipart/form-data/encoding/part/headers/Y/schema/type | [Replaced] type definition from `string` to `integer` in header `Y` of encoding `part` in Request Body `BNew` (renamed from `BOld`) content (multipart/form-data)",
+        "components/responses/RNew/description | [Replaced] annotation (description) of Response RNew (renamed from `ROld`) from `a` to `b`",
+        "components/responses/RNew/headers/X/description | [Replaced] annotation (description) of Response RNew (renamed from `ROld`) header `X` from `a` to `b`",
+        "components/callbacks/CNew/{$request.body#/url}/post/parameters/0/schema/type | [Replaced] type definition from `string` to `integer` in query parameter `z` of callback component `CNew` (renamed from `COld`)",
         // ISSUE-311 (fixed): a media type component is named as such (was "media type `example` of Request Body")
-        "components/mediaTypes/MOld/schema/type | [Replaced] type definition from `string` to `integer` in media type component `MNew` (renamed from `MOld`)",
-        "components/mediaTypes/MOld/example | [Replaced] annotation (example) of media type component `MNew` (renamed from `MOld`) from `0` to `1`",
-        "components/pathItems/IOld/get/parameters/0/schema/type | [Replaced] type definition from `string` to `integer` in header parameter `w` of path item component `INew` (renamed from `IOld`)",
+        "components/mediaTypes/MNew/schema/type | [Replaced] type definition from `string` to `integer` in media type component `MNew` (renamed from `MOld`)",
+        "components/mediaTypes/MNew/example | [Replaced] annotation (example) of media type component `MNew` (renamed from `MOld`) from `0` to `1`",
+        "components/pathItems/INew/get/parameters/0/schema/type | [Replaced] type definition from `string` to `integer` in header parameter `w` of path item component `INew` (renamed from `IOld`)",
       ])
       // not renamed: the content-named containers keep their texts
       expect(described(doc("Old", 0), doc("Old", 1)).filter((t) => t.startsWith("components/parameters/"))).toEqual([
@@ -307,6 +308,7 @@ describe("Block A10 — rename detection by reference sites", () => {
     })
 
     it("A10.26 AsyncAPI: 3.0 channel messages (payload, headers, bindings, extensions) and component schemas", () => {
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
       const doc = (channel: string, message: string, v: number) => {
         const type = { type: v ? "integer" : "string" }
         return {
@@ -337,15 +339,15 @@ describe("Block A10 — rename detection by reference sites", () => {
       }
       expect(described(doc("c", "signup", 0), doc("c", "registration", 1))).toEqual([
         "channels/c/messages | [Renamed] message `signup` to `registration` in channel `c`",
-        "channels/c/messages/signup/payload/properties/id/type | [Replaced] type definition of `id` from `string` to `integer` in payload of message `registration` (renamed from `signup`) in channel `c`",
-        "channels/c/messages/signup/headers/properties/h/type | [Replaced] type definition of `h` from `string` to `integer` in headers of message `registration` (renamed from `signup`) in channel `c`",
-        "channels/c/messages/signup/bindings/kafka/key/type | [Replaced] type definition from `string` to `integer` in `key` of the kafka binding of message `registration` (renamed from `signup`) of channel `c`",
+        "channels/c/messages/registration/payload/properties/id/type | [Replaced] type definition of `id` from `string` to `integer` in payload of message `registration` (renamed from `signup`) in channel `c`",
+        "channels/c/messages/registration/headers/properties/h/type | [Replaced] type definition of `h` from `string` to `integer` in headers of message `registration` (renamed from `signup`) in channel `c`",
+        "channels/c/messages/registration/bindings/kafka/key/type | [Replaced] type definition from `string` to `integer` in `key` of the kafka binding of message `registration` (renamed from `signup`) of channel `c`",
         // ISSUE-312 (fixed): the extension of a channel message names the message (was "of channels.c.messages.signup")
-        "channels/c/messages/signup/x-k | [Replaced] extension `x-k` of message `registration` (renamed from `signup`) of channel `c`",
+        "channels/c/messages/registration/x-k | [Replaced] extension `x-k` of message `registration` (renamed from `signup`) of channel `c`",
       ])
       // the channel renamed too (2 of its 3 direct fields kept, POLICY-105): both notes
       expect(described(doc("userSignup", "signup", 0), doc("userRegistration", "registration", 1))[2]).toBe(
-        "channels/userSignup/messages/signup/payload/properties/id/type | [Replaced] type definition of `id` from `string` to `integer` in payload of message `registration` (renamed from `signup`) in channel `userRegistration` (renamed from `userSignup`)",
+        "channels/userRegistration/messages/registration/payload/properties/id/type | [Replaced] type definition of `id` from `string` to `integer` in payload of message `registration` (renamed from `signup`) in channel `userRegistration` (renamed from `userSignup`)",
       )
       // not renamed: the payload keeps its text, the extension names the message
       expect(described(doc("c", "signup", 0), doc("c", "signup", 1))).toEqual([
@@ -502,6 +504,7 @@ describe("Block A10 — rename detection by reference sites", () => {
       apiCompare(before, after).diffs.map((d) => `${d.path.join("/")} | ${d.description}`)
 
     it("A10.16 OpenAPI components of every kind name the new and the old key", () => {
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
       const r = (kind: string, name: string) => ({ $ref: `#/components/${kind}/${name}` })
       const doc = (n: string, v: number) => {
         const type = { type: v ? "integer" : "string" }
@@ -542,19 +545,20 @@ describe("Block A10 — rename detection by reference sites", () => {
         (t) => t.startsWith("components/") && !t.includes("[Renamed]"),
       )
       expect(texts).toEqual([
-        "components/schemas/SOld/properties/id/type | [Replaced] type definition of `id` from `string` to `integer` in schema component `SNew` (renamed from `SOld`)",
-        "components/responses/ROld/content/application/json/schema/type | [Replaced] type definition from `string` to `integer` in Response RNew (renamed from `ROld`) content (application/json)",
+        "components/schemas/SNew/properties/id/type | [Replaced] type definition of `id` from `string` to `integer` in schema component `SNew` (renamed from `SOld`)",
+        "components/responses/RNew/content/application/json/schema/type | [Replaced] type definition from `string` to `integer` in Response RNew (renamed from `ROld`) content (application/json)",
         // a parameter is named by its `name` field; POLICY-114 decided (changed, P8e): with the component's new and old
         // key (was "in query parameter `q`")
-        "components/parameters/POld/schema/type | [Replaced] type definition from `string` to `integer` in query parameter `q` of parameter component `PNew` (renamed from `POld`)",
-        "components/requestBodies/BOld/content/application/json/schema/type | [Replaced] type definition from `string` to `integer` in Request Body `BNew` (renamed from `BOld`) content (application/json)",
-        "components/headers/HOld/schema/type | [Replaced] type definition from `string` to `integer` in header `HNew` (renamed from `HOld`)",
-        "components/examples/EOld/value | [Replaced] `value` of example component `ENew` (renamed from `EOld`) from `1` to `2`",
-        "components/securitySchemes/KOld/name | [Replaced] `name` of security scheme component `KNew` (renamed from `KOld`) from `X-A` to `X-B`",
+        "components/parameters/PNew/schema/type | [Replaced] type definition from `string` to `integer` in query parameter `q` of parameter component `PNew` (renamed from `POld`)",
+        "components/requestBodies/BNew/content/application/json/schema/type | [Replaced] type definition from `string` to `integer` in Request Body `BNew` (renamed from `BOld`) content (application/json)",
+        "components/headers/HNew/schema/type | [Replaced] type definition from `string` to `integer` in header `HNew` (renamed from `HOld`)",
+        "components/examples/ENew/value | [Replaced] `value` of example component `ENew` (renamed from `EOld`) from `1` to `2`",
+        "components/securitySchemes/KNew/name | [Replaced] `name` of security scheme component `KNew` (renamed from `KOld`) from `X-A` to `X-B`",
       ])
     })
 
     it("A10.17 AsyncAPI channels and components name the new and the old key", () => {
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
       const doc3 = (channel: string, v: number) => ({
         asyncapi: "3.0.0",
         info: { title: "t", version: "1" },
@@ -578,9 +582,9 @@ describe("Block A10 — rename detection by reference sites", () => {
       })
       expect(described(doc3("userSignup", 0), doc3("userRegistration", 1))).toEqual([
         "channels | [Renamed] channel `userSignup` to `userRegistration`",
-        "channels/userSignup/x-team | [Replaced] extension `x-team` of channel `userRegistration` (renamed from `userSignup`)",
-        "channels/userSignup/bindings/kafka/topic | [Replaced] `topic` of bindings.kafka in channel `userRegistration` (renamed from `userSignup`) from `t1` to `t2`",
-        "channels/userSignup/messages/signup/payload/properties/id/type | [Replaced] type definition of `id` from `string` to `integer` in message payload of channel `userRegistration` (renamed from `userSignup`)",
+        "channels/userRegistration/x-team | [Replaced] extension `x-team` of channel `userRegistration` (renamed from `userSignup`)",
+        "channels/userRegistration/bindings/kafka/topic | [Replaced] `topic` of bindings.kafka in channel `userRegistration` (renamed from `userSignup`) from `t1` to `t2`",
+        "channels/userRegistration/messages/signup/payload/properties/id/type | [Replaced] type definition of `id` from `string` to `integer` in message payload of channel `userRegistration` (renamed from `userSignup`)",
       ])
       const doc2 = (schema: string, message: string, v: number) => ({
         asyncapi: "2.6.0",
@@ -602,9 +606,9 @@ describe("Block A10 — rename detection by reference sites", () => {
         ),
       ).toEqual([
         "components/messages | [Renamed] message component `SignupV1` to `SignupV2`",
-        "components/messages/SignupV1/payload/properties/id/type | [Replaced] type definition of `id` from `string` to `integer` in message `SignupV2` (renamed from `SignupV1`)",
+        "components/messages/SignupV2/payload/properties/id/type | [Replaced] type definition of `id` from `string` to `integer` in message `SignupV2` (renamed from `SignupV1`)",
         "components/schemas | [Renamed] schema component `Audit` to `AuditV2`",
-        "components/schemas/Audit/properties/at/type | [Replaced] type definition of `at` from `string` to `integer` in schema component `AuditV2` (renamed from `Audit`)",
+        "components/schemas/AuditV2/properties/at/type | [Replaced] type definition of `at` from `string` to `integer` in schema component `AuditV2` (renamed from `Audit`)",
       ])
     })
   })
@@ -737,5 +741,62 @@ describe("Block A10 — POLICY-116 repointed string references and nested maps",
       { nested },
     )
     expect(names(renames)).toEqual({ a: "b", m: "n" })
+  })
+})
+
+// ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key, so its path resolves in
+// `merged`; the before location is in `origin.before`
+describe("Block A10 — the location of a change inside a renamed entry (ISSUE-481)", () => {
+  const at = (root: unknown, path: readonly (string | number)[]) =>
+    path.reduce<unknown>((node, key) => (node as Record<string | number, unknown> | undefined)?.[key], root)
+
+  it("A10.28 a renamed path and a renamed component: every path resolves in merged, origin.before in the before document", () => {
+    const doc = (path: string, name: string, type: string, url: string) => ({
+      openapi: "3.0.0",
+      info: { version: "1", title: "t" },
+      paths: {
+        [path]: {
+          servers: [{ url }],
+          get: {
+            responses: {
+              200: {
+                description: "OK",
+                content: { "application/json": { schema: { $ref: `#/components/schemas/${name}` } } },
+              },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          [name]: {
+            type: "object",
+            description: "d",
+            required: ["a"],
+            properties: { a: { type: "string" }, b: { type } },
+          },
+        },
+      },
+    })
+    const before = doc("/users", "A", "string", "https://example.com/api/v1")
+    const after = doc("/api/v1/users", "B", "integer", "https://example.com")
+    const { diffs, merged } = apiCompare(before, after)
+    expect(diffs.map((d) => [d.action, d.path.join("/"), d.origin?.before.join("/")])).toEqual([
+      ["rename", "paths", undefined],
+      ["replace", "paths//api/v1/users/servers/0/url", "paths//users/servers/0/url"],
+      [
+        "replace",
+        "paths//api/v1/users/get/responses/200/content/application/json/schema/properties/b/type",
+        "components/schemas/A/properties/b/type",
+      ],
+      ["rename", "components/schemas", undefined],
+      ["replace", "components/schemas/B/properties/b/type", "components/schemas/A/properties/b/type"],
+    ])
+    for (const diff of diffs) {
+      expect(at(merged, diff.path)).toBeDefined()
+      if (diff.origin) {
+        expect(at(before, diff.origin.before)).toBeDefined()
+      }
+    }
   })
 })

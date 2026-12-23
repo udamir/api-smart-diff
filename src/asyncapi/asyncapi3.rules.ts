@@ -1,3 +1,5 @@
+import { combinerNeutralComponent } from "../jsonSchema/jsonSchema.union"
+import { mergeRulesForDraft } from "../jsonSchema/jsonSchema.transform"
 import {
   allAnnotation,
   allBreaking,
@@ -30,22 +32,25 @@ import {
   componentMapRule,
   effectiveField,
   fixed,
+  inlinedReferenceResolver,
   documentRenames,
   operationChannelMessages,
+  removedComponent,
   renameAware,
   securityListRule,
+  traitComponentRules,
   traitItemRules,
   traitRule,
 } from "./asyncapi.classify"
 import { messageRefMappingResolver, tagMappingResolver } from "./asyncapi.mapping"
 import {
-  asyncApiSchemaBaseRules,
+  asyncApiSchemaObjectRules,
   createMultiFormatResolver,
   createSchemaDialects,
   isMultiFormatSchema,
   transformMultiFormatSchema,
 } from "./asyncapi.schema"
-import { securityRequirementsRules, securitySchemeRules } from "./asyncapi.security"
+import { securityRequirementsRules, securitySchemeRules, securitySchemesMapRule } from "./asyncapi.security"
 
 // binding fields the AsyncAPI bindings specifications define as Schema Objects, per protocol (POLICY-19 decided (b),
 // ISSUE-139): compared with the schema rules of the enclosing direction
@@ -82,14 +87,17 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     notMergeAllOf,
     version: "2020-12",
     extensions,
-    baseRules: asyncApiSchemaBaseRules,
+    baseRules: asyncApiSchemaObjectRules(extensions),
   })
   const dialects = createSchemaDialects(schemaRules, { notMergeAllOf, extensions })
   // specification extensions (`x-*`) of every object that allows them (POLICY-06 / POLICY-07, ISSUE-131)
   const ext = extensionRules(asyncApiExtensionChangeAnnotation, extensions)
   const annotationTree: CompareRules = { $: allAnnotation, "/**": { $: allAnnotation }, ...ext }
+  // a tag or external documentation reference replaced with an inline copy (or the reverse) is compared by content
+  // (ISSUE-430)
+  const docObjectRules: CompareRules = { ...annotationTree, compare: inlinedReferenceResolver() }
   // tags are matched by name (ISSUE-111)
-  const tagsRules: CompareRules = { ...annotationTree, mapping: tagMappingResolver }
+  const tagsRules: CompareRules = { ...annotationTree, mapping: tagMappingResolver, "/*": docObjectRules }
 
   // a schema site that admits a Multi Format Schema Object (`{ schemaFormat, schema }`) or a plain schema: the
   // default-format wrapper is unwrapped (ISSUE-104) and `schemaFormat` selects the schema dialect (ISSUE-109,
@@ -116,18 +124,23 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
   }
 
   // bindings are protocol-specific and unclassified (POLICY-19) at any depth; a `$ref` to `components.*Bindings` is
-  // resolved at the usage (ISSUE-108); Schema-Object fields get the schema rules of the enclosing direction (ISSUE-139)
+  // resolved at the usage (ISSUE-108); Schema-Object fields get the schema rules of the enclosing direction (ISSUE-139);
+  // an `x-*` extension at any depth is an annotation like everywhere else (POLICY-164, ISSUE-470)
+  const bindingValueRules: CompareRules = { $: allUnclassified, ...ext }
+  bindingValueRules["/*"] = bindingValueRules
   const bindingSchemaRule = staticRules(() => ({ ...schemaRules, $: schemaPresenceRule, kind: SCHEMA_KIND }))
   const protocolRules = (fields: string[] = []): CompareRules => ({
     $: allUnclassified,
     compare: refsCompareResolver,
-    "/**": { $: allUnclassified },
+    ...ext,
+    "/*": bindingValueRules,
     ...Object.fromEntries(fields.map((field) => [`/${field}`, bindingSchemaRule])),
   })
   const bindingsRules: CompareRules = {
     kind: "bindings",
     $: allUnclassified,
     compare: refsCompareResolver,
+    ...ext,
     "/*": protocolRules(),
     ...Object.fromEntries(
       Object.entries(bindingSchemaFields).map(([protocol, fields]) => [`/${protocol}`, protocolRules(fields)]),
@@ -140,7 +153,7 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     "/summary": { $: allAnnotation },
     "/description": { $: allAnnotation },
     "/tags": tagsRules,
-    "/externalDocs": annotationTree,
+    "/externalDocs": docObjectRules,
     "/bindings": { ...bindingsRules, $: effectiveField("bindings", allUnclassified) },
   }
 
@@ -319,14 +332,15 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     "/bindings": bindingsRules,
     "/security": securityRules,
     "/tags": tagsRules,
+    "/externalDocs": docObjectRules,
     ...ext,
   }
 
   const componentRule = (rules: CompareRules, classify: ClassifyRule = fixed([nonBreaking, breaking, breaking])) => ({
     ...rules,
     scope: CompareScopes.components,
-    // a component renamed with every reference repointed (ISSUE-78)
-    $: renameAware(classify),
+    // a component renamed with every reference repointed (ISSUE-78); a removed component is unclassified (POLICY-150)
+    $: removedComponent(renameAware(classify)),
   })
   // a map of components: classified when an entry of it is referenced, unclassified otherwise (ISSUE-143)
   const componentMap = (entry: CompareRules | ReturnType<typeof staticRules>): CompareRules => ({
@@ -340,13 +354,16 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     ...ext,
     // channels, channel messages and components renamed with every reference repointed (ISSUE-78, POLICY-100 / 101)
     referenceRenames: documentRenames,
+    // a change inside a component used only as branches of unions that accept the same values (POLICY-160) or as
+    // items of allOf schemas that merge to the same schema (ISSUE-478)
+    neutralComponentChange: combinerNeutralComponent(notMergeAllOf ? undefined : mergeRulesForDraft("2020-12")),
     // an operation without a `messages` list uses every message of its channel (POLICY-120)
     impliedReferences: operationChannelMessages,
     transform: [createFields("channels", "operations", "components", "servers")],
     "/asyncapi": { $: allAnnotation },
     "/id": { $: allAnnotation },
     "/defaultContentType": { $: fixed(allBreaking as ClassifyTuple) },
-    "/info": { ...annotationTree, "/tags": tagsRules },
+    "/info": { ...annotationTree, "/tags": tagsRules, "/externalDocs": docObjectRules },
     "/servers": { $: allAnnotation, "/*": serverRules },
     "/channels": {
       $: fixed([nonBreaking, breaking, breaking]),
@@ -363,21 +380,23 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
       ...ext,
       "/schemas": componentMap(staticRules(() => componentRule(payloadRules()))),
       "/messages": componentMap(componentRule(messageRules)),
-      "/messageTraits": componentMap(componentRule(messageTraitRules)),
+      "/messageTraits": componentMap(componentRule(traitComponentRules(messageTraitRules))),
+      // a removed component channel or map is unclassified (POLICY-150)
       "/channels": {
-        $: fixed([nonBreaking, breaking, breaking]),
+        $: removedComponent(fixed([nonBreaking, breaking, breaking])),
         mapping: renameMappingResolver(),
-        "/*": channelRules,
+        "/*": { ...channelRules, $: removedComponent(channelRules.$!) },
       },
       // a component operation is classified by the operations that reference it (decision §11.4, ISSUE-143); its
       // reply opens the opposite of their scopes
       "/operations": componentMap(componentRule(operationRules)),
-      "/operationTraits": componentMap(componentRule(operationTraitRules)),
+      "/operationTraits": componentMap(componentRule(traitComponentRules(operationTraitRules))),
       "/parameters": componentMap(componentRule(parameterRules)),
       "/correlationIds": componentMap(componentRule(correlationIdRules)),
       "/replies": componentMap(componentRule(replyRules)),
       "/replyAddresses": componentMap(componentRule(replyRules["/address"] as CompareRules)),
-      "/servers": { $: allAnnotation, "/*": serverRules },
+      // a removed component server or map is unclassified (POLICY-150)
+      "/servers": { $: removedComponent(allAnnotation), "/*": { ...serverRules, $: removedComponent(serverRules.$!) } },
       "/serverVariables": componentMap(componentRule(serverVariableRules, allAnnotation)),
       // bindings are unclassified wherever they are declared (POLICY-19, ISSUE-108)
       "/serverBindings": componentMap(componentRule(bindingsRules, allUnclassified)),
@@ -386,13 +405,14 @@ export const asyncApi3Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
       "/messageBindings": componentMap(componentRule(bindingsRules, allUnclassified)),
       // security schemes are classified as declared (ISSUE-101)
       "/securitySchemes": {
-        $: fixed([nonBreaking, breaking, breaking]),
+        $: securitySchemesMapRule,
         // a scheme renamed with every requirement repointed: one rename diff here (POLICY-100 / 101)
         mapping: renameMappingResolver(),
         "/*": schemeRules,
       },
-      "/externalDocs": annotationTree,
-      "/tags": { ...annotationTree, "/*": annotationTree },
+      // a removed component entry is unclassified (POLICY-150)
+      "/externalDocs": { ...annotationTree, "/*": { ...annotationTree, $: removedComponent(allAnnotation) } },
+      "/tags": { ...annotationTree, "/*": { ...annotationTree, $: removedComponent(allAnnotation) } },
       // unknown component maps; the `/*` rule is merged into every map above, so it carries no extension prefix rule:
       // `x-*` keys inside a components map are map entries (POLICY-46), only those of `components` itself are
       // extensions

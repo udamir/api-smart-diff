@@ -1,10 +1,16 @@
+import { combinerNeutralComponent } from "../jsonSchema/jsonSchema.union"
+import { mergeRulesForDraft } from "../jsonSchema/jsonSchema.transform"
 import {
+  apiKeyNameClassifier,
   caseInsensitiveValue,
   componentOf,
+  mediaTypeRemoveClassifier,
   mediaTypeRenameClassifier,
   responseRemoveClassifier,
   responseRenameClassifier,
   componentRule,
+  removedComponent,
+  removedSecurityScheme,
   fixed,
   isIgnoredHeaderParameter,
   queryOnly,
@@ -65,7 +71,9 @@ import {
   responseChangeAnnotation,
 } from "./openapi3.annotate"
 import {
+  attributedParameterOrigin,
   createPathItemsTransform,
+  movedOperationOrigin,
   transformExample,
   transformOperation,
   transformParameterItem,
@@ -87,14 +95,15 @@ import {
   componentMappingResolver,
   responsesMappingResolver,
 } from "./openapi3.mapping"
-import { refsCompareResolver, SCHEMA_KIND, valueCompareResolver } from "../jsonSchema"
+import { acceptsEverything, refsCompareResolver, SCHEMA_KIND, valueCompareResolver } from "../jsonSchema"
 import type { OpenApi3RulesOptions } from "./openapi3.types"
-import type { ClassifyRule, CompareRules, CompareScope, DiffTypeClassifier, MappingResolver } from "../types"
+import type { ClassifyRule, CompareRules, CompareScope, DiffType, DiffTypeClassifier, MappingResolver } from "../types"
 import { openApiSchemaRules } from "./openapi3.schema"
 import { enumMappingResolver } from "../jsonSchema"
 import { openApiProfile } from "./openapi3.profile"
 import { isObject, isString } from "../utils"
 import { openApiRenames, repointedOpenApiReference } from "./openapi3.utils"
+import { wireItemsRules, wireRule, wireTypeRules } from "./openapi3.wire"
 
 const paramRule = (classify: ClassifyRule) => ({ $: classify, annotate: parameterChangeAnnotation })
 const documentAnnotationRule: CompareRules = { $: allAnnotation, annotate: documentChangeAnnotation }
@@ -158,6 +167,7 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
   const parameterRules = (scope: CompareScope): CompareRules => ({
     scope,
     kind: "parameter",
+    origin: attributedParameterOrigin,
     annotate: parameterChangeAnnotation,
     compare: refsCompareResolver,
     transform: [...referenceOverride, transformParameterItem],
@@ -165,14 +175,15 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
     "/name": paramRule(parameterNameClassifyRule),
     "/in": paramRule(fixed([nonBreaking, breaking, breaking])),
     // a parameter switching between `schema` and `content` changes its serialization: breaking either way
+    // the type, items and nullable of a parameter schema are read on the wire, by what the serialized text accepts
+    // (POLICY-162, ISSUE-472)
     "/schema": staticRules(() => ({
       ...schemaRules,
       kind: SCHEMA_KIND,
       $: fixed(allBreaking as any),
-      "/type": {
-        ...(schemaRules["/type"] as CompareRules),
-        $: paramSchemaTypeClassifyRule,
-      },
+      "/type": wireTypeRules(schemaRules["/type"] as CompareRules, paramSchemaTypeClassifyRule),
+      "/items": wireItemsRules(schemaRules["/items"]) as CompareRules,
+      ...(schemaRules["/nullable"] ? { "/nullable": wireRule(schemaRules["/nullable"] as CompareRules) } : {}),
     })),
     "/content": contentRules,
     "/explode": paramRule(parameterExplodeClassifyRule),
@@ -194,6 +205,7 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
   // ISSUE-133); a `$ref` parameter is checked by `paramClassifyRule`
   const ignoredParameterRules: CompareRules = {
     kind: "parameter",
+    origin: attributedParameterOrigin,
     $: allAnnotation,
     annotate: parameterChangeAnnotation,
     "/**": { $: allAnnotation, annotate: parameterChangeAnnotation },
@@ -278,7 +290,7 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
       annotate: contentChangeAnnotation,
       $: allAnnotation,
     },
-    $: fixed([nonBreaking, breaking, mediaTypeRenameClassifier]),
+    $: fixed([nonBreaking, mediaTypeRemoveClassifier, mediaTypeRenameClassifier]),
     compare: refsCompareResolver,
     ...ext,
     "/schema": staticRules(() => schemaRule()),
@@ -376,6 +388,7 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
   })
 
   const operationRules = (direction: Direction): CompareRules => ({
+    origin: movedOperationOrigin,
     annotate: pathMethodChangeAnnotation,
     $: fixed([nonBreaking, breaking, unclassified]),
     transform: [transformOperation],
@@ -444,7 +457,8 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
     "/summary": { $: allAnnotation, annotate: pathItemChangeAnnotation },
     "/description": { $: allAnnotation, annotate: pathItemChangeAnnotation },
     "/servers": serversRules,
-    "/parameters": parametersRules(direction.request),
+    // a path-level list, not an operation (the `/*` operation rules are merged into it)
+    "/parameters": { ...parametersRules(direction.request), annotate: serversChangeAnnotation },
     ...(profile.additionalOperations
       ? {
           "/additionalOperations": {
@@ -453,7 +467,14 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
             ...ext,
           },
         }
-      : {}),
+      : // not a field of a path item before 3.2, so not an operation either (ISSUE-445)
+        {
+          "/additionalOperations": {
+            $: allUnclassified,
+            annotate: pathItemChangeAnnotation,
+            "/**": { $: allUnclassified },
+          },
+        }),
     "/*": operationRules(direction),
     // a path item allows extensions next to its operations (ISSUE-54)
     ...ext,
@@ -504,12 +525,18 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
 
   const securitySchemeRules: CompareRules = {
     // a renamed scheme (identical definition, requirements repointed) is an annotation (ISSUE-78)
-    $: scheme([nonBreaking, nonBreaking, ({ before, after }) => (before.key !== after.key ? annotation : breaking)]),
+    // a removed scheme is unclassified unless a requirement still names it (POLICY-150); then it is breaking: clients
+    // no longer learn how to authenticate for a requirement that shows no change (POLICY-163, ISSUE-471)
+    $: scheme([
+      nonBreaking,
+      removedSecurityScheme(breaking),
+      ({ before, after }) => (before.key !== after.key ? annotation : breaking),
+    ]),
     compare: refsCompareResolver,
     transform: referenceOverride,
     "/type": { $: scheme([breaking, nonBreaking, breaking]) },
     "/description": { $: allAnnotation },
-    "/name": { $: scheme([breaking, nonBreaking, breaking]) },
+    "/name": { $: scheme([breaking, nonBreaking, apiKeyNameClassifier(breaking)]) },
     "/in": { $: scheme([breaking, nonBreaking, breaking]) },
     // HTTP authentication scheme names are case-insensitive (RFC 9110 §11.1; ISSUE-77)
     "/scheme": { $: scheme([breaking, nonBreaking, caseInsensitiveValue(breaking)]) },
@@ -544,6 +571,11 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
     ...ext,
     // components and security schemes renamed with every reference repointed (ISSUE-78, POLICY-101)
     referenceRenames: openApiRenames,
+    // a change inside a component used only as branches of unions that accept the same values (POLICY-160) or as
+    // items of allOf schemas that merge to the same schema (ISSUE-478)
+    neutralComponentChange: combinerNeutralComponent(
+      options.notMergeAllOf ? undefined : mergeRulesForDraft(profile.schemaDraft),
+    ),
     // `paths`, `webhooks` and `components` present on one side only are compared entry by entry (ISSUE-160, ISSUE-68)
     transform: [
       createContainerAlignTransform(profile.webhooks ? ["paths", "webhooks", "components"] : ["paths", "components"]),
@@ -571,7 +603,7 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
       : {}),
     // every component is classified by the scopes that reference it, unreferenced components are unclassified
     // (decision §11.4; ISSUE-69: also responses, parameters, request bodies, headers, links, callbacks, path items and
-    // media types); a component removed after its usages were repointed to an identical one is non-breaking (POLICY-18)
+    // media types); a removed component is unclassified, its usages report the effects (POLICY-150)
     "/components": {
       $: fixed([nonBreaking, breaking, breaking]),
       transform: [transformComponents],
@@ -597,7 +629,11 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
         mapping: componentMappingResolver("parameters"),
         "/*": { ...parameterRules(CompareScopes.components), $: componentOf(paramClassifyRule) },
       },
-      "/examples": { $: allAnnotation, mapping: componentMappingResolver("examples"), "/*": exampleRules },
+      "/examples": {
+        $: allAnnotation,
+        mapping: componentMappingResolver("examples"),
+        "/*": { ...exampleRules, $: removedComponent(allAnnotation) },
+      },
       "/requestBodies": {
         $: fixed([nonBreaking, breaking, breaking]),
         mapping: componentMappingResolver("requestBodies"),
@@ -665,8 +701,21 @@ export const openapi3Rules = (options: OpenApi3RulesOptions = {}): CompareRules 
   return rules
 }
 
+// a schema accepting every value (`true`, `{}`) added or removed: a missing schema accepts any value too (ISSUE-450)
+const unlessAny =
+  (side: "before" | "after", type: DiffType): DiffTypeClassifier =>
+  (ctx) =>
+    acceptsEverything(ctx[side].value) ? annotation : type
+
 // a whole schema added or removed: narrowing a request, a guarantee for a response (6-tuple: replace stays breaking)
-const schemaPresenceRule: ClassifyRule = [breaking, nonBreaking, breaking, nonBreaking, breaking, breaking]
+const schemaPresenceRule: ClassifyRule = [
+  unlessAny("after", breaking),
+  unlessAny("before", nonBreaking),
+  breaking,
+  unlessAny("after", nonBreaking),
+  unlessAny("before", breaking),
+  breaking,
+]
 
 // `allowEmptyValue` / `allowReserved`: turning the permission off rejects values that were accepted before
 const breakingIfAfterTrueInverse: DiffTypeClassifier = (ctx) => (ctx.after.value ? nonBreaking : breaking)

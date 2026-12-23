@@ -136,3 +136,69 @@ describe("Block B9 — set-level normalization (ISSUE-153)", () => {
     expect(types(arr(), arr({ maxItems: 3 }))).toEqual([breaking])
   })
 })
+
+// ISSUE-460 (fixed): a change whose effect the finite value set of the schema (its `enum` / `const`, or every value of
+// a `boolean` / `null` type, filtered by the other keywords of the same schema) cancels is an annotation
+describe("Block B9 — finite value sets", () => {
+  const typed = (before: unknown, after: unknown) =>
+    compareJsonSchema(before, after, { metaKey }).diffs.map((d) => [d.path.join("/"), d.type])
+
+  it("B9.13 an enum listing every value of a boolean or null type is no change", () => {
+    for (const [type, values] of [
+      ["boolean", [true, false]],
+      ["null", [null]],
+      [
+        ["boolean", "null"],
+        [true, false, null],
+      ],
+    ]) {
+      expect(types({ type }, { type, enum: values })).toEqual([annotation])
+      expect(types({ type, enum: values }, { type })).toEqual([annotation])
+    }
+    // not every value: the enum narrows
+    expect(types({ type: "boolean" }, { type: "boolean", enum: [true] })).toEqual([breaking])
+  })
+
+  it("B9.14 an enum value the other keywords reject is no change, an accepted one keeps its class", () => {
+    expect(typed({ type: "number", enum: [1] }, { type: "number", enum: [1, "1"] })).toEqual([["enum/1", annotation]])
+    expect(typed({ maxLength: 1, enum: ["A"] }, { maxLength: 1, enum: ["A", "AB"] })).toEqual([["enum/1", annotation]])
+    expect(typed({ minimum: 2, enum: [3] }, { minimum: 2, enum: [1, 3] })).toEqual([["enum/0", annotation]])
+    expect(typed({ pattern: "^a", enum: ["a"] }, { pattern: "^a", enum: ["a", "ab", "b"] })).toEqual([
+      ["enum/1", nonBreaking],
+      ["enum/2", annotation],
+    ])
+  })
+
+  it("B9.15 a bound or a type every enumerated value satisfies is no change", () => {
+    expect(
+      types({ type: "string", enum: ["ab"], maxLength: 5 }, { type: "string", enum: ["ab"], maxLength: 2 }),
+    ).toEqual([annotation])
+    expect(
+      types({ type: "string", enum: ["ab"], maxLength: 5 }, { type: "string", enum: ["ab"], maxLength: 1 }),
+    ).toEqual([breaking])
+    expect(types({ type: "string", enum: ["A"] }, { type: ["string", "boolean"], enum: ["A"] })).toEqual([annotation])
+    // a const next to the enum (an allOf of an enum schema and a const)
+    expect(
+      types({ allOf: [{ type: "string", enum: ["a", "b"] }, { const: "a" }] }, { type: "string", const: "a" }),
+    ).toEqual(expect.arrayContaining([annotation]))
+    expect(
+      types({ allOf: [{ type: "string", enum: ["a", "b"] }, { const: "a" }] }, { type: "string", const: "a" }),
+    ).not.toContain(breaking)
+  })
+
+  it("B9.16 a keyword the reading does not evaluate leaves the class as it is", () => {
+    // a format, a combinator: not decided structurally
+    expect(
+      types({ type: "string", format: "email", enum: ["a"] }, { type: "string", format: "email", enum: ["a", "b"] }),
+    ).toEqual([nonBreaking])
+    // ISSUE-477: an enum branch whose values the other branches accept one by one leaves the union the same
+    // (POLICY-160), so this combinator is decided: the value "b" the first branch gains is already accepted
+    expect(
+      types({ anyOf: [{ enum: ["a"] }, { enum: ["b"] }] }, { anyOf: [{ enum: ["a", "b"] }, { enum: ["b"] }] }),
+    ).toEqual([annotation])
+    // a value no other branch accepts is a real widening
+    expect(
+      types({ anyOf: [{ enum: ["a"] }, { enum: ["b"] }] }, { anyOf: [{ enum: ["a", "c"] }, { enum: ["b"] }] }),
+    ).toEqual([nonBreaking])
+  })
+})

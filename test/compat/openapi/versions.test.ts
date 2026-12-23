@@ -1,4 +1,4 @@
-import { annotation, breaking, deprecated, nonBreaking } from "../../../src"
+import { annotation, breaking, deprecated, nonBreaking, unclassified } from "../../../src"
 import { type CompatCase, runCases } from "../../helpers/compat"
 
 // OpenAPI versions: `openapi` field changes, 3.0 <-> 3.1 <-> 3.2 cross-version comparisons (representation-only changes
@@ -188,7 +188,9 @@ const cases: CompatCase[] = [
     ],
     expect: [
       version("3.1.0"),
-      { at: ["components", "components/**"], action: "add", type: nonBreaking, optional: true, mentions: ["Pets"] },
+      // ISSUE-436: a component extracted from an identical inline value is unclassified, like a removed one (POLICY-150);
+      // the former expectation was non-breaking
+      { at: ["components", "components/**"], action: "add", type: unclassified, optional: true, mentions: ["Pets"] },
     ],
     // ISSUE-84 (fixed) (P8-OAS)
   },

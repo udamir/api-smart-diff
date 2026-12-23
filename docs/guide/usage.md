@@ -79,7 +79,7 @@ console.log(sections.join("\n\n"))
 
 ### Changes of one operation, or of one direction
 
-`diff.path` is the path in the before document (the after path for added nodes), so filtering by a path prefix selects a part of the API; `diff.scope` selects a direction.
+`diff.path` is the path in the before document (the after path for added nodes, the new key inside a renamed entry), so filtering by a path prefix selects a part of the API; `diff.scope` selects a direction.
 
 ```ts
 const pointer = (path: (string | number)[]) => "/" + path.map((s) => String(s).replace(/~/g, "~0").replace(/\//g, "~1")).join("/")

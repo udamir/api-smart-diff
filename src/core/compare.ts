@@ -13,14 +13,17 @@ import type {
   NestedCompareResult,
   NodeContext,
   Diff,
+  TrialBudget,
 } from "../types"
 import { deepCopy, getChildValue, getKeyValue, isArray, isObject, isPlainObject } from "../utils"
-import { diffFactory, convertDiffToMeta, isDeclarationOnly, unreportedDeclarationChanges } from "./diff"
+import { diffFactory, convertDiffToMeta, declarationKey, isDeclarationOnly, unreportedDeclarationChanges } from "./diff"
 import { objectMappingResolver, arrayMappingResolver, equalKeysShortcut } from "./mapping"
 import { CompareScopes } from "./constants"
 import { createSession } from "./session"
 import { type RuleView, cachedChildRules, resolveNodeRules, resolveScope, ruleView } from "./rules"
 import { checkUnchangedSubtree } from "./unchanged"
+import { anchorRefTargets, finishSourcePaths } from "./sourcePaths"
+import type { RefTarget } from "../types"
 
 const ROOT_KEY = "#"
 const isOwnEnumerable = Object.prototype.propertyIsEnumerable
@@ -42,6 +45,35 @@ interface MergedSlot {
 const push = (sink: DiffSink, diff: Diff, ctx: CompareContext) => {
   sink.diffs.push(diff)
   sink.contexts.push(ctx)
+  const { trial } = ctx.session
+  if (trial !== undefined) {
+    countTrialDiff(trial, ctx.session, diff)
+  }
+}
+
+// a diff of a bounded trial comparison (`TrialBudget`): abandons the trial once its budget is exceeded; an annotation
+// diff counts half (ISSUE-454)
+const countTrialDiff = (trial: TrialBudget, session: CompareSession, diff: Diff) => {
+  if (session.nominalNesting !== trial.nominalNesting) {
+    return
+  }
+  trial.count += diff.type === "annotation" ? 0.5 : 1
+  if (trial.count > trial.cap) {
+    throw trial
+  }
+}
+
+/** Whether a thrown value is the budget of a bounded trial comparison (never reported as a resolver error). */
+export const isTrialBudget = (error: unknown): error is TrialBudget =>
+  typeof error === "object" && error !== null && trialBudgets.has(error)
+
+const trialBudgets = new WeakSet<object>()
+
+/** A budget for a bounded trial comparison (see `TrialBudget`). */
+export const createTrialBudget = (cap: number, session: CompareSession): TrialBudget => {
+  const budget: TrialBudget = { count: 0, cap, nominalNesting: session.nominalNesting }
+  trialBudgets.add(budget)
+  return budget
 }
 
 // stores under document keys (new hidden classes on every call) live in these helpers, so their changing inline caches
@@ -120,6 +152,7 @@ const childContext = (
       ? ctx.scope
       : resolveScope(childRules, ctx.scope, { key, path: rulePath, value: ruleValue })
   const kind = view.kind
+  const declared = view.origin
 
   // both node contexts have one shape (`origin` present, possibly undefined) so property access stays monomorphic
   const bSource = before.source
@@ -134,7 +167,9 @@ const childContext = (
       up: before,
       scope,
       source: bkey !== undefined ? childValue(bSource, bkey) : undefined,
-      origin: before.origin ? [...before.origin, bkey ?? key] : undefined,
+      origin:
+        (declared !== undefined && bkey !== undefined ? declared(before, bkey, bValue) : undefined) ??
+        (before.origin ? [...before.origin, bkey ?? key] : undefined),
       kind,
     },
     after: {
@@ -146,7 +181,9 @@ const childContext = (
       up: after,
       scope,
       source: akey !== undefined ? childValue(aSource, akey) : undefined,
-      origin: after.origin ? [...after.origin, akey ?? key] : undefined,
+      origin:
+        (declared !== undefined && akey !== undefined ? declared(after, akey, aValue) : undefined) ??
+        (after.origin ? [...after.origin, akey ?? key] : undefined),
       kind,
     },
     rules: childRules,
@@ -294,6 +331,9 @@ const enterNode = (
     try {
       compared = rules.compare.call(ctx.rules, ctx)
     } catch (error) {
+      if (isTrialBudget(error)) {
+        throw error
+      }
       session.report({
         kind: "compare",
         message: `Compare resolver error: ${error instanceof Error ? error.message : String(error)}`,
@@ -326,12 +366,16 @@ const enterNode = (
   if (bIsObject && aIsObject) {
     const bContainer = before as Record<string | number, unknown>
     const aContainer = after as Record<string | number, unknown>
-    // a container already being compared higher up the current path (cyclic object graph): treated as unchanged
-    // (a short array: paths are shallow, and a linear scan of it is cheaper than a set)
+    // a pair of containers already being compared higher up the current path (cyclic object graph): treated as
+    // unchanged. Only the pair: one side met again while the other goes on (a recursion repointed on one side) is
+    // compared, and the pairs of two finite graphs are finite (ISSUE-441). (A short array of pairs: paths are shallow,
+    // and a linear scan of it is cheaper than a set.)
     const { pathStack } = session
-    if (pathStack.includes(bContainer) || pathStack.includes(aContainer)) {
-      write(slot, mergedValue(ctx, ctx.after, after))
-      return
+    for (let i = 0; i < pathStack.length; i += 2) {
+      if (pathStack[i] === bContainer && pathStack[i + 1] === aContainer) {
+        write(slot, mergedValue(ctx, ctx.after, after))
+        return
+      }
     }
     pathStack.push(bContainer, aContainer)
     return openContainer(ctx, bContainer, aContainer, slot, sink, hint)
@@ -354,7 +398,9 @@ const acceptResolved = (ctx: CompareContext, compared: CompareResult, slot: Merg
     const diff = diffs[i]
     const diffCtx = contexts?.[i] ?? ctx
     if (!declarationOnly || !isDeclarationOnly(diff, diffCtx)) {
-      push(sink, diff, diffCtx)
+      // not counted for a trial budget: the nested walks that produced these diffs counted them
+      sink.diffs.push(diff)
+      sink.contexts.push(diffCtx)
     } else if (diff.path.length === ctx.before.path.length) {
       rootSuppressed = true
     }
@@ -875,6 +921,8 @@ export interface NestedCompareOptions {
   origin?: { before: JsonPath; after: JsonPath }
   // scope for the nested root (default: inherited)
   scope?: CompareScope
+  // with `sourcePaths`: the `$ref` targets the nested values are (where they are written)
+  targets?: { before: RefTarget | undefined; after: RefTarget | undefined }
 }
 
 /**
@@ -920,6 +968,9 @@ export const compareNested = (
     options: ctx.options,
     scope,
     session: ctx.session,
+  }
+  if (nested.targets) {
+    anchorRefTargets(ctx.session, rootCtx, nested.targets.before, nested.targets.after)
   }
   return runCompare(rootCtx)
 }
@@ -976,6 +1027,11 @@ export const createRootContext = (
   if (!context.before && !context.after) {
     aNode.path = bNode.path
   }
+  const state = session.sourcePaths
+  if (state) {
+    state.roots.before = bNode.root
+    state.roots.after = aNode.root
+  }
   return {
     before: bNode,
     after: aNode,
@@ -1002,6 +1058,79 @@ export const withDefaults = <T extends CompareOptions>(
   return result
 }
 
+/**
+ * Readies a session for the second pass of a call (POLICY-60): the state of the walk is reset and `keepAtUsage` set,
+ * while what does not depend on it is kept: the per-document caches (usage index, references, allOf mergers, unchanged
+ * subtrees, resolved references) and the cached `$ref` results that left no change in `unreported` to the
+ * declaration (the second pass would compute them again, identically). Only for a first pass that reported no error
+ * (a reused result would not report its errors again).
+ */
+const prepareSecondPass = (session: CompareSession, unreported: Set<string>): void => {
+  for (const [key, entry] of session.refResults) {
+    const { suppressedDiffs, suppressedContexts } = entry
+    // a result without diffs is reused without replaying its suppressed diffs: kept only when it has none
+    let reusable = !!entry.diffs.length || !!entry.rootMergeMeta || !suppressedDiffs.length
+    for (let k = 0; reusable && k < suppressedDiffs.length; k++) {
+      reusable = !unreported.has(declarationKey(suppressedDiffs[k].action, suppressedContexts[k]))
+    }
+    if (!reusable) {
+      session.refResults.delete(key)
+    }
+  }
+  session.refStack.before.clear()
+  session.refStack.after.clear()
+  session.refPairs.clear()
+  session.pathStack.length = 0
+  session.aliases = new WeakSet()
+  session.diffCount = 0
+  session.declarationOnly = 0
+  session.suppressedDiffs = []
+  session.suppressedContexts = []
+  session.nominalDiffs = 0
+  session.nominalNesting = 0
+  session.trial = undefined
+  session.keepAtUsage = unreported
+}
+
+/**
+ * A diff inside a renamed entry (a renamed path, component, channel, message, response code, header, …: an object key
+ * the mapping paired with another key) is reported with the after key, where `merged` holds the entry (owner decision 5,
+ * ISSUE-481); `origin.before` keeps its path in the before document. Rewritten once the diffs are final: the walk, the
+ * usage checks and the `$ref` result cache read the before paths. A segment is rewritten where the diff path follows
+ * the before path of its context and the before and after keys of that node are different strings (array indices keep
+ * the before index; a branch of a reordered `oneOf` / `anyOf` already has its after index).
+ */
+const afterKeysInRenamedEntries = (diffs: Diff[], contexts: CompareContext[]): void => {
+  for (let d = 0; d < diffs.length; d++) {
+    const ctx = contexts[d]
+    const bPath = ctx.before.path
+    const aPath = ctx.after.path
+    if (bPath === aPath) {
+      continue
+    }
+    const diff = diffs[d]
+    const path = diff.path
+    let rewritten: JsonPath | undefined
+    const length = Math.min(path.length, bPath.length, aPath.length)
+    for (let i = 0; i < length; i++) {
+      const key = path[i]
+      const bKey = bPath[i]
+      const aKey = aPath[i]
+      if (key !== bKey && key !== aKey) {
+        break
+      }
+      if (key === bKey && bKey !== aKey && typeof bKey === "string" && typeof aKey === "string") {
+        rewritten ??= [...path]
+        rewritten[i] = aKey
+      }
+    }
+    if (rewritten) {
+      diff.origin ??= { before: path, after: rewritten }
+      diff.path = rewritten
+    }
+  }
+}
+
 export const compare: CompareEngine = (before, after, options = {}, context = {}): CompareResult => {
   let session = createSession(options)
   let result = runCompare(createRootContext(before, after, options, session, context))
@@ -1009,11 +1138,20 @@ export const compare: CompareEngine = (before, after, options = {}, context = {}
   // (POLICY-60): the second pass knows which changes those are; with consistent pairing it is rarely needed
   const unreported = unreportedDeclarationChanges(session, result.diffs, result.contexts)
   if (unreported) {
-    session = createSession(options)
-    session.keepAtUsage = unreported
+    if (session.reportCount === 0) {
+      prepareSecondPass(session, unreported)
+    } else {
+      // (the errors are reported again by the second pass, as by the first)
+      session = createSession(options)
+      session.keepAtUsage = unreported
+    }
     result = runCompare(createRootContext(before, after, options, session, context))
   }
   const { diffs, merged, rootMergeMeta } = result
+  afterKeysInRenamedEntries(diffs, result.contexts)
+  if (session.sourcePaths) {
+    finishSourcePaths(session, diffs, result.contexts)
+  }
 
   return {
     diffs,

@@ -19,6 +19,7 @@ import {
   describePath,
   extensionChangeAnnotation,
   fallbackAnnotation,
+  followRefs,
   FREE_TEXT_LENGTH,
   formatParam,
   isFreeTextKey,
@@ -26,7 +27,7 @@ import {
   renamedEntryOf,
   ruleView,
 } from "../core"
-import { jsonSchemaAnnotations, keywordValues, resolveRef, SCHEMA_KIND, schemaContainer } from "../jsonSchema"
+import { jsonSchemaAnnotations, keywordValues, SCHEMA_KIND, schemaContainer } from "../jsonSchema"
 import { getKeyValue, getStringValue, isArray, isObject, isString } from "../utils"
 
 const openApiAnnotations = {
@@ -237,7 +238,8 @@ const serverName = (root: unknown, path: JsonPath): string | undefined => {
 }
 
 const parameterName = (root: unknown, path: JsonPath): string | undefined => {
-  const parameter = resolveRef(getKeyValue(root, ...path), root)
+  // the document alone: a chain of local references (`followRefs` without a session)
+  const parameter = followRefs(getKeyValue(root, ...path), undefined, "before", root)
   const name = getStringValue(parameter, "name")
   const location = getStringValue(parameter, "in")
   return name === undefined ? undefined : location ? `${location} parameter \`${name}\`` : `parameter \`${name}\``
@@ -375,7 +377,12 @@ const locateFrom = (start: NodeContext | undefined, ctx?: CompareContext): OpenA
         }
         break
       case "parameter": {
-        const param = resolveRef(node.value, node.root)
+        const param = followRefs(
+          node.value,
+          ctx?.session,
+          node.root === ctx?.before.root ? "before" : "after",
+          node.root,
+        )
         location.parameter = { in: getStringValue(param, "in"), name: getStringValue(param, "name") ?? String(key) }
         break
       }
@@ -399,6 +406,21 @@ const locateFrom = (start: NodeContext | undefined, ctx?: CompareContext): OpenA
   const renamed = ctx && component && component.node !== start ? renamedEntryOf(ctx, component.node) : undefined
   if (component && renamed) {
     location.renamed = { kind: component.kind, ...renamed }
+    // walked on the before side (a removal): the component is named by its new key there too (ISSUE-439)
+    const from = component.name
+    if (from !== renamed.name) {
+      location.component = { ...component, name: renamed.name }
+      const kind = component.kind
+      if (kind === "schemas" && location.componentName === from) {
+        location.componentName = renamed.name
+      } else if (kind === "requestBodies" && location.requestBodyName === from) {
+        location.requestBodyName = renamed.name
+      } else if (kind === "headers" && location.headerName === from) {
+        location.headerName = renamed.name
+      } else if (kind === "responses" && location.responseCode === from) {
+        location.responseCode = renamed.name
+      }
+    }
   }
   return location
 }
@@ -608,7 +630,10 @@ export const documentChangeAnnotation: ChangeAnnotationResolver = (diff, ctx) =>
   return t(action, { text, ...valuesOf(diff, ctx, path[path.length - 1]) })
 }
 
-/** The entries of a list of servers added or removed as a whole, at the root, a path item or an operation. */
+/**
+ * The entries of a list added or removed as a whole, named with its owner: servers at the root, a path item or an
+ * operation; the path-level parameters of a path item (ISSUE-439: "[Added] parameters `id` to path `/pets/{id}`").
+ */
 export const serversChangeAnnotation: ChangeAnnotationResolver = (diff, ctx) => {
   const { action, path } = diff
   const key = path[path.length - 1]
@@ -836,7 +861,8 @@ export const contentChangeAnnotation: ChangeAnnotationResolver = (diff, ctx) => 
   if (location.contentType && location.contentType !== key) {
     const examples = key === "examples" ? entriesText(diff, ctx, key) : undefined
     return t(action, {
-      text: examples ?? t("annotation", { key }),
+      // the schema is no annotation keyword, also where its change is classified as one (ISSUE-450)
+      text: examples ?? t(key === "schema" ? "keyword" : "annotation", { key }),
       target: contentTarget(location),
       ...(examples ? {} : valuesOf(diff, ctx, key)),
     })

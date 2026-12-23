@@ -38,6 +38,7 @@ Candidates are paired one to one: a matching set of references first, then the m
 - A rename of a component, security scheme, channel or message is an `annotation`: the API is the same, only a name changed (a rename of a definition nothing references is `unclassified`, like every change of an unreferenced component). A renamed path template parameter is `non-breaking`; a response code renamed to its range is breaking from `200` to `2XX` (clients lose the exact code) and non-breaking from `2XX` to `200`.
 - The repointed references are **no change**.
 - The old and the new definition are compared, so a change made together with the rename is reported and classified on its own, at the declaration and at the usages, and its description names both keys: ``[Added] required status to `name` in schema component `Animal` (renamed from `Pet`)``.
+- A change inside a renamed entry is reported at the new key (`path` `components/schemas/Animal/required/0`), where `merged` holds it, with the old location in `origin.before` (`components/schemas/Pet/required/0`).
 - Containers inside a renamed entry are named with both keys too: ``in payload of message `registration` (renamed from `signup`) in channel `userSignup` ``.
 
 See the [component rename](/examples/#component-renamed) and [channel rename](/examples/#asyncapi-3-0-channel-renamed) examples.

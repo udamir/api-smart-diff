@@ -1,6 +1,6 @@
 import type { JsonPath } from "json-crawl"
 
-import type { CompareContext, CompareResolver, NodeContext } from "../types"
+import type { CompareContext, CompareResolver, CompareSide, NodeContext } from "../types"
 import type { JsonSchemaDraft } from "../jsonSchema"
 import type { OpenApiVersion } from "./openapi3.types"
 import { isObject, isString } from "../utils"
@@ -8,8 +8,8 @@ import {
   type ReferenceSite,
   type RenameableMap,
   type StringReference,
-  deepEqual,
   findRenames,
+  followRefs,
   localReferenceSites,
   pointerOfPath,
   renamesIn,
@@ -151,17 +151,18 @@ export const perDocument = <T>(ctx: CompareContext, name: string, root: unknown,
   return byRoot.get(root) as T
 }
 
-const resolveLocal = (value: unknown, root: unknown, depth = 0): unknown => {
-  if (!isObject(value) || !isString(value.$ref) || !value.$ref.startsWith("#/") || depth > 16) {
-    return value
-  }
-  let target: unknown = root
-  for (const step of value.$ref.slice(2).split("/")) {
-    const key = step.replace(/~1/g, "/").replace(/~0/g, "~")
-    target = isObject(target) ? target[key] : undefined
-  }
-  return target === undefined ? value : resolveLocal(target, root, depth + 1)
-}
+/**
+ * Resolves a value of one side to the object it stands for, following a chain of references (`followRefs`; with the
+ * session of `ctx`, also into `externalSources`): parameters, request bodies, headers and path items are identified
+ * and classified by that object, never by the reference object (ISSUE-431).
+ */
+export const refResolver =
+  (ctx: CompareContext | undefined, side: CompareSide) =>
+  (value: unknown): unknown =>
+    followRefs(value, ctx?.session, side, ctx?.[side].root, ctx?.session?.base[side])
+
+// the document alone (no session): local references only
+const resolveLocal = (value: unknown, root: unknown): unknown => followRefs(value, undefined, "before", root)
 
 /**
  * Every operation of a document (paths, webhooks, `components.pathItems`, callbacks, 3.2 `additionalOperations`)
@@ -372,59 +373,6 @@ export const componentRenames = (ctx: CompareContext, kind: string): Map<string,
   perDocument(ctx, `component-renames:${kind}`, ctx.before.root, () =>
     renamesIn(openApiRenames(ctx), ["components", kind]),
   )
-
-/** Every local `$ref` string of a document (normalized to `#/...`). */
-export const localReferences = (ctx: CompareContext, root: unknown): Set<string> =>
-  perDocument(ctx, "local-refs", root, () => {
-    const refs = new Set<string>()
-    const seen = new Set<unknown>()
-    const stack: unknown[] = [root]
-    while (stack.length) {
-      const value = stack.pop()
-      if (!isObject(value) || seen.has(value)) {
-        continue
-      }
-      seen.add(value)
-      if (isString(value.$ref) && value.$ref.startsWith("#")) {
-        refs.add(value.$ref)
-      }
-      for (const child of Array.isArray(value) ? value : Object.values(value)) {
-        if (isObject(child)) {
-          stack.push(child)
-        }
-      }
-    }
-    return refs
-  })
-
-const pointerStep = (key: string) => key.replace(/~/g, "~0").replace(/\//g, "~1")
-
-/**
- * POLICY-18 decided (b): a component removed after every usage was repointed to an added component with the same
- * content changes no resolved request or response; the usages report any difference themselves.
- */
-export const isRepointedComponent = (ctx: CompareContext): boolean => {
-  const { before, after } = ctx
-  const path = before.path
-  if (path.length !== 3 || path[0] !== "components" || !isString(path[1]) || !isString(path[2])) {
-    return false
-  }
-  const kind = path[1]
-  const name = path[2]
-  const bKind = getObjectKey(getObjectKey(before.root, "components"), kind)
-  const aKind = getObjectKey(getObjectKey(after.root, "components"), kind)
-  if (!isObject(bKind) || !isObject(aKind)) {
-    return false
-  }
-  const pointer = (key: string) => `#/components/${pointerStep(kind)}/${pointerStep(key)}`
-  const aRefs = localReferences(ctx, after.root)
-  if (aRefs.has(pointer(name))) {
-    return false
-  }
-  return Object.keys(aKind).some(
-    (other) => !(other in bKind) && aRefs.has(pointer(other)) && deepEqual(bKind[name], aKind[other]),
-  )
-}
 
 /**
  * A discriminator mapping value or a link `operationRef` repointed only because the entry it names was renamed: no

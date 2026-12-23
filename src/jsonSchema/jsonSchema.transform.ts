@@ -1,12 +1,21 @@
 import { type MergeOptions, type MergeRules, type Merger, createMerger, jsonSchemaMergeRules } from "allof-merge"
 
 import { createEmptyCombiner, mergeAllOfSibling, mergeCombinarySibling, mergeRefSibling } from "./jsonSchema.utils"
-import { collapseTypeBranches, coversAllTypes, isUnsatisfiable, withoutDefaultValues } from "./jsonSchema.semantics"
+import {
+  acceptsEverything,
+  collapseTypeBranches,
+  coversAllTypes,
+  isUnsatisfiable,
+  withoutDefaultValues,
+} from "./jsonSchema.semantics"
 import type { CompareContext, CompareSession, CompareTransformResolver, TransformResolver } from "../types"
 import type { JsonSchemaDraft } from "./jsonSchema.types"
 import { jsonSchemaAllowedSibling } from "./jsonSchema.consts"
 import { isArray, isPlainObject, isString } from "../utils"
 import { isRefNode, ownValue } from "../own"
+import { followRefs } from "../core/ref"
+import { isCyclicRef, markInlined, recordAllOfInlined } from "./jsonSchema.resolver"
+import { recordMerge } from "../core/sourcePaths"
 
 export const valuesTransformation = <T = unknown>(
   values: Record<"before" | "after", T>,
@@ -27,29 +36,40 @@ const isPlainRef = (value: Record<string, unknown>) => {
 
 export const transformJsonSchemaCombiners =
   (allowedSibling = jsonSchemaAllowedSibling): CompareTransformResolver =>
-  (before, after) => {
+  (before, after, ctx?: CompareContext) => {
     if (!isPlainObject(before) || !isPlainObject(after)) {
       return [before, after]
     }
 
     // a combinator of single-type branches facing a schema without one is the schema with the type list (ISSUE-98)
-    const values = { before: collapseCombiner(before, after), after: collapseCombiner(after, before) }
+    const values = {
+      before: collapseCombiner(before, after, ctx, "before"),
+      after: collapseCombiner(after, before, ctx, "after"),
+    }
 
-    valuesTransformation(values, (value) => {
-      if ("oneOf" in value) {
-        return mergeCombinarySibling(value, "oneOf", allowedSibling)
-      }
-      if ("anyOf" in value) {
-        return mergeCombinarySibling(value, "anyOf", allowedSibling)
+    const combine = (value: Record<string, unknown>, side: "before" | "after") => {
+      for (const combiner of ["oneOf", "anyOf"]) {
+        if (combiner in value) {
+          // the keywords next to a combinator are not lifted into the branches when a branch is a reference closing a
+          // cycle: compared as written, that branch would carry the lifted keywords at a path no document has, and
+          // merged, it would inline its target again at every level (ISSUE-440)
+          return ctx && hasCyclicBranch(ctx, side, value[combiner])
+            ? value
+            : mergeCombinarySibling(value, combiner, allowedSibling)
+        }
       }
       if ("allOf" in value) {
-        return mergeAllOfSibling(value, allowedSibling)
+        // a self-reference in the allOf is compared as written, its siblings where they are (ISSUE-421)
+        return ctx && hasCyclicAllOfItem(ctx, side, value) ? value : mergeAllOfSibling(value, allowedSibling)
       }
       if ("$ref" in value) {
-        return mergeRefSibling(value, allowedSibling)
+        // a self-reference with sibling keywords is not turned into an allOf the merge would inline (ISSUE-421)
+        return ctx && isCyclicRef(ctx, side, value.$ref) ? value : mergeRefSibling(value, allowedSibling)
       }
       return value
-    })
+    }
+    values.before = combine(values.before, "before")
+    values.after = combine(values.after, "after")
 
     // a plain reference facing a combinator is not wrapped into one (ISSUE-320): the `$ref` resolver compares its
     // target, which is normalized against the combinator at that point
@@ -57,31 +77,71 @@ export const transformJsonSchemaCombiners =
       if (prop in values.before && !("oneOf" in values.after || "anyOf" in values.after)) {
         return isPlainRef(values.after)
           ? [values.before, values.after]
-          : [values.before, createEmptyCombiner(values.after, prop, allowedSibling)]
+          : [values.before, createEmptyCombiner(values.after, prop, allowedSibling, branchCount(values.before[prop]))]
       }
       if (prop in values.after && !("oneOf" in values.before || "anyOf" in values.before)) {
         return isPlainRef(values.before)
           ? [values.before, values.after]
-          : [createEmptyCombiner(values.before, prop, allowedSibling), values.after]
+          : [createEmptyCombiner(values.before, prop, allowedSibling, branchCount(values.after[prop])), values.after]
       }
     }
 
     return [values.before, values.after]
   }
 
-// collapsed only against a schema that admits several types itself (a type list, or an OpenAPI 3.0 nullable type), or
-// where the branches together admit every type: against a single type the branches stay branches (a type wrapped
-// into a oneOf is reported as an added branch)
-const collapseCombiner = (value: Record<string, unknown>, other: Record<string, unknown>) => {
+// a branch that is a reference closing a cycle at this node
+const hasCyclicBranch = (ctx: CompareContext, side: "before" | "after", list: unknown): boolean =>
+  isArray(list) && list.some((item) => isRefNode(item) && isCyclicRef(ctx, side, item.$ref, true))
+
+const branchCount = (list: unknown) => (isArray(list) ? list.length : 1)
+
+// an allOf item that is a reference closing a cycle at this node (`allOf: [{ $ref: <ancestor> }, ...]`)
+const hasCyclicAllOfItem = (ctx: CompareContext, side: "before" | "after", value: unknown): boolean => {
+  const allOf = isPlainObject(value) ? value.allOf : undefined
+  return isArray(allOf) && allOf.some((item) => isRefNode(item) && isCyclicRef(ctx, side, item.$ref))
+}
+
+// the branches with a plain `$ref` branch read as its target (`oneOf: [{ $ref: C }, { type: "null" }]` collapses like
+// the inline object, ISSUE-451); a reference closing a cycle stays a reference
+const withRefBranchesResolved = (
+  value: Record<string, unknown>,
+  combiner: "anyOf" | "oneOf",
+  ctx: CompareContext | undefined,
+  side: "before" | "after",
+): Record<string, unknown> => {
+  const list = value[combiner]
+  if (!ctx || !isArray(list) || !list.some((branch) => isRefNode(branch) && isPlainRef(branch))) {
+    return value
+  }
+  const branches = list.map((branch) => {
+    if (!isRefNode(branch) || !isPlainRef(branch) || isCyclicRef(ctx, side, branch.$ref, true)) {
+      return branch
+    }
+    const target = followRefs(branch, ctx.session, side, ctx[side].root)
+    return isPlainObject(target) && !isRefNode(target) ? target : branch
+  })
+  return { ...value, [combiner]: branches }
+}
+
+// collapsed only against a schema that admits several types itself (a type list, an OpenAPI 3.0 nullable type, or a
+// schema that accepts every value, ISSUE-419), or where the branches together admit every type: against a single type
+// the branches stay branches (a type wrapped into a oneOf is reported as an added branch)
+const collapseCombiner = (
+  value: Record<string, unknown>,
+  other: Record<string, unknown>,
+  ctx: CompareContext | undefined,
+  side: "before" | "after",
+) => {
   if ("oneOf" in other || "anyOf" in other || !("anyOf" in value || "oneOf" in value)) {
     return value
   }
-  const collapsed = collapseTypeBranches(value, "anyOf" in value ? "anyOf" : "oneOf")
+  const combiner = "anyOf" in value ? "anyOf" : "oneOf"
+  const collapsed = collapseTypeBranches(withRefBranchesResolved(value, combiner, ctx, side), combiner)
   if (!collapsed) {
     return value
   }
   const types = isArray(other.type) ? other.type.length : isString(other.type) ? 1 + +(other.nullable === true) : 0
-  return types > 1 || coversAllTypes(collapsed.type) ? collapsed : value
+  return types > 1 || coversAllTypes(collapsed.type) || acceptsEverything(other) ? collapsed : value
 }
 
 export const createFields =
@@ -297,6 +357,13 @@ export const mergeRulesForDraft = (version: JsonSchemaDraft): MergeRules => {
 
 const MERGER_CACHE_KEY = "allof-mergers"
 
+// a plain reference to a resolvable target that does not close a cycle at this node
+const isMergeableRef = (ctx: CompareContext, side: "before" | "after", value: unknown): boolean =>
+  isRefNode(value) &&
+  isPlainRef(value) &&
+  !!ctx.session.resolveNodeRef(side, ctx[side].root, value.$ref) &&
+  !isCyclicRef(ctx, side, value.$ref)
+
 // only a node that carries an allOf needs the merger; nested allOf nodes are merged when the walk reaches them
 const hasAllOf = (value: unknown): value is Record<string, unknown> => isPlainObject(value) && "allOf" in value
 
@@ -310,6 +377,7 @@ export const getSessionMerger = (
   root: unknown,
   rules: MergeRules,
   options: Pick<MergeOptions, "mergeRefSibling" | "mergeCombinarySibling"> = {},
+  sourceMap = false,
 ): Merger => {
   let mergers = session.caches.get(MERGER_CACHE_KEY) as WeakMap<object, Map<string, Merger>> | undefined
   if (!mergers) {
@@ -323,10 +391,13 @@ export const getSessionMerger = (
     mergers.set(key, byRules)
   }
   const { mergeRefSibling = true, mergeCombinarySibling = true } = options
-  const mergerKey = `${ruleSetId(rules)}|${mergeRefSibling}|${mergeCombinarySibling}`
+  // (a merger with `sourceMap` records where merged values come from: `sourcePaths` merges a node again with it)
+  const mergerKey = `${ruleSetId(rules)}|${mergeRefSibling}|${mergeCombinarySibling}${sourceMap ? "|map" : ""}`
   let merger = byRules.get(mergerKey)
   if (!merger) {
-    merger = createMerger({ source: root, rules, mergeCombinarySibling, mergeRefSibling })
+    merger = sourceMap
+      ? createMerger({ source: root, rules, mergeCombinarySibling, mergeRefSibling, sourceMap })
+      : createMerger({ source: root, rules, mergeCombinarySibling, mergeRefSibling })
     byRules.set(mergerKey, merger)
   }
   return merger
@@ -348,8 +419,29 @@ const ruleSetId = (rules: MergeRules): number => {
 // lifts them into the branches by the allowed-sibling list of the rule set, as for a written schema (ISSUE-149)
 const siblingOptions = { mergeCombinarySibling: false }
 
+// the merger of the same document, rules and options that records a source map (for source paths)
+const mapMerger = (session: CompareSession, document: unknown, rules: unknown): Merger =>
+  getSessionMerger(session, document, rules as MergeRules, siblingOptions, true)
+
 // a merged conjunction no value satisfies is the boolean schema `false` (POLICY-40: a response becoming unsatisfiable)
 const unsatisfiableAsFalse = (value: unknown) => (isUnsatisfiable(value) ? false : value)
+
+// the merged value of one side (with `sourcePaths` the merge is recorded, to be run again with a source map when a
+// location below the node is needed)
+const mergeSide = (
+  ctx: CompareContext,
+  side: "before" | "after",
+  value: unknown,
+  source: unknown,
+  rules: MergeRules,
+): unknown => {
+  const { session } = ctx
+  const output = getSessionMerger(session, source, rules, siblingOptions).merge(value, { source })
+  if (session.sourcePaths) {
+    recordMerge(session, ctx[side], mapMerger, rules, value, output, source)
+  }
+  return unsatisfiableAsFalse(output)
+}
 
 /**
  * Merges `allOf` on both sides with the session's per-document mergers (contradictions become `false`). Where a side
@@ -367,29 +459,44 @@ export const jsonSchemaMergeAllOf =
       const merger = createMerger({ rules, mergeCombinarySibling: true, mergeRefSibling: true })
       return [merger.merge(before), merger.merge(after)]
     }
-    const bMerge = hasAllOf(before)
-    const aMerge = hasAllOf(after)
+    // an allOf holding a self-reference is not merged: the merge would inline the referenced ancestor (ISSUE-421)
+    let bMerge = hasAllOf(before) && !hasCyclicAllOfItem(ctx, "before", before)
+    let aMerge = hasAllOf(after) && !hasCyclicAllOfItem(ctx, "after", after)
+    // a plain reference facing a merged allOf is merged as the allOf of that one reference: both sides are expanded
+    // by the same merger, so a recursive target unrolls to the same depth on both sides and its cycle closes at the
+    // same node (ISSUE-456: an allOf wrapper around a reference replaced by the bare reference reported the recursion
+    // unrolled one level deeper on one side as removed and added keywords)
+    if (bMerge && !aMerge && isMergeableRef(ctx, "after", after)) {
+      after = { allOf: [after] }
+      aMerge = true
+    } else if (aMerge && !bMerge && isMergeableRef(ctx, "before", before)) {
+      before = { allOf: [before] }
+      bMerge = true
+    }
     if (!bMerge && !aMerge) {
       return [before, after]
     }
-    let _before = bMerge
-      ? unsatisfiableAsFalse(
-          getSessionMerger(ctx.session, ctx.before.root, rules, siblingOptions).merge(before, {
-            source: ctx.before.root,
-          }),
-        )
-      : before
-    let _after = aMerge
-      ? unsatisfiableAsFalse(
-          getSessionMerger(ctx.session, ctx.after.root, rules, siblingOptions).merge(after, { source: ctx.after.root }),
-        )
-      : after
+    ctx.session.mergedValues = true
+    // the references in an allOf of an external document are resolved against that document (ISSUE-433)
+    const bSource = ctx.session.nodeDocument("before", ctx.before.root)
+    const aSource = ctx.session.nodeDocument("after", ctx.after.root)
+    let _before = bMerge ? mergeSide(ctx, "before", before, bSource, rules) : before
+    let _after = aMerge ? mergeSide(ctx, "after", after, aSource, rules) : after
+    // the references the merge inlined close a cycle when met again below this node (ISSUE-440); the node holds its
+    // written value while the merged value is normalized
+    const bRefs = bMerge ? recordAllOfInlined(ctx, "before", before, ctx.before.value) : undefined
+    const aRefs = aMerge ? recordAllOfInlined(ctx, "after", after, ctx.after.value) : undefined
     // a `$ref` on the other side is compared by its resolved content (normalized then)
-    if (isRefNode(_before) || isRefNode(_after)) {
-      return [_before, _after]
+    if (!isRefNode(_before) && !isRefNode(_after)) {
+      for (const transform of normalize) {
+        ;[_before, _after] = transform(_before, _after, ctx)
+      }
     }
-    for (const transform of normalize) {
-      ;[_before, _after] = transform(_before, _after, ctx)
+    if (bRefs) {
+      markInlined(ctx, "before", bRefs, _before)
+    }
+    if (aRefs) {
+      markInlined(ctx, "after", aRefs, _after)
     }
     return [_before, _after]
   }

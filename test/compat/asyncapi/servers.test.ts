@@ -668,6 +668,38 @@ const cases: CompatCase[] = [
     },
     expect: [],
   },
+  // ISSUE-430 (fixed): a 3.0 server requirement `$ref` and an inline scheme are compared by the scheme's content
+  {
+    kind: "doc",
+    id: "AA-SRV-021",
+    title: "AsyncAPI 3 server security reference replaced with an inline scheme",
+    before: "server security [$ref user (userPassword)]",
+    after: "server security [{ type: userPassword }] (same) or [{ type: X509 }] (different) inline",
+    rationale: "the same scheme authenticates the same clients; another scheme rejects clients using a password",
+    annotation: "no diff for the same scheme; names the scheme type and the server otherwise",
+    sources: [asd("src/asyncapi/asyncapi.security.ts schemeReferenceResolver")],
+    docs: {
+      same: [
+        aa3({ prod: { ...prod3, security: [{ $ref: "#/components/securitySchemes/user" }] } }, secSchemes),
+        aa3({ prod: { ...prod3, security: [{ type: "userPassword" }] } }, secSchemes),
+      ],
+      reverse: [
+        aa3({ prod: { ...prod3, security: [{ type: "userPassword" }] } }, secSchemes),
+        aa3({ prod: { ...prod3, security: [{ $ref: "#/components/securitySchemes/user" }] } }, secSchemes),
+      ],
+      different: [
+        aa3({ prod: { ...prod3, security: [{ $ref: "#/components/securitySchemes/user" }] } }, secSchemes),
+        aa3({ prod: { ...prod3, security: [{ type: "X509" }] } }, secSchemes),
+      ],
+    },
+    expect: {
+      same: [],
+      reverse: [],
+      different: [
+        { at: "servers/prod/security/0/type", action: "replace", type: breaking, mentions: ["type", "prod"] },
+      ],
+    },
+  },
 ]
 
 runCases("asyncapi", "servers", cases, import.meta.filename)

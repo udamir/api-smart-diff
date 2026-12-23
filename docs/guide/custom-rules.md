@@ -38,7 +38,7 @@ type CompareRule = {
 }
 ```
 
-The built-in rule sets use a few more fields (`inheritUsage`, `unreferencedScopes`, `referenceRenames`, `impliedReferences`) for usage tracking and rename detection; see the type declarations.
+The built-in rule sets use a few more fields (`origin`, `inheritUsage`, `unreferencedScopes`, `referenceRenames`, `impliedReferences`) for the declaration path of a node a transform moved, usage tracking and rename detection; see the type declarations.
 
 ### Classifiers
 

@@ -1603,6 +1603,212 @@
     "expected": [{ "at": "channels/**", "action": "add", "type": { "2.6": "N", "3.0": "N" } }]
   },
   {
+    "id": "AA-BND-020",
+    "family": "asyncapi",
+    "area": "bindings-traits",
+    "file": "test/compat/asyncapi/bindings-traits.test.ts",
+    "kind": "doc",
+    "title": "2.x message headers moved into a message trait component",
+    "before": "publish message { headers }, Common { contentType } (unused)",
+    "after": "publish message { traits [$ref Common] }, Common { headers }",
+    "rationale": "the merged message is the same before and after (the unused trait's contentType never applied)",
+    "annotation": "names the moved headers, the trait and the component",
+    "sources": [
+      { "tool": "asd", "ref": "temp/logic-audit F5" },
+      { "tool": "asyncapi-spec", "ref": "2.6 Message Object traits; 3.0 Traits Merge Mechanism" }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "channels/user~1signedup/publish/message/headers", "action": "remove", "type": { "doc": "A" } },
+      { "at": "channels/user~1signedup/publish/message/traits/0", "action": "add", "type": { "doc": "A" } },
+      { "at": "components/messageTraits/Common/contentType", "action": "remove", "type": { "doc": "A" } },
+      { "at": "components/messageTraits/Common/headers", "action": "add", "type": { "doc": "A" } }
+    ]
+  },
+  {
+    "id": "AA-BND-021",
+    "family": "asyncapi",
+    "area": "bindings-traits",
+    "file": "test/compat/asyncapi/bindings-traits.test.ts",
+    "kind": "doc",
+    "title": "2.x trait contentType changed while the message sets its own",
+    "before": "message { contentType json, traits [$ref Common] }, Common { contentType xml }",
+    "after": "Common { contentType text/plain }",
+    "rationale": "2.x applies traits as a JSON Merge Patch: the trait's value wins, so the effective content type changes",
+    "annotation": "names contentType at the usage and in the trait component",
+    "sources": [
+      { "tool": "asd", "ref": "temp/logic-audit F5" },
+      { "tool": "asyncapi-spec", "ref": "2.6 Message Object traits; 3.0 Traits Merge Mechanism" }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      {
+        "at": "channels/user~1signedup/publish/message/traits/0/contentType",
+        "action": "replace",
+        "type": { "doc": "B" }
+      },
+      { "at": "components/messageTraits/Common/contentType", "action": "replace", "type": { "doc": "B" } }
+    ]
+  },
+  {
+    "id": "AA-BND-022",
+    "family": "asyncapi",
+    "area": "bindings-traits",
+    "file": "test/compat/asyncapi/bindings-traits.test.ts",
+    "kind": "doc",
+    "title": "2.x message contentType removed while its trait sets one",
+    "before": "message { contentType json, traits [$ref Common] }, Common { contentType xml }",
+    "after": "message { traits [$ref Common] }",
+    "rationale": "2.x: the trait's application/xml won before and still applies: the effective content type is the same",
+    "annotation": "names the removed contentType",
+    "sources": [
+      { "tool": "asd", "ref": "temp/logic-audit F5" },
+      { "tool": "asyncapi-spec", "ref": "2.6 Message Object traits; 3.0 Traits Merge Mechanism" }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "channels/user~1signedup/publish/message/contentType", "action": "remove", "type": { "doc": "A" } }
+    ]
+  },
+  {
+    "id": "AA-BND-023",
+    "family": "asyncapi",
+    "area": "bindings-traits",
+    "file": "test/compat/asyncapi/bindings-traits.test.ts",
+    "kind": "doc",
+    "title": "3.0 trait contentType changed while the message sets its own",
+    "before": "message { contentType json, traits [$ref Common] }, Common { contentType xml }",
+    "after": "Common { contentType text/plain }",
+    "rationale": "3.0: the message's own value wins over its traits: the effective content type stays application/json",
+    "annotation": "names contentType in the trait component",
+    "sources": [
+      { "tool": "asd", "ref": "temp/logic-audit F5" },
+      { "tool": "asyncapi-spec", "ref": "2.6 Message Object traits; 3.0 Traits Merge Mechanism" }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "components/messageTraits/Common/contentType", "action": "replace", "type": { "doc": "A" } }]
+  },
+  {
+    "id": "AA-BND-024",
+    "family": "asyncapi",
+    "area": "bindings-traits",
+    "file": "test/compat/asyncapi/bindings-traits.test.ts",
+    "kind": "doc",
+    "title": "3.0 message headers moved into its trait component",
+    "before": "message { headers, traits [$ref Common] }, Common { summary }",
+    "after": "message { traits [$ref Common] }, Common { summary, headers }",
+    "rationale": "the merged message has the same headers before and after",
+    "annotation": "names the moved headers and the component",
+    "sources": [
+      { "tool": "asd", "ref": "temp/logic-audit F5" },
+      { "tool": "asyncapi-spec", "ref": "2.6 Message Object traits; 3.0 Traits Merge Mechanism" }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "channels/users/messages/UserEvent/headers", "action": "remove", "type": { "doc": "A" } },
+      { "at": "components/messageTraits/Common/headers", "action": "add", "type": { "doc": "A" } }
+    ]
+  },
+  {
+    "id": "AA-BND-025",
+    "family": "asyncapi",
+    "area": "bindings-traits",
+    "file": "test/compat/asyncapi/bindings-traits.test.ts",
+    "kind": "doc",
+    "title": "3.0 trait component gains a required header the message does not override",
+    "before": "message { traits [$ref Common] }, Common { summary }",
+    "after": "Common { summary, headers { required [x-id] } }",
+    "rationale": "control: the effective message gains the headers, so the trait component is classified like the usage (the class the headers rule gives an added headers schema)",
+    "annotation": "names the headers at the usage and in the trait component",
+    "sources": [
+      { "tool": "asd", "ref": "temp/logic-audit F5" },
+      { "tool": "asyncapi-spec", "ref": "2.6 Message Object traits; 3.0 Traits Merge Mechanism" }
+    ],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "channels/users/messages/UserEvent/traits/0/headers", "action": "add", "type": { "doc": "B" } },
+      { "at": "components/messageTraits/Common/headers", "action": "add", "type": { "doc": "B" } }
+    ]
+  },
+  {
+    "id": "AA-BND-026",
+    "family": "asyncapi",
+    "area": "bindings-traits",
+    "file": "test/compat/asyncapi/bindings-traits.test.ts",
+    "kind": "doc",
+    "title": "value inside an x-* extension of a channel binding changed",
+    "before": "bindings.kafka { topic, x-retention: { days: 7 } }",
+    "after": "bindings.kafka { topic, x-retention: { days: 30 } }",
+    "rationale": "an extension never changes the contract, also inside a protocol binding",
+    "annotation": "names the extension and the channel",
+    "sources": [{ "tool": "asd", "ref": "temp/open-questions/REPORT.md Q5" }],
+    "covers": [],
+    "variants": ["2.6 DCA", "3.0 DCA"],
+    "expected": [
+      { "at": "channels/*/bindings/kafka/x-retention/days", "action": "replace", "type": { "2.6": "A", "3.0": "A" } }
+    ]
+  },
+  {
+    "id": "AA-BND-027",
+    "family": "asyncapi",
+    "area": "bindings-traits",
+    "file": "test/compat/asyncapi/bindings-traits.test.ts",
+    "kind": "doc",
+    "title": "x-* extension added at every depth of bindings",
+    "before": "operation bindings.mqtt { qos: 1, ext: { a: 1 } }, server bindings { mqtt: {} }",
+    "after": "x-* added to bindings, bindings.mqtt and bindings.mqtt.ext",
+    "rationale": "an extension never changes the contract, at any depth inside bindings",
+    "annotation": "names the extension",
+    "sources": [{ "tool": "asd", "ref": "temp/open-questions/REPORT.md Q5" }],
+    "covers": [],
+    "variants": ["2.6 DCA", "3.0 DCA"],
+    "expected": [
+      {
+        "at": ["channels/*/subscribe/bindings/x-a", "operations/onEvent/bindings/x-a"],
+        "action": "add",
+        "type": { "2.6": "A", "3.0": "A" }
+      },
+      {
+        "at": ["channels/*/subscribe/bindings/mqtt/x-b", "operations/onEvent/bindings/mqtt/x-b"],
+        "action": "add",
+        "type": { "2.6": "A", "3.0": "A" }
+      },
+      {
+        "at": ["channels/*/subscribe/bindings/mqtt/ext/x-c", "operations/onEvent/bindings/mqtt/ext/x-c"],
+        "action": "add",
+        "type": { "2.6": "A", "3.0": "A" }
+      }
+    ]
+  },
+  {
+    "id": "AA-BND-028",
+    "family": "asyncapi",
+    "area": "bindings-traits",
+    "file": "test/compat/asyncapi/bindings-traits.test.ts",
+    "kind": "doc",
+    "title": "x-* extension of a components/channelBindings entry changed",
+    "before": "components.channelBindings.Kafka.kafka.x-owner team-a",
+    "after": "components.channelBindings.Kafka.kafka.x-owner team-b",
+    "rationale": "an extension never changes the contract, also in a bindings component and at its usage",
+    "annotation": "names the extension",
+    "sources": [{ "tool": "asd", "ref": "temp/open-questions/REPORT.md Q5" }],
+    "covers": [],
+    "variants": ["2.6 DCA", "3.0 DCA"],
+    "expected": [
+      {
+        "at": ["components/channelBindings/Kafka/kafka/x-owner", "channels/*/bindings/kafka/x-owner"],
+        "action": "replace",
+        "type": { "2.6": "A", "3.0": "A" }
+      }
+    ]
+  },
+  {
     "id": "AA-CH-001",
     "family": "asyncapi",
     "area": "channels",
@@ -2342,7 +2548,7 @@
     "expected": [
       { "at": "channels", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } },
       {
-        "at": "channels/userSignup/messages/event/payload/properties/name",
+        "at": "channels/userRegistration/messages/event/payload/properties/name",
         "action": "add",
         "type": { "3.0-send": "N", "3.0-receive": "N" }
       }
@@ -2365,7 +2571,7 @@
     "expected": [
       { "at": "channels", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } },
       {
-        "at": "channels/userSignup/messages/event/payload/properties/id/type",
+        "at": "channels/userRegistration/messages/event/payload/properties/id/type",
         "action": "replace",
         "type": { "3.0-send": "B", "3.0-receive": "B" }
       }
@@ -2411,7 +2617,11 @@
     "variants": ["doc DCA"],
     "expected": [
       { "at": "channels", "action": "rename", "type": { "doc": "A" } },
-      { "at": "channels/userSignup/messages/event/payload/properties/name", "action": "add", "type": { "doc": "N" } },
+      {
+        "at": "channels/userRegistration/messages/event/payload/properties/name",
+        "action": "add",
+        "type": { "doc": "N" }
+      },
       { "at": "channels/audit", "action": "add", "type": { "doc": "N" } },
       {
         "at": ["operations/onAudit/channel/$ref", "operations/onAudit/messages/0/$ref"],
@@ -2980,7 +3190,7 @@
     "variants": ["2.6 DCA", "3.0 DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "2.6": "A", "3.0": "A" } },
-      { "at": "components/schemas/User/properties/b", "action": "add", "type": { "2.6": "N", "3.0": "N" } },
+      { "at": "components/schemas/Account/properties/b", "action": "add", "type": { "2.6": "N", "3.0": "N" } },
       {
         "at": [
           "channels/user~1events/subscribe/message/payload/properties/b",
@@ -3015,7 +3225,7 @@
         "type": { "2.6-pub": "A", "2.6-sub": "A", "3.0-send": "A", "3.0-receive": "A" }
       },
       {
-        "at": "components/messages/SignupV1/payload/properties/userId/type",
+        "at": "components/messages/SignupV2/payload/properties/userId/type",
         "action": "replace",
         "type": { "2.6-pub": "B", "2.6-sub": "B", "3.0-send": "B", "3.0-receive": "B" }
       },
@@ -3035,7 +3245,7 @@
     "title": "component schema renamed with only some references repointed is not a rename",
     "before": "two channels' payloads $ref components/schemas/User { a }",
     "after": "one payload $ref Account { a, b }, the other an inline copy of User (User removed)",
-    "rationale": "POLICY-101: the references of Account are not those of User and the definitions differ, so User is removed (breaking: a consumed message loses its declaration) and Account is added; the usages report their own changes",
+    "rationale": "POLICY-101: the references of Account are not those of User and the definitions differ, so User is removed (unclassified, POLICY-150) and Account is added; the usages report their own changes",
     "annotation": "names the removed and the added component",
     "sources": [
       { "tool": "asd", "ref": "DESIGN_PROPOSALS §11.4 usage-derived components" },
@@ -3044,7 +3254,7 @@
     "covers": [],
     "variants": ["2.6 DCA", "3.0 DCA"],
     "expected": [
-      { "at": "components/schemas/User", "action": "remove", "type": { "2.6": "B", "3.0": "B" } },
+      { "at": "components/schemas/User", "action": "remove", "type": { "2.6": "U", "3.0": "U" } },
       { "at": "components/schemas/Account", "action": "add", "type": { "2.6": "N", "3.0": "N" } },
       {
         "at": ["channels/user~1a/subscribe/message/payload/properties/b", "channels/a/messages/m/payload/properties/b"],
@@ -3078,7 +3288,7 @@
       },
       { "at": "servers/prod/security/0", "action": "rename", "type": { "2.6 same": "A", "2.6 changed": "A" } },
       {
-        "at": "components/securitySchemes/apiKey/name",
+        "at": "components/securitySchemes/key2/name",
         "action": "replace",
         "type": { "2.6 changed": "B", "3.0 changed": "B" }
       }
@@ -3103,7 +3313,7 @@
     "variants": ["2.6 DCA", "3.0 DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "2.6": "A", "3.0": "A" } },
-      { "at": "components/schemas/User/properties/b", "action": "add", "type": { "2.6": "N", "3.0": "N" } },
+      { "at": "components/schemas/Account/properties/b", "action": "add", "type": { "2.6": "N", "3.0": "N" } },
       {
         "at": ["channels/user~1a/subscribe/message/payload/properties/b", "channels/a/messages/m/payload/properties/b"],
         "action": "add",
@@ -3127,7 +3337,7 @@
     "variants": ["2.6 DCA", "3.0 DCA"],
     "expected": [
       { "at": "components/schemas", "action": "rename", "type": { "2.6": "U", "3.0": "U" } },
-      { "at": "components/schemas/User/properties/a/type", "action": "replace", "type": { "2.6": "U", "3.0": "U" } }
+      { "at": "components/schemas/Account/properties/a/type", "action": "replace", "type": { "2.6": "U", "3.0": "U" } }
     ]
   },
   {
@@ -3145,6 +3355,276 @@
     "covers": [],
     "variants": ["2.6 DCA", "3.0 DCA"],
     "expected": [{ "at": "components/schemas", "action": "rename", "type": { "2.6": "A", "3.0": "A" } }]
+  },
+  {
+    "id": "AA-CMP-029",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "2.6: a messages component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/messages/M",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "2.6.map DCA"],
+    "expected": [
+      { "at": "components/messages/M", "action": "remove", "type": { "2.6.entry": "U" } },
+      { "at": "components/messages", "action": "remove", "type": { "2.6.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-030",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "2.6: a schemas component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/schemas/S",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "2.6.map DCA"],
+    "expected": [
+      { "at": "components/schemas/S", "action": "remove", "type": { "2.6.entry": "U" } },
+      { "at": "components/schemas", "action": "remove", "type": { "2.6.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-031",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "2.6: a messageTraits component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/messageTraits/T",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "2.6.map DCA"],
+    "expected": [
+      { "at": "components/messageTraits/T", "action": "remove", "type": { "2.6.entry": "U" } },
+      { "at": "components/messageTraits", "action": "remove", "type": { "2.6.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-032",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "2.6: a parameters component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/parameters/P",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "2.6.map DCA"],
+    "expected": [
+      { "at": "components/parameters/P", "action": "remove", "type": { "2.6.entry": "U" } },
+      { "at": "components/parameters", "action": "remove", "type": { "2.6.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-033",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "2.6: a channels component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/channels/C",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "2.6.map DCA"],
+    "expected": [
+      { "at": "components/channels/C", "action": "remove", "type": { "2.6.entry": "U" } },
+      { "at": "components/channels", "action": "remove", "type": { "2.6.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-034",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "2.6: a servers component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/servers/S",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "2.6.map DCA"],
+    "expected": [
+      { "at": "components/servers/S", "action": "remove", "type": { "2.6.entry": "U" } },
+      { "at": "components/servers", "action": "remove", "type": { "2.6.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-035",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a messages component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/messages/M",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["3.0.entry DCA", "3.0.map DCA"],
+    "expected": [
+      { "at": "components/messages/M", "action": "remove", "type": { "3.0.entry": "U" } },
+      { "at": "components/messages", "action": "remove", "type": { "3.0.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-036",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a schemas component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/schemas/S",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["3.0.entry DCA", "3.0.map DCA"],
+    "expected": [
+      { "at": "components/schemas/S", "action": "remove", "type": { "3.0.entry": "U" } },
+      { "at": "components/schemas", "action": "remove", "type": { "3.0.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-037",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a channels component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/channels/C",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["3.0.entry DCA", "3.0.map DCA"],
+    "expected": [
+      { "at": "components/channels/C", "action": "remove", "type": { "3.0.entry": "U" } },
+      { "at": "components/channels", "action": "remove", "type": { "3.0.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-038",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a operations component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/operations/O",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["3.0.entry DCA", "3.0.map DCA"],
+    "expected": [
+      { "at": "components/operations/O", "action": "remove", "type": { "3.0.entry": "U" } },
+      { "at": "components/operations", "action": "remove", "type": { "3.0.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-039",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "3.0: a replies component replaced by an identical inline copy and removed",
+    "before": "usage $ref #/components/replies/R",
+    "after": "identical inline copy; the component removed (entry) or its whole map removed (map)",
+    "rationale": "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+    "annotation": "names the removed component",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["3.0.entry DCA", "3.0.map DCA"],
+    "expected": [
+      { "at": "components/replies/R", "action": "remove", "type": { "3.0.entry": "U" } },
+      { "at": "components/replies", "action": "remove", "type": { "3.0.map": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-040",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "security scheme removed together with the requirement that named it",
+    "before": "server prod security [key], securitySchemes key",
+    "after": "server prod without security, no securitySchemes",
+    "rationale": "POLICY-150: the removed requirement carries the change (non-breaking: one demand less); the removed scheme is unclassified",
+    "annotation": "names the removed requirement and the removed security scheme",
+    "sources": [{ "tool": "fork", "ref": "removed component: unclassified (components scope)" }],
+    "covers": [],
+    "variants": ["2.6 DCA", "3.0 DCA"],
+    "expected": [
+      {
+        "at": ["servers/prod/security/0", "servers/prod/security"],
+        "action": "remove",
+        "type": { "2.6": "N", "3.0": "N" }
+      },
+      { "at": "components/securitySchemes/key", "action": "remove", "type": { "2.6": "U", "3.0": "U" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-042",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "security scheme removed while a server requirement still names it",
+    "before": "server prod security [key], securitySchemes key",
+    "after": "server prod security [key], securitySchemes {} / without securitySchemes",
+    "rationale": "clients no longer learn how to authenticate to a server that still requires the scheme; the requirement itself shows no change",
+    "annotation": "names the removed security scheme",
+    "sources": [{ "tool": "asd", "ref": "temp/open-questions/REPORT.md Q4b" }],
+    "covers": [],
+    "variants": ["2.6.entry DCA", "3.0.entry DCA", "2.6.map DCA", "3.0.map DCA"],
+    "expected": [
+      { "at": "components/securitySchemes/key", "action": "remove", "type": { "2.6.entry": "B", "3.0.entry": "B" } },
+      { "at": "components/securitySchemes", "action": "remove", "type": { "2.6.map": "B", "3.0.map": "B" } }
+    ]
+  },
+  {
+    "id": "AA-CMP-041",
+    "family": "asyncapi",
+    "area": "components",
+    "file": "test/compat/asyncapi/components.test.ts",
+    "kind": "doc",
+    "title": "an inline message and payload schema extracted into components",
+    "before": "2.6 publish message { payload User inline } / 3.0 channel message with inline payload",
+    "after": "the message (2.6) or the payload schema (3.0) moved into components and referenced",
+    "rationale": "nothing a client sees changes: the added component is unclassified, like a removed one",
+    "annotation": "names the added component",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit F6" }],
+    "covers": [],
+    "variants": ["2.6 DCA", "3.0 DCA"],
+    "expected": [
+      { "at": "components/messages", "action": "add", "type": { "2.6": "U" } },
+      { "at": "components/schemas", "action": "add", "type": { "3.0": "U" } }
+    ]
   },
   {
     "id": "AA-DIR-001",
@@ -4888,6 +5368,25 @@
     "covers": [],
     "variants": ["2.6 DCA", "3.0 DCA"],
     "expected": [{ "at": "servers/prod/x-region", "action": "replace", "type": { "2.6": "A", "3.0": "A" } }]
+  },
+  {
+    "id": "AA-DOC-028",
+    "family": "asyncapi",
+    "area": "document",
+    "file": "test/compat/asyncapi/document.test.ts",
+    "kind": "doc",
+    "title": "AsyncAPI 3 tag and external documentation references replaced with inline copies",
+    "before": "operation tags [$ref audit, { name: users }], externalDocs $ref docs",
+    "after": "tags [{ name: users }, { name: audit }] and externalDocs { url } inline: the same (or the reverse), or a different url; or the same references to a tag that gains its name",
+    "rationale": "documentation only: an identical copy is no change, a different url is an annotation",
+    "annotation": "no diff for identical copies; names the url and the operation otherwise",
+    "sources": [{ "tool": "asd", "ref": "src/asyncapi/asyncapi.classify.ts inlinedReferenceResolver" }],
+    "covers": [],
+    "variants": ["same DCA", "reverse DCA", "different DCA", "named DCA"],
+    "expected": [
+      { "at": "operations/onSignup/externalDocs/url", "action": "replace", "type": { "different": "A" } },
+      { "at": "components/tags/audit/name", "action": "add", "type": { "named": "A" } }
+    ]
   },
   {
     "id": "AA-FRK-001",
@@ -8799,7 +9298,7 @@
     "expected": [
       { "at": "channels/userSignup/messages", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } },
       {
-        "at": "channels/userSignup/messages/signup/payload/properties/userId/type",
+        "at": "channels/userSignup/messages/registration/payload/properties/userId/type",
         "action": "replace",
         "type": { "3.0-send": "B", "3.0-receive": "B" }
       }
@@ -8821,7 +9320,11 @@
     "variants": ["3.0-send DCA", "3.0-receive DCA"],
     "expected": [
       { "at": "channels", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } },
-      { "at": "channels/userSignup/messages", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } }
+      {
+        "at": "channels/userRegistration/messages",
+        "action": "rename",
+        "type": { "3.0-send": "A", "3.0-receive": "A" }
+      }
     ]
   },
   {
@@ -8840,7 +9343,11 @@
     "variants": ["3.0-send DCA", "3.0-receive DCA"],
     "expected": [
       { "at": "channels", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } },
-      { "at": "channels/userSignup/messages", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } }
+      {
+        "at": "channels/userRegistration/messages",
+        "action": "rename",
+        "type": { "3.0-send": "A", "3.0-receive": "A" }
+      }
     ]
   },
   {
@@ -8859,7 +9366,11 @@
     "variants": ["3.0-send DCA", "3.0-receive DCA"],
     "expected": [
       { "at": "channels", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } },
-      { "at": "channels/userSignup/messages", "action": "rename", "type": { "3.0-send": "A", "3.0-receive": "A" } }
+      {
+        "at": "channels/userRegistration/messages",
+        "action": "rename",
+        "type": { "3.0-send": "A", "3.0-receive": "A" }
+      }
     ]
   },
   {
@@ -9815,6 +10326,70 @@
     ]
   },
   {
+    "id": "AA-OP-043",
+    "family": "asyncapi",
+    "area": "operations",
+    "file": "test/compat/asyncapi/operations.test.ts",
+    "kind": "doc",
+    "title": "AsyncAPI 3 operation security reference replaced with an identical inline scheme",
+    "before": "security [$ref user (userPassword)]",
+    "after": "security [{ type: userPassword }] inline; the user scheme kept or removed from components",
+    "rationale": "clients authenticate with the same scheme; a removed component has no effect of its own (POLICY-150: unclassified)",
+    "annotation": "no diff at the operation",
+    "sources": [{ "tool": "asd", "ref": "src/asyncapi/asyncapi.security.ts schemeReferenceResolver" }],
+    "covers": [],
+    "variants": ["kept DCA", "removed DCA"],
+    "expected": [{ "at": "components/securitySchemes", "action": "remove", "type": { "removed": "U" } }]
+  },
+  {
+    "id": "AA-OP-044",
+    "family": "asyncapi",
+    "area": "operations",
+    "file": "test/compat/asyncapi/operations.test.ts",
+    "kind": "doc",
+    "title": "AsyncAPI 3 operation security reference replaced with a different inline scheme",
+    "before": "security [$ref user (userPassword)]",
+    "after": "security [{ type: X509 }] inline",
+    "rationale": "clients authenticating with a password are rejected",
+    "annotation": "names the scheme type and the operation",
+    "sources": [{ "tool": "asd", "ref": "src/asyncapi/asyncapi.security.ts schemeReferenceResolver" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [{ "at": "operations/onUserEvent/security/0/type", "action": "replace", "type": { "doc": "B" } }]
+  },
+  {
+    "id": "AA-OP-045",
+    "family": "asyncapi",
+    "area": "operations",
+    "file": "test/compat/asyncapi/operations.test.ts",
+    "kind": "doc",
+    "title": "AsyncAPI 3 operation inline security scheme replaced with a reference to an identical scheme",
+    "before": "security [{ type: userPassword }] inline",
+    "after": "security [$ref user (userPassword)]",
+    "rationale": "clients authenticate with the same scheme",
+    "annotation": "no diff",
+    "sources": [{ "tool": "asd", "ref": "src/asyncapi/asyncapi.security.ts schemeReferenceResolver" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": []
+  },
+  {
+    "id": "AA-OP-046",
+    "family": "asyncapi",
+    "area": "operations",
+    "file": "test/compat/asyncapi/operations.test.ts",
+    "kind": "doc",
+    "title": "AsyncAPI 3 operation security references replaced with identical inline schemes in another order",
+    "before": "security [$ref user (userPassword), $ref cert (X509)]",
+    "after": "security [{ type: X509 }, { type: userPassword }] inline",
+    "rationale": "the same alternatives are offered; their order carries no meaning",
+    "annotation": "no diff",
+    "sources": [{ "tool": "asd", "ref": "src/asyncapi/asyncapi.classify.ts securityMappingResolver" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": []
+  },
+  {
     "id": "AA-SRV-001",
     "family": "asyncapi",
     "area": "servers",
@@ -10266,5 +10841,21 @@
     "covers": [],
     "variants": ["2.6 DCA", "3.0 DCA"],
     "expected": []
+  },
+  {
+    "id": "AA-SRV-021",
+    "family": "asyncapi",
+    "area": "servers",
+    "file": "test/compat/asyncapi/servers.test.ts",
+    "kind": "doc",
+    "title": "AsyncAPI 3 server security reference replaced with an inline scheme",
+    "before": "server security [$ref user (userPassword)]",
+    "after": "server security [{ type: userPassword }] (same) or [{ type: X509 }] (different) inline",
+    "rationale": "the same scheme authenticates the same clients; another scheme rejects clients using a password",
+    "annotation": "no diff for the same scheme; names the scheme type and the server otherwise",
+    "sources": [{ "tool": "asd", "ref": "src/asyncapi/asyncapi.security.ts schemeReferenceResolver" }],
+    "covers": [],
+    "variants": ["same DCA", "reverse DCA", "different DCA"],
+    "expected": [{ "at": "servers/prod/security/0/type", "action": "replace", "type": { "different": "B" } }]
   }
 ]

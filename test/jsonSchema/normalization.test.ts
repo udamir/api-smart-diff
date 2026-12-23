@@ -1,4 +1,4 @@
-import { breaking, compareJsonSchema, jsonSchemaRules, nonBreaking, unclassified } from "../../src"
+import { breaking, compareJsonSchema, jsonSchemaRules, nonBreaking, risky, unclassified } from "../../src"
 
 const metaKey = Symbol("diff")
 const s = { type: "string" }
@@ -106,7 +106,8 @@ describe("Block B8 — robustness against unusual but valid input", () => {
       { type: "string", default: "x" },
       { metaKey },
     )
-    expect(diffs).toMatchObject([{ path: ["default"], action: "replace", type: breaking }])
+    // POLICY-161 (owner decision Q2): a request default changed is risky (was breaking)
+    expect(diffs).toMatchObject([{ path: ["default"], action: "replace", type: risky }])
     expect(compareJsonSchema({ enum: [null] }, { enum: [null] }, { metaKey }).diffs).toEqual([])
   })
 

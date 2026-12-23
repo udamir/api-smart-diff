@@ -1,6 +1,7 @@
 import type { CompareContext, CompareSession } from "../types"
 import { isObject } from "../utils"
 import { ownValue } from "../own"
+import { parseRefCached } from "./ref"
 
 // root keys that select a specification profile: a subtree is interpreted the same way on both sides only when the
 // two documents agree on them (OpenAPI 3.0 and 3.1 read `exclusiveMaximum`, `nullable` or `example` differently)
@@ -62,9 +63,17 @@ const stateOf = (ctx: CompareContext): UnchangedState => {
   return state
 }
 
+// the external document each side's nodes being checked are in (`CompareSession.base` at the start of a check, the
+// target's document inside a `$ref` target): a local reference there is resolved against it (ISSUE-433)
+let bBase: string | undefined
+let aBase: string | undefined
+
+const qualify = (ref: string, base: string | undefined) =>
+  base !== undefined && ref.charAt(0) === "#" ? `${base}${ref}` : ref
+
 const equalRefs = (session: CompareSession, state: UnchangedState, ctx: CompareContext, ref: string): boolean => {
-  const bTarget = session.resolveRef("before", ctx.before.root, ref)
-  const aTarget = session.resolveRef("after", ctx.after.root, ref)
+  const bTarget = session.resolveRef("before", ctx.before.root, qualify(ref, bBase))
+  const aTarget = session.resolveRef("after", ctx.after.root, qualify(ref, aBase))
   if (!bTarget || !aTarget) {
     // an unresolvable reference is reported by the walk
     return false
@@ -100,7 +109,13 @@ const equalRefs = (session: CompareSession, state: UnchangedState, ctx: CompareC
   frames.push(frame)
   state.pending.set(key, index)
   const mark = diffPath.length
+  const bOuter = bBase
+  const aOuter = aBase
+  bBase = parseRefCached(bTarget.ref).filePath || undefined
+  aBase = parseRefCached(aTarget.ref).filePath || undefined
   const result = equalNodes(session, state, ctx, bValue, aValue, 0)
+  bBase = bOuter
+  aBase = aOuter
   // the keys inside the target are not keys of the tree being checked (the walk compares a target through the
   // reference's resolver, never with this hint): dropped, so that the way to a difference ends at the reference and
   // does not grow with the length of a reference chain, which made checking a chain quadratic (ISSUE-412)
@@ -245,6 +260,25 @@ export const isUnchangedSubtree = (ctx: CompareContext, before: unknown, after: 
   checkUnchangedSubtree(ctx, before, after) === true
 
 /**
+ * Whether two values are equal with every `$ref` in them pointing at unchanged targets: the check of
+ * `isUnchangedSubtree` without its preconditions (the documents' profiles, `compareUnchanged`), for a resolver that
+ * pairs equal items without comparing them (the oneOf / anyOf branches, ISSUE-420: `{ $ref: Cat }` is not the same
+ * branch on both sides when Cat changed). Nothing is recorded for a pair found different.
+ */
+export const isEqualWithRefs = (ctx: CompareContext, before: unknown, after: unknown): boolean => {
+  if (typeof before !== "object" || before === null) {
+    return sameValue(before, after)
+  }
+  const mark = diffPath.length
+  bBase = ctx.session.base.before
+  aBase = ctx.session.base.after
+  // below the root: a pair found different is not remembered as a walked container
+  const equal = equalNodes(ctx.session, stateOf(ctx), ctx, before, after, 1)
+  diffPath.length = mark
+  return equal
+}
+
+/**
  * `true` when the subtree is unchanged (see `isUnchangedSubtree`), otherwise the keys (in before order) from the node
  * to the first difference found, or `false` when the check does not apply. The walk uses the keys to skip the check on
  * the nodes along that way: they are known to differ.
@@ -259,6 +293,8 @@ export const checkUnchangedSubtree = (
     return false
   }
   diffPath = []
+  bBase = ctx.session.base.before
+  aBase = ctx.session.base.after
   if (equalNodes(ctx.session, state, ctx, before, after, 0)) {
     if (isObject(before) && isObject(after)) {
       state.equal.set(before, after)

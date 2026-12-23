@@ -2821,6 +2821,261 @@
     ]
   },
   {
+    "id": "JS-CMX-001",
+    "family": "jsonschema",
+    "area": "types",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "enum replaced by the type of its values",
+    "before": "enum [a, b]",
+    "after": "type string",
+    "rationale": "every value of the enum is a string: the schema widens (request non-breaking); a response can return other strings (the removed enum is risky)",
+    "annotation": "names the removed enum and the added type",
+    "sources": [
+      {
+        "tool": "json-schema-diff (getsentry)",
+        "ref": "getsentry/json-schema-diff tests/fixtures/type/extend_from_const.json (enum form)"
+      }
+    ],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [
+      { "at": "enum", "action": "remove", "type": { "request": "N", "response": "R" } },
+      { "at": "type", "action": "add", "type": { "request": "N", "response": "N" } }
+    ]
+  },
+  {
+    "id": "JS-CMX-002",
+    "family": "jsonschema",
+    "area": "types",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "type added next to an enum of values of that type",
+    "before": "enum [a, b]",
+    "after": "type string, enum [a, b]",
+    "rationale": "the type rejects no value of the enum: the same values are valid (annotation)",
+    "annotation": "names the added type",
+    "sources": [
+      {
+        "tool": "json-schema-diff (getsentry)",
+        "ref": "getsentry/json-schema-diff tests/fixtures/type/extend_from_const.json (enum kept)"
+      }
+    ],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "type", "action": "add", "type": { "request": "A", "response": "A" } }]
+  },
+  {
+    "id": "JS-CMX-003",
+    "family": "jsonschema",
+    "area": "types",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "type added next to an enum with values of another type",
+    "before": "enum [a, 1]",
+    "after": "type string",
+    "rationale": "the value 1 becomes invalid: breaking in a request (control case)",
+    "annotation": "names the added type",
+    "sources": [
+      {
+        "tool": "json-schema-diff (getsentry)",
+        "ref": "getsentry/json-schema-diff tests/fixtures/type/extend_from_const.json (control)"
+      }
+    ],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [
+      { "at": "enum", "action": "remove", "type": { "request": "N", "response": "R" } },
+      { "at": "type", "action": "add", "type": { "request": "B", "response": "N" } }
+    ]
+  },
+  {
+    "id": "JS-CMX-004",
+    "family": "jsonschema",
+    "area": "types",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "getsentry json-schema-diff type/extend_from_const.json",
+    "before": "const amber",
+    "after": "type [string]",
+    "rationale": "amber is a string: every string is accepted now, a widening (getsentry: TypeAdd string, TypeRemove of the other types, ConstRemove; non-breaking)",
+    "annotation": "names the removed constant and the added type",
+    "sources": [
+      {
+        "tool": "json-schema-diff (getsentry)",
+        "ref": "getsentry/json-schema-diff tests/fixtures/type/extend_from_const.json",
+        "verdict": "non-breaking"
+      }
+    ],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [
+      { "at": "const", "action": "remove", "type": { "request": "N", "response": "B" } },
+      { "at": "type", "action": "add", "type": { "request": "N", "response": "N" } }
+    ]
+  },
+  {
+    "id": "JS-CMX-005",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "anyOf branch gaining a title and a type with a branch inserted before it",
+    "before": "anyOf [{ properties { foo } }, { properties { type: const bar } }]",
+    "after": "anyOf [boolean, { title, type object, properties { foo } }, { properties { type: const bar } }]",
+    "rationale": "the first branch is the second one now (a title and a type added); the boolean branch is new (a response gains no value: the third branch accepts every boolean); nothing is removed from the first branch",
+    "annotation": "names the title, the type and the added anyOf branch",
+    "sources": [
+      {
+        "tool": "json-schema-diff (getsentry)",
+        "ref": "getsentry/json-schema-diff tests/fixtures/any_of/objects_2.json (reduced)"
+      }
+    ],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [
+      { "at": "anyOf/1/title", "action": "add", "type": { "request": "A", "response": "A" } },
+      { "at": "anyOf/1/type", "action": "add", "type": { "request": "A", "response": "A" } },
+      { "at": "anyOf/0", "action": "add", "type": { "request": "A", "response": "A" } }
+    ]
+  },
+  {
+    "id": "JS-CMX-006",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "getsentry json-schema-diff any_of/objects_2.json",
+    "before": "anyOf [{ properties { amber } }, { properties { type: const birch } }]",
+    "after": "anyOf [boolean, { title event record, type object, properties { amber } }, the second branch]",
+    "rationale": "the union only widens (getsentry: no breaking change); asd pairs the edited branch with its new position and reports the inserted boolean branch",
+    "annotation": "names the title, the type and the added anyOf branch",
+    "sources": [
+      {
+        "tool": "json-schema-diff (getsentry)",
+        "ref": "getsentry/json-schema-diff tests/fixtures/any_of/objects_2.json",
+        "verdict": "no breaking change"
+      }
+    ],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [
+      { "at": "anyOf/1/title", "action": "add", "type": { "request": "A", "response": "A" } },
+      { "at": "anyOf/1/type", "action": "add", "type": { "request": "A", "response": "A" } },
+      { "at": "anyOf/0", "action": "add", "type": { "request": "A", "response": "A" } }
+    ]
+  },
+  {
+    "id": "JS-CMX-007",
+    "family": "jsonschema",
+    "area": "types",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "type removed next to an enum of values of that type",
+    "before": "type string, enum [a, b]",
+    "after": "enum [a, b]",
+    "rationale": "the enum admits strings only either way: the same values are valid (annotation)",
+    "annotation": "names the removed type",
+    "sources": [{ "tool": "asd", "ref": "temp/logic-audit mutate.cjs (type removed next to an enum)" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "type", "action": "remove", "type": { "request": "A", "response": "A" } }]
+  },
+  {
+    "id": "JS-CMX-008",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "anyOf branch gaining a title and a type while a sibling branch accepts every value",
+    "before": "anyOf [{ properties { foo } }, { properties { type: const bar } }]",
+    "after": "anyOf [{ title, type object, properties { foo } }, { properties { type: const bar } }]",
+    "rationale": "the second branch accepts every non-object and every object whose `type` is absent or `bar`, the first every object: both unions accept every value",
+    "annotation": "names the title and the type",
+    "sources": [
+      {
+        "tool": "json-schema-diff (getsentry)",
+        "ref": "getsentry/json-schema-diff tests/fixtures/any_of/objects_1.json (reduced)",
+        "verdict": "no breaking change"
+      }
+    ],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [
+      { "at": "anyOf/0/title", "action": "add", "type": { "request": "A", "response": "A" } },
+      { "at": "anyOf/0/type", "action": "add", "type": { "request": "A", "response": "A" } }
+    ]
+  },
+  {
+    "id": "JS-CMX-012",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "a branch split in two whose union equals it (not decided structurally)",
+    "before": "anyOf [string, integer]",
+    "after": "anyOf [string, { integer, minimum 0 }, { integer, maximum 0 }]",
+    "rationale": "the union accepts the same values, but no single branch covers the old one: the effect is not decided structurally and the branch-local classes stay",
+    "annotation": "names the added minimum and the added branch",
+    "sources": [{ "tool": "asd", "ref": "POLICY-160 control" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [
+      { "at": "anyOf/1/minimum", "action": "add", "type": { "request": "B", "response": "N" } },
+      { "at": "anyOf/2", "action": "add", "type": { "request": "N", "response": "B" } }
+    ]
+  },
+  {
+    "id": "JS-CMX-009",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "a branch type changed so that the union accepts other values (control)",
+    "before": "anyOf [string, integer]",
+    "after": "anyOf [string, boolean]",
+    "rationale": "integers are no longer accepted and booleans are: the branch-local class stays",
+    "annotation": "names the changed type",
+    "sources": [{ "tool": "asd", "ref": "POLICY-160 control" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "anyOf/1/type", "action": "replace", "type": { "request": "B", "response": "B" } }]
+  },
+  {
+    "id": "JS-CMX-010",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "a change in an overlapping oneOf branch (control)",
+    "before": "oneOf [{ type object }, { type object, properties { memo: string } }]",
+    "after": "oneOf [{ type object }, { type object, properties { memo: integer } }]",
+    "rationale": "the oneOf branches overlap, so a value valid in both is rejected: the effect on the union is not decided structurally and the branch-local class stays",
+    "annotation": "names the changed type",
+    "sources": [{ "tool": "asd", "ref": "POLICY-160 control" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [
+      { "at": "oneOf/1/properties/memo/type", "action": "replace", "type": { "request": "B", "response": "B" } }
+    ]
+  },
+  {
+    "id": "JS-CMX-011",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/case-matrix.test.ts",
+    "kind": "schema",
+    "title": "a format changed in a branch that no sibling covers (control)",
+    "before": "anyOf [{ type string, format date }, integer]",
+    "after": "anyOf [{ type string, format date-time }, integer]",
+    "rationale": "the strings the union accepts change: the branch-local class of the format change stays",
+    "annotation": "names the changed format",
+    "sources": [{ "tool": "asd", "ref": "POLICY-160 control" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "anyOf/0/format", "action": "replace", "type": { "request": "B", "response": "B" } }]
+  },
+  {
     "id": "JS-CMB-001",
     "family": "jsonschema",
     "area": "combinators",
@@ -4583,6 +4838,310 @@
     ]
   },
   {
+    "id": "JS-CMB-055",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "empty schema -> anyOf of type branches (schema root)",
+    "before": "{}",
+    "after": "anyOf [string, number]",
+    "rationale": "every value was valid, now only strings and numbers: request breaking, response non-breaking",
+    "annotation": "names the added type restriction and the location",
+    "sources": [{ "tool": "asd", "ref": "src/jsonSchema/jsonSchema.utils.ts createEmptyCombiner" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "type",
+        "action": "add",
+        "type": { "request": "B", "response": "N", "aa2-pub": "B", "aa3-receive": "B", "aa2-sub": "N", "aa3-send": "N" }
+      }
+    ]
+  },
+  {
+    "id": "JS-CMB-056",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "empty schema -> anyOf of type branches (property)",
+    "before": "{}",
+    "after": "anyOf [string, number]",
+    "rationale": "every value was valid, now only strings and numbers: request breaking, response non-breaking",
+    "annotation": "names the added type restriction and the location",
+    "sources": [{ "tool": "asd", "ref": "src/jsonSchema/jsonSchema.utils.ts createEmptyCombiner" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "properties/name/type",
+        "action": "add",
+        "type": { "request": "B", "response": "N", "aa2-pub": "B", "aa3-receive": "B", "aa2-sub": "N", "aa3-send": "N" }
+      }
+    ]
+  },
+  {
+    "id": "JS-CMB-057",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "anyOf of type branches -> empty schema (schema root)",
+    "before": "anyOf [string, number]",
+    "after": "{}",
+    "rationale": "every value becomes valid: request non-breaking, response breaking (clients may receive any type)",
+    "annotation": "names the removed type restriction and the location",
+    "sources": [{ "tool": "asd", "ref": "src/jsonSchema/jsonSchema.utils.ts createEmptyCombiner" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "type",
+        "action": "remove",
+        "type": { "request": "N", "response": "B", "aa2-pub": "N", "aa3-receive": "N", "aa2-sub": "B", "aa3-send": "B" }
+      }
+    ]
+  },
+  {
+    "id": "JS-CMB-058",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "anyOf of type branches -> empty schema (property)",
+    "before": "anyOf [string, number]",
+    "after": "{}",
+    "rationale": "every value becomes valid: request non-breaking, response breaking (clients may receive any type)",
+    "annotation": "names the removed type restriction and the location",
+    "sources": [{ "tool": "asd", "ref": "src/jsonSchema/jsonSchema.utils.ts createEmptyCombiner" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "properties/name/type",
+        "action": "remove",
+        "type": { "request": "N", "response": "B", "aa2-pub": "N", "aa3-receive": "N", "aa2-sub": "B", "aa3-send": "B" }
+      }
+    ]
+  },
+  {
+    "id": "JS-CMB-059",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "3.0: empty schema -> oneOf of type branches",
+    "before": "{}",
+    "after": "oneOf [string, number]",
+    "rationale": "every value was valid, now only strings and numbers: request breaking, response non-breaking",
+    "annotation": "names the added type restriction and the location",
+    "sources": [{ "tool": "asd", "ref": "src/jsonSchema/jsonSchema.utils.ts createEmptyCombiner" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "type", "action": "add", "type": { "request": "B", "response": "N" } }]
+  },
+  {
+    "id": "JS-CMB-060",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "empty schema -> anyOf of two object shapes",
+    "before": "{}",
+    "after": "anyOf [{ object { a }, required [a] }, { object { b }, required [b] }]",
+    "rationale": "each alternative accepts fewer values than the empty schema: request breaking, response non-breaking",
+    "annotation": "names the added type, properties and required properties of each alternative",
+    "sources": [{ "tool": "asd", "ref": "src/jsonSchema/jsonSchema.utils.ts createEmptyCombiner" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "anyOf/*/**",
+        "action": "add",
+        "type": { "request": "B", "response": "N", "aa2-pub": "B", "aa3-receive": "B", "aa2-sub": "N", "aa3-send": "N" }
+      }
+    ]
+  },
+  {
+    "id": "JS-CMB-061",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "3.0: empty schema -> a recursive anyOf naming every type",
+    "before": "{}",
+    "after": "$ref Any (anyOf [every type, { object, additionalProperties: $ref Any }, { array, items: $ref Any }])",
+    "rationale": "both accept every value (OpenAPI 3.0 has no null type): the same schema written differently",
+    "annotation": "states that the schema was replaced with an equivalent one",
+    "sources": [{ "tool": "fork", "ref": "api-unifier/src/unifies/meta-types.ts any" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "", "action": "replace", "type": { "request": "A", "response": "A" } }]
+  },
+  {
+    "id": "JS-CMB-062",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "3.1: empty schema -> a recursive anyOf naming every type",
+    "before": "{}",
+    "after": "$ref Any (anyOf [every type, { object, additionalProperties: $ref Any }, { array, items: $ref Any }])",
+    "rationale": "both accept every value (OpenAPI 3.0 has no null type): the same schema written differently",
+    "annotation": "states that the schema was replaced with an equivalent one",
+    "sources": [{ "tool": "fork", "ref": "api-unifier/src/unifies/meta-types.ts any" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "",
+        "action": "replace",
+        "type": { "request": "A", "response": "A", "aa2-pub": "A", "aa3-receive": "A", "aa2-sub": "A", "aa3-send": "A" }
+      }
+    ]
+  },
+  {
+    "id": "JS-CMB-063",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "3.0: described schema -> an anyOf naming every type with described branches",
+    "before": "{ description }",
+    "after": "anyOf [every type, each with the same description]",
+    "rationale": "annotations do not restrict values: both accept every value (OpenAPI 3.0 has no null type)",
+    "annotation": "states that the schema was replaced with an equivalent one",
+    "sources": [{ "tool": "fork", "ref": "api-diff test/corner-cases.test.ts anyOf of all types" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "", "action": "replace", "type": { "request": "A", "response": "A" } }]
+  },
+  {
+    "id": "JS-CMB-064",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "3.1: described schema -> an anyOf naming every type with described branches",
+    "before": "{ description }",
+    "after": "anyOf [every type, each with the same description]",
+    "rationale": "annotations do not restrict values: both accept every value (OpenAPI 3.0 has no null type)",
+    "annotation": "states that the schema was replaced with an equivalent one",
+    "sources": [{ "tool": "fork", "ref": "api-diff test/corner-cases.test.ts anyOf of all types" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "",
+        "action": "replace",
+        "type": { "request": "A", "response": "A", "aa2-pub": "A", "aa3-receive": "A", "aa2-sub": "A", "aa3-send": "A" }
+      }
+    ]
+  },
+  {
+    "id": "JS-CMB-065",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "3.0: required added next to a oneOf whose branch declares required itself",
+    "before": "object, oneOf [{ object, required [memberId, memberName] }, { object }]",
+    "after": "object, required [eventType], oneOf [the same branches]",
+    "rationale": "every alternative now requires `eventType`: one change of the schema, request breaking, response non-breaking",
+    "annotation": "names the property made required and the location",
+    "sources": [
+      {
+        "tool": "fork",
+        "ref": "test/bugs.test.ts should report single diff when required property is changed for the combiner"
+      }
+    ],
+    "covers": [],
+    "variants": ["request DCA", "response DCA"],
+    "expected": [{ "at": "required/0", "action": "add", "type": { "request": "B", "response": "N" } }]
+  },
+  {
+    "id": "JS-CMB-066",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "3.1: required added next to a oneOf whose branch declares required itself",
+    "before": "object, oneOf [{ object, required [memberId, memberName] }, { object }]",
+    "after": "object, required [eventType], oneOf [the same branches]",
+    "rationale": "every alternative now requires `eventType`: one change of the schema, request breaking, response non-breaking",
+    "annotation": "names the property made required and the location",
+    "sources": [
+      {
+        "tool": "fork",
+        "ref": "test/bugs.test.ts should report single diff when required property is changed for the combiner"
+      }
+    ],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "required/0",
+        "action": "add",
+        "type": { "request": "B", "response": "N", "aa2-pub": "B", "aa3-receive": "B", "aa2-sub": "N", "aa3-send": "N" }
+      }
+    ]
+  },
+  {
+    "id": "JS-CMB-067",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "extension added inside not {}",
+    "before": "not {}",
+    "after": "not {} with x-ext",
+    "rationale": "an extension never changes validation: one annotation where it is written",
+    "annotation": "names the extension and the location",
+    "sources": [{ "tool": "fork", "ref": "test/openapi.specificationExtensions.test.ts schema/not, schema/anyOf" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "not/x-ext",
+        "action": "add",
+        "type": { "request": "A", "response": "A", "aa2-pub": "A", "aa3-receive": "A", "aa2-sub": "A", "aa3-send": "A" }
+      }
+    ]
+  },
+  {
+    "id": "JS-CMB-068",
+    "family": "jsonschema",
+    "area": "combinators",
+    "file": "test/compat/jsonschema/combinators.test.ts",
+    "kind": "schema",
+    "title": "extension added inside anyOf [{}]",
+    "before": "anyOf [{}]",
+    "after": "anyOf [{}] with x-ext",
+    "rationale": "an extension never changes validation: one annotation where it is written",
+    "annotation": "names the extension and the location",
+    "sources": [{ "tool": "fork", "ref": "test/openapi.specificationExtensions.test.ts schema/not, schema/anyOf" }],
+    "covers": [],
+    "variants": ["request DCA", "response DCA", "aa2-pub DCA", "aa3-receive DCA", "aa2-sub DCA", "aa3-send DCA"],
+    "rerun": "test/compat/asyncapi/payload-schemas.test.ts",
+    "expected": [
+      {
+        "at": "anyOf/0/x-ext",
+        "action": "add",
+        "type": { "request": "A", "response": "A", "aa2-pub": "A", "aa3-receive": "A", "aa2-sub": "A", "aa3-send": "A" }
+      }
+    ]
+  },
+  {
     "id": "JS-DRF-001",
     "family": "jsonschema",
     "area": "drafts",
@@ -5935,11 +6494,11 @@
         "at": "default",
         "action": "remove",
         "type": {
-          "request": "B",
+          "request": "R",
           "response": "A",
-          "param": "B",
-          "aa2-pub": "B",
-          "aa3-receive": "B",
+          "param": "R",
+          "aa2-pub": "R",
+          "aa3-receive": "R",
           "aa2-sub": "A",
           "aa3-send": "A"
         }
@@ -5980,7 +6539,7 @@
       {
         "at": "properties/name/default",
         "action": "remove",
-        "type": { "request": "B", "response": "A", "aa2-pub": "B", "aa3-receive": "B", "aa2-sub": "A", "aa3-send": "A" }
+        "type": { "request": "R", "response": "A", "aa2-pub": "R", "aa3-receive": "R", "aa2-sub": "A", "aa3-send": "A" }
       }
     ]
   },
@@ -6038,11 +6597,11 @@
         "at": "default",
         "action": "replace",
         "type": {
-          "request": "B",
+          "request": "R",
           "response": "A",
-          "param": "B",
-          "aa2-pub": "B",
-          "aa3-receive": "B",
+          "param": "R",
+          "aa2-pub": "R",
+          "aa3-receive": "R",
           "aa2-sub": "A",
           "aa3-send": "A"
         }
@@ -6085,7 +6644,7 @@
       {
         "at": "properties/name/default",
         "action": "replace",
-        "type": { "request": "B", "response": "A", "aa2-pub": "B", "aa3-receive": "B", "aa2-sub": "A", "aa3-send": "A" }
+        "type": { "request": "R", "response": "A", "aa2-pub": "R", "aa3-receive": "R", "aa2-sub": "A", "aa3-send": "A" }
       }
     ]
   },

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0 (2026-12-23)
+
+- **Source paths:** `sourcePaths: true` adds `beforePath` / `afterPath` to every diff, where its values are written in the inputs.
+- **Unions and `oneOf`:** a branch change is classified by its effect on the whole union, overlapping `oneOf` branches included.
+- **Parameters:** a parameter type change is classified by what the serialized value accepts under its `style` / `explode`.
+- **New classes:** a request `default` changed or removed is `risky`; a removed component is `unclassified`, reported where it was used.
+- **Renamed entries:** a change inside a renamed component, path or channel has its `path` at the new key.
+- **Fixes:** more accurate results for `$ref` cycles, `allOf`, `anyOf`, patterns, enums, security schemes and AsyncAPI traits.
+
 ## 2.0.2
 
 ### Fixes

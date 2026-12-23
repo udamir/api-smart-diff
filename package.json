@@ -1,6 +1,6 @@
 {
   "name": "api-smart-diff",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "description": "Generate the diff between two API specifications (OpenAPI, AsyncAPI, GraphApi, ProtoApi, JsonSchema)",
   "keywords": [
     "api",
@@ -55,7 +55,7 @@
     "prepublishOnly": "pnpm run check && pnpm run test && pnpm run build"
   },
   "dependencies": {
-    "allof-merge": "^1.0.1",
+    "allof-merge": "^1.2.0",
     "json-crawl": "^1.2.0"
   },
   "devDependencies": {

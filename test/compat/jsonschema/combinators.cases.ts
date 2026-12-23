@@ -638,6 +638,167 @@ const own: SchemaCase[] = [
     schema: [{ anyOf: [{ type: "number" }, i] }, { oneOf: [{ type: "number" }, i] }],
     expect: [{ at: ["", "oneOf", "anyOf"], type: rr(breaking, nonBreaking), mentions: ["oneOf", "anyOf"] }],
   }),
+  // ISSUE-419 (fixed): `{}` facing a combinator was wrapped as `anyOf: []` (no value matches), which inverted the class
+  ...both({
+    id: id(2),
+    title: "empty schema -> anyOf of type branches",
+    before: "{}",
+    after: "anyOf [string, number]",
+    rationale: "every value was valid, now only strings and numbers: request breaking, response non-breaking",
+    annotation: "names the added type restriction and the location",
+    sources: [{ tool: "asd", ref: "src/jsonSchema/jsonSchema.utils.ts createEmptyCombiner" }],
+    schema: [{}, { anyOf: [s, { type: "number" }] }],
+    expect: [{ at: "type", action: "add", type: rr(breaking, nonBreaking), mentions: ["type"] }],
+  }),
+  ...both({
+    id: id(2),
+    title: "anyOf of type branches -> empty schema",
+    before: "anyOf [string, number]",
+    after: "{}",
+    rationale: "every value becomes valid: request non-breaking, response breaking (clients may receive any type)",
+    annotation: "names the removed type restriction and the location",
+    sources: [{ tool: "asd", ref: "src/jsonSchema/jsonSchema.utils.ts createEmptyCombiner" }],
+    schema: [{ anyOf: [s, { type: "number" }] }, {}],
+    expect: [{ at: "type", action: "remove", type: rr(nonBreaking, breaking), mentions: ["type"] }],
+  }),
+  body({
+    id: id(),
+    title: "3.0: empty schema -> oneOf of type branches",
+    before: "{}",
+    after: "oneOf [string, number]",
+    rationale: "every value was valid, now only strings and numbers: request breaking, response non-breaking",
+    annotation: "names the added type restriction and the location",
+    sources: [{ tool: "asd", ref: "src/jsonSchema/jsonSchema.utils.ts createEmptyCombiner" }],
+    dialect: "3.0",
+    schema: [{}, { oneOf: [s, { type: "number" }] }],
+    expect: [{ at: "type", action: "add", type: rr(breaking, nonBreaking), mentions: ["type"] }],
+  }),
+  body({
+    id: id(),
+    title: "empty schema -> anyOf of two object shapes",
+    before: "{}",
+    after: "anyOf [{ object { a }, required [a] }, { object { b }, required [b] }]",
+    rationale: "each alternative accepts fewer values than the empty schema: request breaking, response non-breaking",
+    annotation: "names the added type, properties and required properties of each alternative",
+    sources: [{ tool: "asd", ref: "src/jsonSchema/jsonSchema.utils.ts createEmptyCombiner" }],
+    schema: [{}, { anyOf: [obj({ a: s }, { required: ["a"] }), obj({ b: s }, { required: ["b"] })] }],
+    expect: [{ at: "anyOf/*/**", action: "add", type: rr(breaking, nonBreaking) }],
+  }),
+  ...(["3.0", "3.1"] as const).map((dialect) =>
+    body({
+      id: id(),
+      title: `${dialect}: empty schema -> a recursive anyOf naming every type`,
+      before: "{}",
+      after: "$ref Any (anyOf [every type, { object, additionalProperties: $ref Any }, { array, items: $ref Any }])",
+      rationale: "both accept every value (OpenAPI 3.0 has no null type): the same schema written differently",
+      annotation: "states that the schema was replaced with an equivalent one",
+      sources: [{ tool: "fork", ref: "api-unifier/src/unifies/meta-types.ts any" }],
+      dialect,
+      components: {
+        Any: {
+          anyOf: [
+            b,
+            s,
+            { type: "number" },
+            i,
+            { type: "object", additionalProperties: { $ref: "#/components/schemas/Any" } },
+            { type: "array", items: { $ref: "#/components/schemas/Any" } },
+            ...(dialect === "3.1" ? [{ type: "null" }] : []),
+          ],
+        },
+      },
+      schema: [{}, { $ref: "#/components/schemas/Any" }],
+      expect: [{ at: "", action: "replace", type: annotation, mentions: [/equivalent/] }],
+    }),
+  ),
+  // ISSUE-423 (fixed): an annotation on a branch kept the anyOf from reading as "accepts every value"
+  ...(["3.0", "3.1"] as const).map((dialect) =>
+    body({
+      id: id(),
+      title: `${dialect}: described schema -> an anyOf naming every type with described branches`,
+      before: "{ description }",
+      after: "anyOf [every type, each with the same description]",
+      rationale: "annotations do not restrict values: both accept every value (OpenAPI 3.0 has no null type)",
+      annotation: "states that the schema was replaced with an equivalent one",
+      sources: [{ tool: "fork", ref: "api-diff test/corner-cases.test.ts anyOf of all types" }],
+      dialect,
+      schema: [
+        { description: "Same" },
+        {
+          anyOf: [
+            "boolean",
+            "string",
+            "number",
+            "integer",
+            "object",
+            "array",
+            ...(dialect === "3.1" ? ["null"] : []),
+          ].map((type) => ({
+            description: "Same",
+            type,
+            ...(type === "array" ? { items: { description: "Item" } } : {}),
+          })),
+        },
+      ],
+      expect: [{ at: "", action: "replace", type: annotation, mentions: [/equivalent/] }],
+    }),
+  ),
+  // ISSUE-425 (fixed): the branch with its own `required` reported the item again at `oneOf/0/required/2`
+  ...(["3.0", "3.1"] as const).map((dialect) =>
+    body({
+      id: id(),
+      title: `${dialect}: required added next to a oneOf whose branch declares required itself`,
+      before: "object, oneOf [{ object, required [memberId, memberName] }, { object }]",
+      after: "object, required [eventType], oneOf [the same branches]",
+      rationale:
+        "every alternative now requires `eventType`: one change of the schema, request breaking, response non-breaking",
+      annotation: "names the property made required and the location",
+      sources: [
+        {
+          tool: "fork",
+          ref: "test/bugs.test.ts should report single diff when required property is changed for the combiner",
+        },
+      ],
+      dialect,
+      schema: [
+        {
+          type: "object",
+          oneOf: [
+            obj({ eventType: s, memberId: s, memberName: s }, { required: ["memberId", "memberName"] }),
+            obj({ eventType: s }),
+          ],
+        },
+        {
+          type: "object",
+          required: ["eventType"],
+          oneOf: [
+            obj({ eventType: s, memberId: s, memberName: s }, { required: ["memberId", "memberName"] }),
+            obj({ eventType: s }),
+          ],
+        },
+      ],
+      expect: [{ at: "required/0", action: "add", type: rr(breaking, nonBreaking), count: 1, mentions: ["eventType"] }],
+    }),
+  ),
+  // ISSUE-426 (fixed): the set-level equivalence shortcut replaced the whole schema with an "equivalent" one
+  ...(
+    [
+      ["not {}", { not: {} }, { not: { "x-ext": 1 } }, "not/x-ext"],
+      ["anyOf [{}]", { anyOf: [{}] }, { anyOf: [{ "x-ext": 1 }] }, "anyOf/0/x-ext"],
+    ] as const
+  ).map(([label, before, after, at]) =>
+    body({
+      id: id(),
+      title: `extension added inside ${label}`,
+      before: label,
+      after: `${label} with x-ext`,
+      rationale: "an extension never changes validation: one annotation where it is written",
+      annotation: "names the extension and the location",
+      sources: [{ tool: "fork", ref: "test/openapi.specificationExtensions.test.ts schema/not, schema/anyOf" }],
+      schema: [before, after],
+      expect: [{ at, action: "add", type: annotation, count: 1, mentions: ["x-ext"] }],
+    }),
+  ),
 ]
 
 // Atlassian json-schema-diff test cases (checklist jsd) represented by the cases above

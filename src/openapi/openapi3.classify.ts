@@ -1,10 +1,13 @@
 import {
   deepEqual,
+  followRefs,
   getParentContext,
   annotation,
   breaking,
   invertedScopes,
+  isExtractedComponent,
   isRenamedEntry,
+  lessSevere,
   nonBreaking,
   risky,
   transformClassifyRule,
@@ -15,11 +18,21 @@ import {
   emptySecurity,
   includeSecurity,
   inheritsGlobalSecurity,
-  isRepointedComponent,
   referencedSecuritySchemes,
+  refResolver,
 } from "./openapi3.utils"
-import { breakingIfAfterTrue, nonDirectional, resolveRef } from "../jsonSchema"
-import type { ClassifyRule, ClassifyTuple, DiffType, DiffTypeClassifier, CompareContext, NodeContext } from "../types"
+import { breakingIf, breakingIfAfterTrue, itemsAcceptScalarStrings, nonDirectional } from "../jsonSchema"
+import type {
+  ClassifyRule,
+  ClassifyTuple,
+  CompareSide,
+  DiffType,
+  DiffTypeClassifier,
+  CompareContext,
+  NodeContext,
+} from "../types"
+
+type Resolve = (value: unknown) => unknown
 
 // OpenAPI structural rules keep their literal meaning in every scope (only JSON Schema rules invert in responses)
 const fixed = (tuple: ClassifyTuple): ClassifyRule => nonDirectional(tuple)
@@ -33,8 +46,8 @@ export const parameterStyleClassifyRule: ClassifyRule = fixed([
 const PRIMITIVE_TYPES = new Set(["string", "number", "integer", "boolean", "null"])
 
 // the parameter serializes a primitive value: `explode` has no effect on it (POLICY-10 decided (a), ISSUE-133)
-const isPrimitiveParameter = (node: NodeContext) => {
-  const schema = resolveRef(getKeyValue(node.parent, "schema"), node.root)
+const isPrimitiveParameter = (ctx: CompareContext, side: CompareSide) => {
+  const schema = refResolver(ctx, side)(getKeyValue(ctx[side].parent, "schema"))
   const type = getKeyValue(schema, "type")
   const types = Array.isArray(type) ? type : [type]
   return types.length > 0 && types.every((t) => isString(t) && PRIMITIVE_TYPES.has(t))
@@ -55,8 +68,8 @@ const explodeRule: ClassifyRule = fixed([
 ])
 
 export const parameterExplodeClassifyRule: ClassifyRule = transformClassifyRule(explodeRule, (type, ctx) =>
-  isPrimitiveParameter(ctx.before.parent !== undefined ? ctx.before : ctx.after) &&
-  isPrimitiveParameter(ctx.after.parent !== undefined ? ctx.after : ctx.before)
+  isPrimitiveParameter(ctx, ctx.before.parent !== undefined ? "before" : "after") &&
+  isPrimitiveParameter(ctx, ctx.after.parent !== undefined ? "after" : "before")
     ? annotation
     : type,
 )
@@ -96,25 +109,40 @@ export const parameterNameClassifyRule: ClassifyRule = fixed([
 
 const hasSchemaDefault = (ctx: CompareContext) => isExist(getKeyValue(ctx.after.parent, "schema", "default"))
 
+// a parameter the API sends (a webhook or callback request, POLICY-12 (a)): read by the receiver as response data
+// (ISSUE-452)
+const sentByApi = (ctx: CompareContext) => invertedScopes.has(ctx.scope)
+
 export const parameterRequiredClassifyRule: ClassifyRule = fixed([
-  (ctx) => (ctx.after.value && !hasSchemaDefault(ctx) ? breaking : nonBreaking),
-  nonBreaking,
-  (ctx) => (hasSchemaDefault(ctx) ? nonBreaking : breakingIfAfterTrue(ctx)),
+  (ctx) => (sentByApi(ctx) ? nonBreaking : ctx.after.value && !hasSchemaDefault(ctx) ? breaking : nonBreaking),
+  (ctx) => (sentByApi(ctx) && ctx.before.value ? breaking : nonBreaking),
+  (ctx) =>
+    sentByApi(ctx) ? breakingIf(!ctx.after.value) : hasSchemaDefault(ctx) ? nonBreaking : breakingIfAfterTrue(ctx),
 ])
 
 /**
- * `type` of a parameter schema: a form-style query parameter accepts a single value where an array is expected
- * (string -> array is harmless), every other scalar change (string -> integer, array -> string) rejects values
- * that were valid before.
+ * `type` of a parameter schema: an exploded form-style query parameter accepts a single value where an array is
+ * expected (string -> array is harmless); the other changes are read on the wire by `wireAware` (POLICY-162).
  */
 export const paramSchemaTypeClassifyRule: ClassifyRule = fixed([
   breaking,
   nonBreaking,
-  ({ before, after, scope }) => {
+  ({ before, after, scope, session }) => {
     const paramContext = getParentContext(before, "")
     const paramStyle = getKeyValue(paramContext?.value, "style") ?? "form"
-    if (getKeyValue(paramContext?.value, "in") === "query" && paramStyle === "form") {
-      if (before.value === "string" && after.value === "array") {
+    const explode = getKeyValue(paramContext?.value, "explode") ?? paramStyle === "form"
+    // one occurrence of an exploded form parameter (`?a=x`); not exploded, a value `x,y` would be read as two items
+    // (the wire model of POLICY-162, ISSUE-472)
+    if (getKeyValue(paramContext?.value, "in") === "query" && paramStyle === "form" && explode === true) {
+      // as long as the items accept every value of the scalar (ISSUE-442)
+      if (
+        before.value === "string" &&
+        after.value === "array" &&
+        itemsAcceptScalarStrings(
+          followRefs(getKeyValue(after.parent, "items"), session, "after", after.root),
+          before.parent,
+        )
+      ) {
         return nonBreaking
       }
     }
@@ -128,24 +156,24 @@ export const paramSchemaTypeClassifyRule: ClassifyRule = fixed([
 ])
 
 // an exploded form-style object query parameter serializes as one query parameter per property (`?a=1&b=2`)
-const explodedProperties = (param: unknown, root: unknown): Record<string, unknown> | undefined => {
+const explodedProperties = (param: unknown, resolve: Resolve): Record<string, unknown> | undefined => {
   if (getKeyValue(param, "in") !== "query") {
     return
   }
   const style = getKeyValue(param, "style") ?? "form"
   const explode = getKeyValue(param, "explode") ?? style === "form"
-  const schema = resolveRef(getKeyValue(param, "schema"), root)
+  const schema = resolve(getKeyValue(param, "schema"))
   const properties = getKeyValue(schema, "properties")
   return style === "form" && explode === true && isObject(properties) && Object.keys(properties).length
     ? properties
     : undefined
 }
 
-const queryParams = (list: unknown, root: unknown) => {
+const queryParams = (list: unknown, resolve: Resolve) => {
   const result = new Map<string, unknown>()
   if (Array.isArray(list)) {
     for (const item of list) {
-      const param = resolveRef(item, root)
+      const param = resolve(item)
       const name = getKeyValue(param, "name")
       if (getKeyValue(param, "in") === "query" && isString(name)) {
         result.set(name, param)
@@ -162,73 +190,89 @@ const queryParams = (list: unknown, root: unknown) => {
  */
 const sameSerialization = (
   object: unknown,
-  objectRoot: unknown,
+  objectResolve: Resolve,
   objectList: unknown,
   list: unknown,
-  root: unknown,
+  resolve: Resolve,
 ): boolean => {
-  const properties = explodedProperties(object, objectRoot)
+  const properties = explodedProperties(object, objectResolve)
   if (!properties) {
     return false
   }
-  const params = queryParams(list, root)
-  const own = queryParams(objectList, objectRoot)
+  const params = queryParams(list, resolve)
+  const own = queryParams(objectList, objectResolve)
   return Object.keys(properties).every(
     (name) =>
       !own.has(name) &&
       params.has(name) &&
-      deepEqual(resolveRef(properties[name], objectRoot), resolveRef(getKeyValue(params.get(name), "schema"), root)),
+      deepEqual(objectResolve(properties[name]), resolve(getKeyValue(params.get(name), "schema"))),
   )
 }
 
 // a query parameter added / removed as a property of an exploded object parameter removed / added on the other side
-const isExplodedProperty = (param: unknown, side: NodeContext, other: NodeContext): boolean => {
+const isExplodedProperty = (
+  param: unknown,
+  side: NodeContext,
+  sideResolve: Resolve,
+  other: NodeContext,
+  otherResolve: Resolve,
+): boolean => {
   const name = getKeyValue(param, "name")
   if (getKeyValue(param, "in") !== "query" || !isString(name) || !Array.isArray(other.parent)) {
     return false
   }
-  const names = queryParams(side.parent, side.root)
+  const names = queryParams(side.parent, sideResolve)
   return other.parent.some((item) => {
-    const object = resolveRef(item, other.root)
-    const properties = explodedProperties(object, other.root)
+    const object = otherResolve(item)
+    const properties = explodedProperties(object, otherResolve)
     return (
       !!properties &&
       name in properties &&
       !names.has(String(getKeyValue(object, "name"))) &&
-      sameSerialization(object, other.root, other.parent, side.parent, side.root)
+      sameSerialization(object, otherResolve, other.parent, side.parent, sideResolve)
     )
   })
 }
 
 export const paramClassifyRule: ClassifyRule = fixed([
-  ({ before, after }) => {
-    const param = resolveRef(after.value, after.root)
+  (ctx) => {
+    const { before, after } = ctx
+    const bResolve = refResolver(ctx, "before")
+    const aResolve = refResolver(ctx, "after")
+    const param = aResolve(after.value)
     if (
       isIgnoredHeaderParameter(param) ||
-      sameSerialization(param, after.root, after.parent, before.parent, before.root) ||
-      isExplodedProperty(param, after, before)
+      sameSerialization(param, aResolve, after.parent, before.parent, bResolve) ||
+      isExplodedProperty(param, after, aResolve, before, bResolve)
     ) {
       return annotation
+    }
+    if (sentByApi(ctx)) {
+      return nonBreaking
     }
     return getKeyValue(param, "required") && !isExist(getKeyValue(param, "schema", "default")) ? breaking : nonBreaking
   },
-  ({ before, after }) => {
-    const param = resolveRef(before.value, before.root)
+  (ctx) => {
+    const { before, after } = ctx
+    const bResolve = refResolver(ctx, "before")
+    const aResolve = refResolver(ctx, "after")
+    const param = bResolve(before.value)
     if (
       isIgnoredHeaderParameter(param) ||
-      sameSerialization(param, before.root, before.parent, after.parent, after.root) ||
-      isExplodedProperty(param, before, after)
+      sameSerialization(param, bResolve, before.parent, after.parent, aResolve) ||
+      isExplodedProperty(param, before, bResolve, after, aResolve)
     ) {
       return annotation
     }
-    return breaking
+    // a parameter the API no longer sends: breaking where the receiver could rely on it
+    return sentByApi(ctx) ? breakingIf(getKeyValue(param, "required") === true) : breaking
   },
   unclassified,
 ])
 
 /** A request body that is required from the start rejects every existing call without a body. */
 export const requestBodyClassifyRule: ClassifyRule = fixed([
-  ({ after }) => (getKeyValue(resolveRef(after.value, after.root), "required") === true ? breaking : nonBreaking),
+  (ctx) => (getKeyValue(refResolver(ctx, "after")(ctx.after.value), "required") === true ? breaking : nonBreaking),
   breaking,
   breaking,
 ])
@@ -249,11 +293,13 @@ export const caseOnlyRename = (otherwise: DiffType | DiffTypeClassifier): DiffTy
   }
 }
 
-const headerRequired = (node: NodeContext, value: unknown = node.value) =>
-  getKeyValue(resolveRef(value, node.root), "required") === true
+const headerRequired = (ctx: CompareContext, side: CompareSide, value: unknown = ctx[side].value) =>
+  getKeyValue(refResolver(ctx, side)(value), "required") === true
 
-const anyHeaderRequired = (node: NodeContext) =>
-  isObject(node.value) && Object.values(node.value).some((header) => headerRequired(node, header))
+const anyHeaderRequired = (ctx: CompareContext, side: CompareSide) => {
+  const value = ctx[side].value
+  return isObject(value) && Object.values(value).some((header) => headerRequired(ctx, side, header))
+}
 
 /**
  * A header follows the direction of its message (ISSUE-61 (fixed)). Request side (encoding part headers, callback
@@ -262,21 +308,21 @@ const anyHeaderRequired = (node: NodeContext) =>
  * header do not. A case-only rename is an annotation (header names are case-insensitive).
  */
 export const headerClassifyRule: ClassifyRule = [
-  ({ after }) => (headerRequired(after) ? breaking : nonBreaking),
+  (ctx) => (headerRequired(ctx, "after") ? breaking : nonBreaking),
   nonBreaking,
   caseOnlyRename(breaking),
   nonBreaking,
-  ({ before }) => (headerRequired(before) ? breaking : nonBreaking),
+  (ctx) => (headerRequired(ctx, "before") ? breaking : nonBreaking),
   caseOnlyRename(breaking),
 ]
 
 /** A whole headers map added or removed: as its headers (ISSUE-61 (fixed)). */
 export const headersClassifyRule: ClassifyRule = [
-  ({ after }) => (anyHeaderRequired(after) ? breaking : nonBreaking),
+  (ctx) => (anyHeaderRequired(ctx, "after") ? breaking : nonBreaking),
   nonBreaking,
   breaking,
   nonBreaking,
-  ({ before }) => (anyHeaderRequired(before) ? breaking : nonBreaking),
+  (ctx) => (anyHeaderRequired(ctx, "before") ? breaking : nonBreaking),
   breaking,
 ]
 
@@ -392,6 +438,18 @@ const referencedSchemeOnly =
     return slotValue(slot, ctx)
   }
 
+/**
+ * A removed security scheme: unclassified, the security requirements that named it report the change (POLICY-150);
+ * a scheme an after-document requirement still names is `otherwise` (breaking, POLICY-163: the requirement itself
+ * shows no change).
+ */
+export const removedSecurityScheme =
+  (otherwise: DiffType): DiffTypeClassifier =>
+  (ctx) => {
+    const name = securitySchemeName(ctx)
+    return name !== undefined && referencedSecuritySchemes(ctx, ctx.after.root).has(name) ? otherwise : unclassified
+  }
+
 /** Classifier of a node of a security scheme: as given while a requirement references the scheme, else unclassified. */
 export const securitySchemeRule = (tuple: ClassifyTuple): ClassifyRule =>
   fixed([referencedSchemeOnly(tuple[0]), referencedSchemeOnly(tuple[1]), referencedSchemeOnly(tuple[2])])
@@ -405,9 +463,28 @@ export const caseInsensitiveValue =
       : otherwise
 
 /**
+ * The `name` of an apiKey security scheme: a header name is case-insensitive (RFC 9110 §5.1), so a case-only change in
+ * a header scheme sends the credential in the same header (ISSUE-448).
+ */
+export const apiKeyNameClassifier =
+  (otherwise: DiffType): DiffTypeClassifier =>
+  (ctx) =>
+    getKeyValue(ctx.before.parent, "in") === "header" && getKeyValue(ctx.after.parent, "in") === "header"
+      ? caseInsensitiveValue(otherwise)(ctx)
+      : otherwise
+
+/**
+ * A removed component (`components.<kind>.<name>`) is unclassified: a component has no effect of its own, the effects
+ * of the change are reported at its usages, e.g. a removed operation or a difference between the component and an
+ * inline copy (POLICY-150, replacing POLICY-18 (b)).
+ */
+export const removedComponent = (rule: ClassifyRule): ClassifyRule =>
+  transformClassifyRule(rule, (type, _ctx, action) => (action === "remove" ? unclassified : type))
+
+/**
  * A component entry (`components.<kind>.<name>`): classified by the scopes that reference it (decision §11.4); its
- * removal is non-breaking when every usage was repointed to an added component with the same content (POLICY-18
- * decided (b)).
+ * removal is unclassified (POLICY-150), and so is its addition when it was extracted from identical inline values
+ * (ISSUE-436).
  */
 export const componentOf = (rule: ClassifyRule): ClassifyRule =>
   transformClassifyRule(rule, (type, ctx, action) =>
@@ -415,8 +492,8 @@ export const componentOf = (rule: ClassifyRule): ClassifyRule =>
     // (POLICY-101; a rename is read through the replace slot)
     action === "replace" && isRenamedEntry(ctx)
       ? annotation
-      : action === "remove" && (type === breaking || type === risky) && isRepointedComponent(ctx)
-        ? nonBreaking
+      : action === "remove" || (action === "add" && type !== unclassified && isExtractedComponent(ctx))
+        ? unclassified
         : type,
   )
 
@@ -480,8 +557,7 @@ const isSuccessCode = (code: unknown) => statusClass(code) === "2"
  * Removing a response: a success outcome clients rely on is breaking, a non-success or `default` response is
  * non-breaking (POLICY-13 decided (b), ISSUE-134).
  */
-export const responseRemoveClassifier: DiffTypeClassifier = ({ before }) =>
-  isSuccessCode(before.key) ? breaking : nonBreaking
+const plainResponseRemoval: DiffTypeClassifier = ({ before }) => (isSuccessCode(before.key) ? breaking : nonBreaking)
 
 /**
  * A response mapped to another key: a case-only change of a range is an annotation; an explicit code replaced by its
@@ -497,5 +573,52 @@ export const responseRenameClassifier: DiffTypeClassifier = caseOnlyRename(({ be
   }
   return breaking
 })
+
+/** A removed response: as its code, or as a rename to a range that still covers it (ISSUE-437). */
+export const responseRemoveClassifier: DiffTypeClassifier = (ctx) =>
+  coveredRemoval(plainResponseRemoval, responseRenameClassifier, rangeCovers)(ctx)
+
+/**
+ * A removed key that a wildcard media type or a status range of the other side still covers (`application/xml` with
+ * `application/*`, `201` with `2XX`): the mapping pairs one key with the wildcard, the others are classified like a key
+ * renamed to it (`rename`, read with the covering key as the after key), but never more severely than a plain removal
+ * of the key (`404` next to `400 -> 4XX` is a non-success response removed: non-breaking; ISSUE-437).
+ */
+const coveredRemoval =
+  (
+    remove: DiffType | DiffTypeClassifier,
+    rename: DiffTypeClassifier,
+    covers: (wide: string, key: string) => boolean,
+  ): DiffTypeClassifier =>
+  (ctx) => {
+    const { before, after } = ctx
+    const map = after.parent
+    const key = before.key
+    if (isObject(map) && !Array.isArray(map) && (isString(key) || typeof key === "number")) {
+      for (const wide of Object.keys(map)) {
+        if (wide !== String(key) && covers(wide, String(key))) {
+          return lessSevere(
+            rename({ ...ctx, after: { ...after, key: wide, value: map[wide] } }),
+            typeof remove === "function" ? remove(ctx) : remove,
+          )
+        }
+      }
+    }
+    return typeof remove === "function" ? remove(ctx) : remove
+  }
+
+const mediaTypeCovers = (wide: string, key: string) => {
+  const w = baseMediaType(wide)
+  return w.includes("*") && w !== baseMediaType(key) && coversMediaType(w, baseMediaType(key))
+}
+
+const rangeCovers = (wide: string, key: string) => isRangeCode(wide) && !isRangeCode(key) && wide[0] === key[0]
+
+/** A removed media type: breaking, or as a rename to a wildcard that still covers it (ISSUE-437). */
+export const mediaTypeRemoveClassifier: DiffTypeClassifier = coveredRemoval(
+  breaking,
+  mediaTypeRenameClassifier,
+  mediaTypeCovers,
+)
 
 export { fixed }

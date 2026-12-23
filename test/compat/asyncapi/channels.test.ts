@@ -927,7 +927,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "channels", action: "rename", type: annotation, count: 1, mentions: ["userSignup", "userRegistration"] },
       {
-        at: "channels/userSignup/messages/event/payload/properties/name",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "channels/userRegistration/messages/event/payload/properties/name",
         action: "add",
         type: nonBreaking,
         count: 1,
@@ -964,7 +965,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "channels", action: "rename", type: annotation, count: 1, mentions: ["userSignup", "userRegistration"] },
       {
-        at: "channels/userSignup/messages/event/payload/properties/id/type",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "channels/userRegistration/messages/event/payload/properties/id/type",
         action: "replace",
         type: breaking,
         count: 1,
@@ -1053,7 +1055,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "channels", action: "rename", type: annotation, count: 1, mentions: ["userSignup", "userRegistration"] },
       {
-        at: "channels/userSignup/messages/event/payload/properties/name",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "channels/userRegistration/messages/event/payload/properties/name",
         action: "add",
         type: nonBreaking,
         count: 1,

@@ -115,10 +115,11 @@ describe("Block B1 — JSON Schema keyword classification (request semantics)", 
       expectType(str({ const: "a" }), str(), nonBreaking)
     })
 
-    it("B1.13 default: add non-breaking, remove/change breaking", () => {
+    // POLICY-161 (owner decision Q2): a request default removed or changed is risky (was breaking)
+    it("B1.13 default: add non-breaking, remove/change risky", () => {
       expectType(str(), str({ default: "a" }), nonBreaking)
-      expectType(str({ default: "a" }), str(), breaking)
-      expectType(str({ default: "a" }), str({ default: "b" }), breaking)
+      expectType(str({ default: "a" }), str(), risky)
+      expectType(str({ default: "a" }), str({ default: "b" }), risky)
     })
   })
 

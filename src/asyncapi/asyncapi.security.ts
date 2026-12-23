@@ -23,6 +23,7 @@ import { isObject, isString } from "../utils"
 import { securityRequirementAnnotation, securityScopeChangeAnnotation } from "./asyncapi.annotate"
 import {
   fixed,
+  inlinedReferenceResolver,
   renameAware,
   requirementSchemeRenameAware,
   schemeRenames,
@@ -31,6 +32,10 @@ import {
   securityMappingResolver,
   securityReferenceRule,
 } from "./asyncapi.classify"
+
+// a 3.0 requirement: a reference on one side and an inline scheme on the other compare the referenced scheme with the
+// inline one (ISSUE-430); two references are nominal (the scheme's own changes are reported at its declaration)
+const schemeReferenceResolver = inlinedReferenceResolver(repointedReferenceResolver)
 
 // a scheme or a scope inside a 2.x requirement (AND): adding one demands more of the client, removing one less
 const requirementEntryRule = fixed([breaking, nonBreaking, breaking])
@@ -67,8 +72,9 @@ export const securityRequirementsRules = (version: "2.x" | "3.x", schemeRules: C
           ...schemeRules,
           $: securityAlternativeRule,
           annotate: securityRequirementAnnotation,
-          // a reference repointed to a renamed scheme is unchanged (POLICY-100 / 101)
-          compare: repointedReferenceResolver,
+          // a reference repointed to a renamed scheme is unchanged (POLICY-100 / 101); a reference replaced with an
+          // inline scheme (or the reverse) is compared by the referenced scheme's content (ISSUE-430)
+          compare: schemeReferenceResolver,
           "/$ref": { $: securityReferenceRule },
         },
 })
@@ -151,6 +157,28 @@ const referencedOnly =
     return typeof slot === "function" ? slot(ctx) : slot
   }
 
+/**
+ * A removed security scheme: unclassified, the requirements that referenced it report the change (POLICY-150); a
+ * scheme an after-document requirement still references keeps `otherwise` (the requirement itself shows no change).
+ */
+const removedScheme =
+  (otherwise: DiffType): DiffTypeClassifier =>
+  (ctx) => {
+    const name = schemeNameOf(ctx)
+    return name !== undefined && referencedSchemes(ctx, ctx.after.root).has(name) ? otherwise : unclassified
+  }
+
+/** The rule of the `components.securitySchemes` map: a removed map is unclassified unless a requirement still references one of its schemes (POLICY-150). */
+export const securitySchemesMapRule: ClassifyRule = fixed([
+  nonBreaking,
+  (ctx) => {
+    const before = ctx.before.value
+    const names = referencedSchemes(ctx, ctx.after.root)
+    return isObject(before) && Object.keys(before).some((name) => names.has(name)) ? breaking : unclassified
+  },
+  breaking,
+])
+
 const scheme = (tuple: ClassifyTuple): ClassifyRule =>
   fixed([referencedOnly(tuple[0]), referencedOnly(tuple[1]), referencedOnly(tuple[2])])
 
@@ -180,7 +208,7 @@ export const securitySchemeRules = (ext: CompareRules): CompareRules => {
   }
   return {
     // a scheme renamed with every requirement repointed is an annotation (ISSUE-78, POLICY-101)
-    $: renameAware(scheme([nonBreaking, breaking, breaking])),
+    $: renameAware(scheme([nonBreaking, removedScheme(breaking), breaking])),
     "/type": { $: scheme([breaking, nonBreaking, breaking]) },
     "/description": { $: allAnnotation },
     "/name": { $: scheme([breaking, nonBreaking, breaking]) },

@@ -655,6 +655,235 @@ const cases: CompatCase[] = [
     },
     expect: [{ at: "channels/**", action: "add", type: nonBreaking, mentions: [CH] }],
   },
+  // ISSUE-435: a trait was classified on its own, not by what the merge produces: a trait field the message overrides
+  // (3.0: the message wins), a message field a trait overrides (2.x: the trait wins) or a field moved between a message
+  // and its trait component changed nothing for clients but was reported breaking
+  ...((): CompatCase[] => {
+    const T = { title: "T", version: "1" }
+    const headers = { type: "object", required: ["x-id"], properties: { "x-id": { type: "string" } } }
+    const commonRef = { $ref: "#/components/messageTraits/Common" }
+    const v2 = (message: Record<string, unknown>, common: Record<string, unknown>) => ({
+      asyncapi: "2.6.0",
+      info: T,
+      channels: { "user/signedup": { publish: { message: { ...message, payload: { type: "string" } } } } },
+      components: { messageTraits: { Common: common } },
+    })
+    const v3 = (message: Record<string, unknown>, common: Record<string, unknown>) => ({
+      asyncapi: "3.0.0",
+      info: T,
+      channels: {
+        users: { address: "users", messages: { UserEvent: { ...message, payload: { type: "string" } } } },
+      },
+      operations: { onUser: { action: "receive", channel: { $ref: "#/channels/users" } } },
+      components: { messageTraits: { Common: common } },
+    })
+    const MSG2 = "channels/user~1signedup/publish/message"
+    const MSG3 = "channels/users/messages/UserEvent"
+    const COMMON = "components/messageTraits/Common"
+    const base = {
+      kind: "doc" as const,
+      sources: [
+        asd("temp/logic-audit F5"),
+        { tool: "asyncapi-spec", ref: "2.6 Message Object traits; 3.0 Traits Merge Mechanism" },
+      ],
+    }
+    return [
+      {
+        ...base,
+        id: "AA-BND-020",
+        title: "2.x message headers moved into a message trait component",
+        before: "publish message { headers }, Common { contentType } (unused)",
+        after: "publish message { traits [$ref Common] }, Common { headers }",
+        rationale: "the merged message is the same before and after (the unused trait's contentType never applied)",
+        annotation: "names the moved headers, the trait and the component",
+        docs: [v2({ headers }, { contentType: "application/json" }), v2({ traits: [commonRef] }, { headers })],
+        expect: [
+          { at: `${MSG2}/headers`, action: "remove", type: annotation },
+          { at: `${MSG2}/traits/0`, action: "add", type: annotation },
+          { at: `${COMMON}/contentType`, action: "remove", type: annotation },
+          { at: `${COMMON}/headers`, action: "add", type: annotation },
+        ],
+      },
+      {
+        ...base,
+        id: "AA-BND-021",
+        title: "2.x trait contentType changed while the message sets its own",
+        before: "message { contentType json, traits [$ref Common] }, Common { contentType xml }",
+        after: "Common { contentType text/plain }",
+        rationale:
+          "2.x applies traits as a JSON Merge Patch: the trait's value wins, so the effective content type changes",
+        annotation: "names contentType at the usage and in the trait component",
+        docs: [
+          v2({ contentType: "application/json", traits: [commonRef] }, { contentType: "application/xml" }),
+          v2({ contentType: "application/json", traits: [commonRef] }, { contentType: "text/plain" }),
+        ],
+        expect: [
+          { at: `${MSG2}/traits/0/contentType`, action: "replace", type: breaking, mentions: ["contentType"] },
+          { at: `${COMMON}/contentType`, action: "replace", type: breaking, mentions: ["contentType"] },
+        ],
+      },
+      {
+        ...base,
+        id: "AA-BND-022",
+        title: "2.x message contentType removed while its trait sets one",
+        before: "message { contentType json, traits [$ref Common] }, Common { contentType xml }",
+        after: "message { traits [$ref Common] }",
+        rationale:
+          "2.x: the trait's application/xml won before and still applies: the effective content type is the same",
+        annotation: "names the removed contentType",
+        docs: [
+          v2({ contentType: "application/json", traits: [commonRef] }, { contentType: "application/xml" }),
+          v2({ traits: [commonRef] }, { contentType: "application/xml" }),
+        ],
+        expect: [{ at: `${MSG2}/contentType`, action: "remove", type: annotation, mentions: ["contentType"] }],
+      },
+      {
+        ...base,
+        id: "AA-BND-023",
+        title: "3.0 trait contentType changed while the message sets its own",
+        before: "message { contentType json, traits [$ref Common] }, Common { contentType xml }",
+        after: "Common { contentType text/plain }",
+        rationale:
+          "3.0: the message's own value wins over its traits: the effective content type stays application/json",
+        annotation: "names contentType in the trait component",
+        docs: [
+          v3({ contentType: "application/json", traits: [commonRef] }, { contentType: "application/xml" }),
+          v3({ contentType: "application/json", traits: [commonRef] }, { contentType: "text/plain" }),
+        ],
+        expect: [{ at: `${COMMON}/contentType`, action: "replace", type: annotation, mentions: ["contentType"] }],
+      },
+      {
+        ...base,
+        id: "AA-BND-024",
+        title: "3.0 message headers moved into its trait component",
+        before: "message { headers, traits [$ref Common] }, Common { summary }",
+        after: "message { traits [$ref Common] }, Common { summary, headers }",
+        rationale: "the merged message has the same headers before and after",
+        annotation: "names the moved headers and the component",
+        docs: [
+          v3({ headers, traits: [commonRef] }, { summary: "s" }),
+          v3({ traits: [commonRef] }, { summary: "s", headers }),
+        ],
+        expect: [
+          { at: `${MSG3}/headers`, action: "remove", type: annotation },
+          { at: `${COMMON}/headers`, action: "add", type: annotation },
+        ],
+      },
+      {
+        ...base,
+        id: "AA-BND-025",
+        title: "3.0 trait component gains a required header the message does not override",
+        before: "message { traits [$ref Common] }, Common { summary }",
+        after: "Common { summary, headers { required [x-id] } }",
+        rationale:
+          "control: the effective message gains the headers, so the trait component is classified like the usage (the class the headers rule gives an added headers schema)",
+        annotation: "names the headers at the usage and in the trait component",
+        docs: [v3({ traits: [commonRef] }, { summary: "s" }), v3({ traits: [commonRef] }, { summary: "s", headers })],
+        expect: [
+          { at: `${MSG3}/traits/0/headers`, action: "add", type: breaking, mentions: ["headers"] },
+          { at: `${COMMON}/headers`, action: "add", type: breaking, mentions: ["headers"] },
+        ],
+      },
+    ]
+  })(),
+  // ISSUE-470 (fixed) / POLICY-164 (owner decision Q5): an `x-*` extension inside bindings is an annotation like extensions
+  // everywhere else (POLICY-06 over POLICY-19 for extensions only); it was unclassified
+  {
+    kind: "doc",
+    id: "AA-BND-026",
+    title: "value inside an x-* extension of a channel binding changed",
+    before: "bindings.kafka { topic, x-retention: { days: 7 } }",
+    after: "bindings.kafka { topic, x-retention: { days: 30 } }",
+    rationale: "an extension never changes the contract, also inside a protocol binding",
+    annotation: "names the extension and the channel",
+    sources: [asd("temp/open-questions/REPORT.md Q5")],
+    docs: {
+      "2.6": [
+        sub2({}, {}, { bindings: { kafka: { topic: "ev", "x-retention": { days: 7 } } } }),
+        sub2({}, {}, { bindings: { kafka: { topic: "ev", "x-retention": { days: 30 } } } }),
+      ],
+      "3.0": [
+        aa3({ bindings: { kafka: { topic: "ev", "x-retention": { days: 7 } } } }),
+        aa3({ bindings: { kafka: { topic: "ev", "x-retention": { days: 30 } } } }),
+      ],
+    },
+    expect: [
+      {
+        at: "channels/*/bindings/kafka/x-retention/days",
+        action: "replace",
+        type: annotation,
+        mentions: ["x-retention", CH],
+      },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "AA-BND-027",
+    title: "x-* extension added at every depth of bindings",
+    before: "operation bindings.mqtt { qos: 1, ext: { a: 1 } }, server bindings { mqtt: {} }",
+    after: "x-* added to bindings, bindings.mqtt and bindings.mqtt.ext",
+    rationale: "an extension never changes the contract, at any depth inside bindings",
+    annotation: "names the extension",
+    sources: [asd("temp/open-questions/REPORT.md Q5")],
+    docs: {
+      "2.6": [
+        sub2({ bindings: { mqtt: { qos: 1, ext: { a: 1 } } } }),
+        sub2({ bindings: { "x-a": 1, mqtt: { qos: 1, "x-b": [1], ext: { a: 1, "x-c": { d: 1 } } } } }),
+      ],
+      "3.0": [
+        aa3({}, { bindings: { mqtt: { qos: 1, ext: { a: 1 } } } }),
+        aa3({}, { bindings: { "x-a": 1, mqtt: { qos: 1, "x-b": [1], ext: { a: 1, "x-c": { d: 1 } } } } }),
+      ],
+    },
+    expect: [
+      {
+        at: ["channels/*/subscribe/bindings/x-a", "operations/onEvent/bindings/x-a"],
+        action: "add",
+        type: annotation,
+        mentions: ["x-a"],
+      },
+      {
+        at: ["channels/*/subscribe/bindings/mqtt/x-b", "operations/onEvent/bindings/mqtt/x-b"],
+        action: "add",
+        type: annotation,
+        mentions: ["x-b"],
+      },
+      {
+        at: ["channels/*/subscribe/bindings/mqtt/ext/x-c", "operations/onEvent/bindings/mqtt/ext/x-c"],
+        action: "add",
+        type: annotation,
+        mentions: ["x-c"],
+      },
+    ],
+  },
+  {
+    kind: "doc",
+    id: "AA-BND-028",
+    title: "x-* extension of a components/channelBindings entry changed",
+    before: "components.channelBindings.Kafka.kafka.x-owner team-a",
+    after: "components.channelBindings.Kafka.kafka.x-owner team-b",
+    rationale: "an extension never changes the contract, also in a bindings component and at its usage",
+    annotation: "names the extension",
+    sources: [asd("temp/open-questions/REPORT.md Q5")],
+    docs: {
+      "2.6": [0, 1].map((i) => ({
+        ...sub2({}, {}, { bindings: { $ref: "#/components/channelBindings/Kafka" } }),
+        components: { channelBindings: { Kafka: { kafka: { partitions: 3, "x-owner": i ? "team-b" : "team-a" } } } },
+      })) as [unknown, unknown],
+      "3.0": [0, 1].map((i) => ({
+        ...aa3({ bindings: { $ref: "#/components/channelBindings/Kafka" } }),
+        components: { channelBindings: { Kafka: { kafka: { partitions: 3, "x-owner": i ? "team-b" : "team-a" } } } },
+      })) as [unknown, unknown],
+    },
+    expect: [
+      {
+        at: ["components/channelBindings/Kafka/kafka/x-owner", "channels/*/bindings/kafka/x-owner"],
+        action: "replace",
+        type: annotation,
+        mentions: ["x-owner"],
+      },
+    ],
+  },
 ]
 
 runCases("asyncapi", "bindings-traits", cases, import.meta.filename)

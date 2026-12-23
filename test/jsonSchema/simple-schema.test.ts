@@ -1,4 +1,4 @@
-import { annotation, breaking, compareJsonSchema, deprecated, nonBreaking, unclassified } from "../../src"
+import { annotation, breaking, compareJsonSchema, deprecated, nonBreaking, risky, unclassified } from "../../src"
 
 const metaKey = Symbol("diff")
 
@@ -42,7 +42,7 @@ describe("Compare simple jsonSchema", () => {
       const: { action: "add", type: breaking },
       title: { action: "replace", replaced: "Boolean", type: annotation },
       description: { action: "replace", replaced: "Boolean schema", type: annotation },
-      default: { action: "remove", type: breaking },
+      default: { action: "remove", type: risky }, // POLICY-161 (owner decision Q2): was breaking
       // POLICY-10 decided (a) (ISSUE-133 fixed): a validator of another type has no effect, an annotation (was
       // unclassified)
       maximum: { action: "remove", type: annotation },
@@ -138,7 +138,9 @@ describe("Compare simple jsonSchema", () => {
 
     expect(merged[metaKey]).toMatchObject({
       default: { action: "add", type: nonBreaking },
-      enum: { array: { 0: { action: "add", type: nonBreaking } } },
+      // ISSUE-460 (fixed): the pattern `w+` added next to the enum rejects `baz`, so the added enum value admits nothing
+      // new (was non-breaking)
+      enum: { array: { 0: { action: "add", type: annotation } } },
       title: { action: "remove", type: annotation },
       description: { action: "add", type: annotation },
       pattern: { action: "add", type: breaking },
@@ -221,5 +223,34 @@ describe("Compare simple jsonSchema", () => {
       deprecated: { action: "add", type: deprecated },
       readOnly: { action: "remove", type: nonBreaking },
     })
+  })
+})
+
+// ISSUE-480 (fixed; POLICY-41 (b) revised): a pattern changed to one that matches every string is a generalization; `.`
+// does not match a line terminator, so `^.*$` (both anchors) rejects multi-line strings and is not one
+describe("a pattern that matches every string (ISSUE-480)", () => {
+  const typeOf = (pattern: string) =>
+    compareJsonSchema({ type: "string", pattern: "^[a-z]+$" }, { type: "string", pattern }, { metaKey }).diffs[0]?.type
+
+  it.each([
+    "",
+    "^",
+    "$",
+    ".*",
+    "^.*",
+    ".*$",
+    ".*?",
+    "(?:.*)",
+    "[\\s\\S]*",
+    "^[\\s\\S]*$",
+    "^[\\d\\D]*$",
+    "^[^]*$",
+    "^(?:[\\s\\S]*)$",
+  ])("%j generalizes any pattern", (pattern) => {
+    expect(typeOf(pattern)).toBe(nonBreaking)
+  })
+
+  it.each(["^.*$", "^(.*)$", "^.*?$", "^.{0,}$", ".+", "[\\s\\S]+", "^$", "^.*$|^x"])("%j does not", (pattern) => {
+    expect(typeOf(pattern)).toBe(breaking)
   })
 })

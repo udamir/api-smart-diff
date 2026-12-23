@@ -725,6 +725,35 @@ const cases: CompatCase[] = [
       },
     ],
   },
+  // ISSUE-437: one code was paired with the range; another code the range still covers was reported as a plain
+  // removal of that response
+  {
+    kind: "doc",
+    id: "OAS-RS-032",
+    title: "two explicit responses replaced by the range that covers both",
+    before: "responses 200 and 201 (or 400 and 404 next to 200)",
+    after: "2XX only (or 4XX next to 200)",
+    rationale:
+      "both codes are still described by the range: the paired one is classified like an explicit code replaced by its range (POLICY-14: breaking, the server may answer codes clients do not expect), the other one the same way but never more severely than its plain removal (a non-success response removed: non-breaking, POLICY-13)",
+    annotation: "names the codes and the range",
+    sources: [{ tool: "asd", ref: "temp/logic-audit P02k" }],
+    docs: {
+      success: [get({ 200: r(), 201: r() }), get({ "2XX": r() })],
+      errors: [get({ 200: r(), 400: r(), 404: r() }), get({ 200: r(), "4XX": r() })],
+    },
+    expect: {
+      success: [
+        { at: RS, action: "rename", type: breaking, mentions: ["200", "2XX"] },
+        { at: `${RS}/201`, action: "remove", type: breaking, mentions: ["201"] },
+      ],
+      errors: [
+        { at: RS, action: "rename", type: breaking, mentions: ["400", "4XX"] },
+        // ISSUE-437 (follow-up): a removed key covered by the range but not paired with it is classified as the less
+        // severe of its plain removal (404: non-breaking) and the rename to the range (breaking)
+        { at: `${RS}/404`, action: "remove", type: nonBreaking, mentions: ["404"] },
+      ],
+    },
+  },
 ]
 
 runCases("openapi", "responses", cases, import.meta.filename)

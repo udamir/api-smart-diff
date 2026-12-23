@@ -782,7 +782,8 @@ const cases: CompatCase[] = [
     docs: [oas({ "/a": resOp("Old") }, { Old: pet() }), oas({ "/a": resOp("New") }, { New: pet({ name: str }) })],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Old", "New"] },
-      { at: "components/schemas/Old/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      { at: "components/schemas/New/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
       { at: `${RES}/properties/name`, action: "add", type: nonBreaking, count: 1, mentions: ["name", "200"] },
     ],
   },
@@ -804,7 +805,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Old", "New"] },
       {
-        at: ["components/schemas/Old/properties/name", "components/schemas/Old/required/**"],
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: ["components/schemas/New/properties/name", "components/schemas/New/required/**"],
         action: "add",
         type: breaking,
         count: 2,
@@ -826,7 +828,7 @@ const cases: CompatCase[] = [
     before: "GET /a response and POST /b request body $ref Old { id }",
     after: "GET /a $ref New { id, name }; POST /b an inline copy of Old (Old removed)",
     rationale:
-      "POLICY-101: the references of New are not those of Old (POST /b no longer references a component) and the definitions differ; POLICY-105: exactly 1 of the 2 direct fields is equal (`type`; `properties` differs), which is not more than 50 %, so Old is removed (breaking: the request usage loses its declaration) and New is added; the usages report their own changes",
+      "POLICY-101: the references of New are not those of Old (POST /b no longer references a component) and the definitions differ; POLICY-105: exactly 1 of the 2 direct fields is equal (`type`; `properties` differs), which is not more than 50 %, so Old is removed (unclassified, POLICY-150) and New is added; the usages report their own changes",
     annotation: "names the removed Old and the added New component",
     sources: [{ tool: "asd", ref: "docs/TASK_2.0.0_COMPLETENESS.md §3.0a POLICY-101 / POLICY-105" }],
     docs: [
@@ -837,7 +839,8 @@ const cases: CompatCase[] = [
       ),
     ],
     expect: [
-      { at: "components/schemas/Old", action: "remove", type: breaking, count: 1, mentions: ["Old"] },
+      // POLICY-150: a removed component is unclassified (the former expectation was breaking)
+      { at: "components/schemas/Old", action: "remove", type: unclassified, count: 1, mentions: ["Old"] },
       { at: "components/schemas/New", action: "add", type: nonBreaking, count: 1, mentions: ["New"] },
       { at: `${RES}/properties/name`, action: "add", type: nonBreaking, count: 1, mentions: ["name", "200"] },
     ],
@@ -864,7 +867,8 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Old", "New"] },
-      { at: "components/schemas/Old/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      { at: "components/schemas/New/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
       {
         at: `${RES}/properties/pet/properties/name`,
         action: "add",
@@ -896,7 +900,8 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Old", "New"] },
-      { at: "components/schemas/Old/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      { at: "components/schemas/New/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
       { at: `${RES}/properties/name`, action: "add", type: nonBreaking, count: 1, mentions: ["name", "200"] },
     ],
   },
@@ -907,7 +912,7 @@ const cases: CompatCase[] = [
     before: "GET /a response and POST /b request body $ref Old { id } (required id)",
     after: "GET /a $ref New, an array of strings; POST /b an inline copy of Old (Old removed)",
     rationale:
-      "POLICY-105: none of the 3 direct fields of Old is equal in New (`type`, `required`, `properties` vs `type`, `items`), so it is no rename: Old is removed (breaking: the request usage loses its declaration) and New is added; the response usage reports its own change",
+      "POLICY-105: none of the 3 direct fields of Old is equal in New (`type`, `required`, `properties` vs `type`, `items`), so it is no rename: Old is removed (unclassified, POLICY-150) and New is added; the response usage reports its own change",
     annotation: "names the removed and the added component",
     sources: [{ tool: "asd", ref: "docs/TASK_2.0.0_COMPLETENESS.md §3.0a POLICY-105" }],
     docs: [
@@ -918,7 +923,8 @@ const cases: CompatCase[] = [
       ),
     ],
     expect: [
-      { at: "components/schemas/Old", action: "remove", type: breaking, count: 1, mentions: ["Old"] },
+      // POLICY-150: a removed component is unclassified (the former expectation was breaking)
+      { at: "components/schemas/Old", action: "remove", type: unclassified, count: 1, mentions: ["Old"] },
       { at: "components/schemas/New", action: "add", type: nonBreaking, count: 1, mentions: ["New"] },
       { at: [`${RES}`, `${RES}/**`], type: breaking, mentions: ["200"] },
     ],
@@ -950,7 +956,8 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Old", "New"] },
-      { at: "components/schemas/Old/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      { at: "components/schemas/New/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
       { at: "components/schemas/Other", action: "add", type: nonBreaking, count: 1, mentions: ["Other"] },
       { at: `${RES}/properties/name`, action: "add", type: nonBreaking, count: 1, mentions: ["name", "200"] },
       { at: "paths/~1c/get", action: "add", type: nonBreaking, count: 1, mentions: ["GET /c"] },
@@ -972,7 +979,14 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Old", "Moved"] },
-      { at: "components/schemas/Old/properties/name", action: "add", type: nonBreaking, count: 1, mentions: ["name"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      {
+        at: "components/schemas/Moved/properties/name",
+        action: "add",
+        type: nonBreaking,
+        count: 1,
+        mentions: ["name"],
+      },
       { at: "components/schemas/Copy", action: "add", type: nonBreaking, count: 1, mentions: ["Copy"] },
       { at: `${RES}/properties/name`, action: "add", type: nonBreaking, count: 1, mentions: ["name", "200"] },
       { at: "paths/~1c/get", action: "add", type: nonBreaking, count: 1, mentions: ["GET /c"] },
@@ -1059,7 +1073,14 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["Cat", "Feline"] },
-      { at: "components/schemas/Cat/properties/meow", action: "add", type: nonBreaking, count: 1, mentions: ["meow"] },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      {
+        at: "components/schemas/Feline/properties/meow",
+        action: "add",
+        type: nonBreaking,
+        count: 1,
+        mentions: ["meow"],
+      },
       { at: `${RES}/oneOf/0/properties/meow`, action: "add", type: nonBreaking, count: 1, mentions: ["meow", "200"] },
     ],
   },
@@ -1111,7 +1132,8 @@ const cases: CompatCase[] = [
     expect: [
       { at: "components/schemas", action: "rename", type: unclassified, count: 1, mentions: ["Old", "New"] },
       {
-        at: "components/schemas/Old/properties/id/type",
+        // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+        at: "components/schemas/New/properties/id/type",
         action: "replace",
         type: unclassified,
         count: 1,
@@ -1216,7 +1238,7 @@ const cases: CompatCase[] = [
     before: "GET /a response and POST /b request body $ref A { next: $ref B }; B { id }",
     after: "GET /a $ref A2, POST /b $ref A3, both { next: $ref B2 }; B2 an identical copy of B",
     rationale:
-      "POLICY-112 with POLICY-113: B was renamed to B2; with that rename applied A2 and A3 are equally similar to A (2 of 2 direct fields), a tie: A is removed (breaking) and A2, A3 are added (non-breaking); the usages read the same schema (no change)",
+      "POLICY-112 with POLICY-113: B was renamed to B2; with that rename applied A2 and A3 are equally similar to A (2 of 2 direct fields), a tie: A is removed (unclassified, POLICY-150) and A2, A3 are added (non-breaking); the usages read the same schema (no change)",
     annotation: "names the renamed, the removed and the added components",
     sources: [{ tool: "asd", ref: "docs/TASK_2.0.0_COMPLETENESS.md §3.0a POLICY-112 / 113" }],
     docs: [
@@ -1225,7 +1247,8 @@ const cases: CompatCase[] = [
     ],
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["`B` to `B2`"] },
-      { at: "components/schemas/A", action: "remove", type: breaking, count: 1, mentions: ["`A`"] },
+      // POLICY-150: a removed component is unclassified (the former expectation was breaking)
+      { at: "components/schemas/A", action: "remove", type: unclassified, count: 1, mentions: ["`A`"] },
       { at: "components/schemas/A2", action: "add", type: nonBreaking, count: 1, mentions: ["`A2`"] },
       { at: "components/schemas/A3", action: "add", type: nonBreaking, count: 1, mentions: ["`A3`"] },
     ],
@@ -1365,7 +1388,7 @@ const cases: CompatCase[] = [
     before: "GET /a response and POST /b request body $ref Pet { oneOf [Cat, Dog]; mapping pet: Cat }; Cat, Dog",
     after: "GET /a $ref Pet2 (mapping pet: Dog), POST /b an inline copy of Pet2; Cat and Dog unchanged",
     rationale:
-      "POLICY-116: only a reference repointed through a rename counts as equal; the mapping value now names Dog, which was not renamed, so `discriminator` differs: 1 of 2 direct fields equal, Pet is removed (breaking) and Pet2 added (non-breaking); the usages report the retargeted mapping value",
+      "POLICY-116: only a reference repointed through a rename counts as equal; the mapping value now names Dog, which was not renamed, so `discriminator` differs: 1 of 2 direct fields equal, Pet is removed (unclassified, POLICY-150) and Pet2 added (non-breaking); the usages report the retargeted mapping value",
     annotation: "names the removed and the added component and the retargeted mapping value",
     sources: [{ tool: "asd", ref: "docs/TASK_2.0.0_COMPLETENESS.md §3.0a POLICY-116" }],
     docs: (() => {
@@ -1381,7 +1404,8 @@ const cases: CompatCase[] = [
       ] as [unknown, unknown]
     })(),
     expect: [
-      { at: "components/schemas/Pet", action: "remove", type: breaking, count: 1, mentions: ["`Pet`"] },
+      // POLICY-150: a removed component is unclassified (the former expectation was breaking)
+      { at: "components/schemas/Pet", action: "remove", type: unclassified, count: 1, mentions: ["`Pet`"] },
       { at: "components/schemas/Pet2", action: "add", type: nonBreaking, count: 1, mentions: ["`Pet2`"] },
       {
         at: [`${RES}/discriminator/mapping/pet`, `${REQ}/discriminator/mapping/pet`],
@@ -1399,7 +1423,7 @@ const cases: CompatCase[] = [
     before: "GET /a response and POST /b request body $ref Pet { oneOf [Cat]; mapping cat: Cat }; Cat",
     after: "GET /a $ref Pet2, POST /b $ref Pet3, both { oneOf [Feline]; mapping cat: Feline }; Feline a copy of Cat",
     rationale:
-      "POLICY-112 with POLICY-116: Cat was renamed to Feline; with that rename applied Pet2 and Pet3 are equally similar to Pet (2 of 2 direct fields), a tie: Pet is removed (breaking) and Pet2, Pet3 are added (non-breaking); the usages read the same schema (no change)",
+      "POLICY-112 with POLICY-116: Cat was renamed to Feline; with that rename applied Pet2 and Pet3 are equally similar to Pet (2 of 2 direct fields), a tie: Pet is removed (unclassified, POLICY-150) and Pet2, Pet3 are added (non-breaking); the usages read the same schema (no change)",
     annotation: "names the renamed, the removed and the added components",
     sources: [{ tool: "asd", ref: "docs/TASK_2.0.0_COMPLETENESS.md §3.0a POLICY-112 / 116" }],
     docs: (() => {
@@ -1415,11 +1439,320 @@ const cases: CompatCase[] = [
     })(),
     expect: [
       { at: "components/schemas", action: "rename", type: annotation, count: 1, mentions: ["`Cat` to `Feline`"] },
-      { at: "components/schemas/Pet", action: "remove", type: breaking, count: 1, mentions: ["`Pet`"] },
+      // POLICY-150: a removed component is unclassified (the former expectation was breaking)
+      { at: "components/schemas/Pet", action: "remove", type: unclassified, count: 1, mentions: ["`Pet`"] },
       { at: "components/schemas/Pet2", action: "add", type: nonBreaking, count: 1, mentions: ["`Pet2`"] },
       { at: "components/schemas/Pet3", action: "add", type: nonBreaking, count: 1, mentions: ["`Pet3`"] },
     ],
   },
+  // ISSUE-420 (fixed): a referenced oneOf / anyOf branch was paired with its unchanged-looking `{ $ref }` twin without a
+  // comparison, so the change was reported at the declaration only
+  ...(["3.1.0", "3.0.3"] as const).flatMap((openapi, n): CompatCase[] => {
+    const cat = (purr: string) => ({ type: "object", properties: { purr: { type: purr } } })
+    const dog = { type: "object", properties: { bark: { type: "boolean" } } }
+    const poly = { oneOf: [ref("Cat"), ref("Dog")] }
+    const docs = (op: Record<string, unknown>, from: string, to: string): [unknown, unknown] => [
+      oas({ "/a": op }, { Cat: cat(from), Dog: dog }, openapi),
+      oas({ "/a": op }, { Cat: cat(to), Dog: dog }, openapi),
+    ]
+    const resUsage = "paths/~1a/get/responses/200/content/application~1json/schema/oneOf/0/properties/purr/type"
+    const reqUsage = "paths/~1a/post/requestBody/content/application~1json/schema/oneOf/0/properties/purr/type"
+    const base = {
+      kind: "doc" as const,
+      annotation: "names `purr` at the usage site and in component Cat",
+      sources: [{ tool: "asd", ref: "docs/guide/components.md (reported at the declaration and at each usage)" }],
+    }
+    const id = (k: number) => `OAS-REF-${String(46 + n * 2 + k).padStart(3, "0")}`
+    return [
+      {
+        ...base,
+        id: id(0),
+        title: `${openapi}: a property type changed in a component used as a oneOf branch of a response`,
+        before: "GET /a response oneOf [$ref Cat, $ref Dog]; Cat.purr boolean",
+        after: "Cat.purr string",
+        rationale: "clients reading `purr` as a boolean fail: reported at the response usage and in component Cat",
+        docs: docs({ get: { responses: { 200: { description: "ok", ...json(poly) } } } }, "boolean", "string"),
+        expect: [
+          { at: resUsage, type: breaking, mentions: ["`purr`", "200"] },
+          { at: "components/schemas/Cat/properties/purr/type", type: breaking, mentions: ["purr"] },
+        ],
+      },
+      {
+        ...base,
+        id: id(1),
+        title: `${openapi}: a property type changed back in a component used as a oneOf branch of a request`,
+        before: "POST /a request body oneOf [$ref Cat, $ref Dog]; Cat.purr string",
+        after: "Cat.purr boolean",
+        rationale:
+          "callers sending `purr` as a string are rejected: reported at the request usage and in component Cat",
+        docs: docs({ post: { requestBody: json(poly), responses: ok } }, "string", "boolean"),
+        expect: [
+          { at: reqUsage, type: breaking, mentions: ["`purr`", "Request Body"] },
+          { at: "components/schemas/Cat/properties/purr/type", type: breaking, mentions: ["purr"] },
+        ],
+      },
+    ]
+  }),
+  // ISSUE-421 (fixed): a self-reference with sibling keywords or inside an allOf was merged, the cycle closed two levels
+  // late and the change was reported three times per location
+  ...(
+    [
+      ["3.1.0", "$ref + description", { ...ref("Node"), description: "the child node" }],
+      ["3.0.3", "allOf [$ref]", { allOf: [ref("Node")] }],
+    ] as const
+  ).map(([openapi, form, child], n): CompatCase => ({
+    kind: "doc",
+    id: `OAS-REF-${String(50 + n).padStart(3, "0")}`,
+    title: `${openapi}: a property type changed in a recursive component whose self-reference is written as ${form}`,
+    before: `GET /a response $ref Node { child: ${form} Node, title string }`,
+    after: "Node.title integer",
+    rationale:
+      "clients reading `title` as a string fail; the change is reported once at the response usage and once in component Node, as for a plain self-reference",
+    annotation: "names `title` at the usage site and in component Node",
+    sources: [{ tool: "asd", ref: "docs/guide/components.md (reported at the declaration and at each usage)" }],
+    docs: [
+      oas({ "/a": resOp("Node") }, { Node: { type: "object", properties: { child, title: str } } }, openapi),
+      oas(
+        { "/a": resOp("Node") },
+        { Node: { type: "object", properties: { child, title: { type: "integer" } } } },
+        openapi,
+      ),
+    ],
+    expect: [
+      { at: `${RES}/properties/title/type`, type: breaking, count: 1, mentions: ["`title`", "200"] },
+      { at: "components/schemas/Node/properties/title/type", type: breaking, count: 1, mentions: ["title"] },
+    ],
+  })),
+  // POLICY-150: the owner decided that a removed component is `unclassified`; the effects of the change are reported at
+  // the usages (a removed operation, or a difference between the component and an inline copy at that usage)
+  ...(["3.0.3", "3.1.0"] as const).flatMap((openapi, n): CompatCase[] => {
+    const v = openapi.slice(0, 3)
+    const doc = (paths: Record<string, unknown>, components?: Record<string, unknown>) => ({
+      openapi,
+      info,
+      paths,
+      ...(components ? { components } : {}),
+    })
+    const petSchema = { type: "object", required: ["name"], properties: { name: str, tag: str } }
+    const both = (schema: unknown) => ({
+      "/pets": {
+        get: { responses: { 200: { description: "ok", ...json(schema) } } },
+        post: { requestBody: json(schema), responses: { 201: { description: "created" } } },
+      },
+    })
+    const param = { name: "limit", in: "query", required: true, schema: { type: "integer" } }
+    const response = { description: "ok", ...json(str) }
+    const body = { required: true, ...json(str) }
+    const header = { required: true, schema: { type: "integer" } }
+    const example = { value: "abc" }
+    const link = { operationId: "getPets" }
+    const callback = { "{$request.body#/url}": { post: { requestBody: json(str), responses: ok } } }
+    const pathItem = { get: { responses: ok } }
+    const opWith = (o: Record<string, unknown>) => ({ "/pets": { get: { operationId: "getPets", ...o } } })
+    const refTo = (kind: string, name: string) => ({ $ref: `#/components/${kind}/${name}` })
+    // [kind, name, usage paths (with the reference or the inline copy), the component]
+    const kinds: [string, string, (value: unknown) => Record<string, unknown>, unknown][] = [
+      ["parameters", "Limit", (p) => opWith({ parameters: [p], responses: ok }), param],
+      ["responses", "Ok", (r) => opWith({ responses: { 200: r } }), response],
+      ["requestBodies", "Body", (b) => ({ "/pets": { post: { requestBody: b, responses: ok } } }), body],
+      [
+        "headers",
+        "Rate",
+        (h) => opWith({ responses: { 200: { description: "ok", headers: { "X-Rate": h } } } }),
+        header,
+      ],
+      [
+        "examples",
+        "Ex",
+        (e) =>
+          opWith({
+            responses: {
+              200: { description: "ok", content: { "application/json": { schema: str, examples: { a: e } } } },
+            },
+          }),
+        example,
+      ],
+      ["links", "Self", (l) => opWith({ responses: { 200: { description: "ok", links: { self: l } } } }), link],
+      ["callbacks", "Event", (c) => ({ "/pets": { post: { callbacks: { event: c }, responses: ok } } }), callback],
+      ...(openapi === "3.1.0"
+        ? [
+            ["pathItems", "Users", (u: unknown) => ({ "/users": u }), pathItem] as [
+              string,
+              string,
+              (value: unknown) => Record<string, unknown>,
+              unknown,
+            ],
+          ]
+        : []),
+    ]
+    const id = (k: number) => `OAS-REF-${String(52 + n * 11 + k).padStart(3, "0")}`
+    const base = {
+      kind: "doc" as const,
+      sources: [{ tool: "fork", ref: "removed component: unclassified (components scope)" }],
+    }
+    return [
+      {
+        ...base,
+        id: id(0),
+        title: `${v}: a schema used in a request and a response replaced by identical inline copies and removed`,
+        before: "GET /pets response and POST /pets request body $ref Pet",
+        after: "identical inline copies, no components",
+        rationale:
+          "POLICY-150: the removed component is unclassified; the usages read the same schema, so nothing else changes",
+        annotation: "names the removed schema component",
+        docs: [doc(both(ref("Pet")), { schemas: { Pet: petSchema } }), doc(both(petSchema))],
+        expect: [{ at: "components/schemas/Pet", action: "remove", type: unclassified, mentions: ["`Pet`"] }],
+      },
+      {
+        ...base,
+        id: id(1),
+        title: `${v}: a schema replaced by inline copies that differ and removed`,
+        before: "GET /pets response and POST /pets request body $ref Pet { required [name] }",
+        after: "inline copies without required, no components",
+        rationale:
+          "POLICY-150: the removed component is unclassified; the dropped required name is reported at each usage (non-breaking in the request, risky in the response)",
+        annotation: "names the removed schema component and the property at each usage",
+        docs: [
+          doc(both(ref("Pet")), { schemas: { Pet: petSchema } }),
+          doc(both({ type: "object", properties: { name: str, tag: str } })),
+        ],
+        expect: [
+          { at: "components/schemas/Pet", action: "remove", type: unclassified, mentions: ["`Pet`"] },
+          {
+            at: "paths/~1pets/get/responses/200/content/application~1json/schema/required/0",
+            action: "remove",
+            type: risky,
+            mentions: ["`name`"],
+          },
+          {
+            at: "paths/~1pets/post/requestBody/content/application~1json/schema/required/0",
+            action: "remove",
+            type: nonBreaking,
+            mentions: ["`name`"],
+          },
+        ],
+      },
+      {
+        ...base,
+        id: id(2),
+        title: `${v}: a schema removed together with the operation that used it`,
+        before: "GET /pets response $ref Pet",
+        after: "no operation, no components",
+        rationale: "POLICY-150: the removed operation is breaking; the removed component is unclassified",
+        annotation: "names the removed operation and the removed schema component",
+        docs: [
+          doc(
+            { "/pets": { get: { responses: { 200: { description: "ok", ...json(ref("Pet")) } } } } },
+            { schemas: { Pet: petSchema } },
+          ),
+          doc({}),
+        ],
+        expect: [
+          { at: "paths/~1pets/get", action: "remove", type: breaking, mentions: ["GET /pets"] },
+          { at: "components/schemas/Pet", action: "remove", type: unclassified, mentions: ["`Pet`"] },
+        ],
+      },
+      ...kinds.map(([kind, name, usage, value], k): CompatCase => ({
+        ...base,
+        id: id(3 + k),
+        title: `${v}: a ${kind} component replaced by an identical inline copy and removed`,
+        before: `usage $ref #/components/${kind}/${name}`,
+        after: "identical inline copy, no components",
+        rationale:
+          "POLICY-150: the removed component is unclassified; the usage reads the same value, so nothing else changes",
+        annotation: "names the removed component",
+        docs: [doc(usage(refTo(kind, name)), { [kind]: { [name]: value } }), doc(usage(value))],
+        expect: [{ at: `components/${kind}/${name}`, action: "remove", type: unclassified, mentions: [name] }],
+      })),
+      {
+        ...base,
+        id: id(3 + kinds.length),
+        title: `${v}: a security scheme removed together with the requirement that named it`,
+        before: "GET /pets security [{ key: [] }], securitySchemes key",
+        after: "GET /pets security [], no securitySchemes",
+        rationale:
+          "POLICY-150: the removed requirement carries the change (non-breaking: one demand less); the removed scheme is unclassified",
+        annotation: "names the removed requirement and the removed security scheme",
+        docs: [
+          doc(opWith({ security: [{ key: [] }], responses: ok }), {
+            securitySchemes: { key: { type: "apiKey", in: "header", name: "X-Key" } },
+          }),
+          doc(opWith({ security: [], responses: ok })),
+        ],
+        expect: [
+          { at: "paths/~1pets/get/security/0", action: "remove", type: nonBreaking, mentions: ["`key`"] },
+          { at: "components/securitySchemes/key", action: "remove", type: unclassified, mentions: ["`key`"] },
+        ],
+      },
+    ]
+  }),
+  // ISSUE-474 (fixed; POLICY-160, owner decision Q1): a change inside a component used only as anyOf / oneOf branches
+  // is judged by its effect on each union; when every union accepts the same values it is an annotation
+  (() => {
+    const W = "/w"
+    const wBoth = (schema: unknown) => ({
+      post: { requestBody: json(schema), responses: { 200: { description: "ok", ...json(schema) } } },
+    })
+    const mixed = { type: "object", properties: { mixed: { anyOf: [ref("Item"), { type: "object" }] } } }
+    const item = (memo: unknown) => ({ Item: { type: "object", properties: { memo } } })
+    const direct = { get: { responses: { 200: { description: "ok", ...json(ref("Item")) } } } }
+    return {
+      kind: "doc",
+      id: "OAS-REF-075",
+      title: "a component used as a union branch changed without changing what the union accepts",
+      before: "oneOf [$ref A, $ref B] with A string, B integer; anyOf [$ref Item, { type object }]",
+      after: "A integer, B string; Item.memo nullable",
+      rationale:
+        "every union that names the component accepts the same values before and after: nothing changes for a client or a server; a component also used outside a union keeps its class",
+      annotation: "names the changed keyword in the component",
+      sources: [
+        { tool: "fork", ref: "test/openapi.diff.test.ts combiner matching by ref origin detects type swap in oneOf" },
+        { tool: "libopenapi", ref: "what-changed/model/contract_union_test.go TestTaggedUnionEffect" },
+      ],
+      docs: {
+        "oneOf-swap": [
+          oas({ [W]: wBoth({ oneOf: [ref("A"), ref("B")] }) }, { A: str, B: { type: "integer" } }),
+          oas({ [W]: wBoth({ oneOf: [ref("A"), ref("B")] }) }, { A: { type: "integer" }, B: str }),
+        ],
+        "anyOf-covered-3.0": [
+          oas({ [W]: wBoth(mixed) }, item(str), "3.0.3"),
+          oas({ [W]: wBoth(mixed) }, item({ ...str, nullable: true }), "3.0.3"),
+        ],
+        "also-used-directly": [
+          oas({ [W]: wBoth(mixed), "/d": direct }, item(str)),
+          oas({ [W]: wBoth(mixed), "/d": direct }, item({ type: "integer" })),
+        ],
+      },
+      expect: {
+        "oneOf-swap": [
+          { at: "components/schemas/A/type", action: "replace", type: annotation, mentions: ["`A`"] },
+          { at: "components/schemas/B/type", action: "replace", type: annotation, mentions: ["`B`"] },
+        ],
+        "anyOf-covered-3.0": [
+          {
+            at: "components/schemas/Item/properties/memo/nullable",
+            action: "add",
+            type: annotation,
+            mentions: ["`Item`"],
+          },
+        ],
+        "also-used-directly": [
+          {
+            at: "paths/~1d/get/responses/200/content/application~1json/schema/properties/memo/type",
+            action: "replace",
+            type: breaking,
+            mentions: ["memo"],
+          },
+          {
+            at: "components/schemas/Item/properties/memo/type",
+            action: "replace",
+            type: breaking,
+            mentions: ["`Item`"],
+          },
+        ],
+      },
+    } satisfies CompatCase
+  })(),
 ]
 
 runCases("openapi", "refs-components", cases, import.meta.filename)

@@ -73,7 +73,7 @@ interface CompareResult {
 type Diff = {
   type: DiffType
   action: ActionType
-  path: JsonPath // Array<string | number>, in the before document (after path for added nodes)
+  path: JsonPath // Array<string | number>, in the before document (after path for added nodes, after key inside a renamed entry)
   before?: any
   after?: any
   description?: string
@@ -225,7 +225,7 @@ type CompareRule = {
   skip?: boolean
   scope?: CompareScope | ScopeResolver
   kind?: string
-  // also: inheritUsage, unreferencedScopes, referenceRenames, impliedReferences (used by the built-in rule sets)
+  // also: origin, inheritUsage, unreferencedScopes, referenceRenames, impliedReferences (used by the built-in rule sets)
 }
 
 type ClassifyRule = ClassifyTuple | ClassifyTuple6 | ScopedClassifyRule

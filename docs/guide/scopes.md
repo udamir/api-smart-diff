@@ -2,7 +2,7 @@
 
 The same change means different things depending on who writes the value. A required property added to a **request** breaks clients (they do not send it); added to a **response** it does not (clients receive one more field). A property removed from a response can break clients that read it; removed from a request it only matters to clients that still send it.
 
-api-smart-diff tracks this as explicit state, the **scope**. A rule opens a scope for its subtree (`scope: "request"`), the scope travels with the comparison into `$ref` targets, and every diff reports the scope it was classified in (`diff.scope`). Direction is never guessed from the path.
+api-smart-diff tracks this as explicit state, the **scope**. A rule opens a scope for its subtree (`scope: "request"`), the scope travels with the comparison into `$ref` targets, and every diff reports the scope of its location (`diff.scope`). Direction is never guessed from the path.
 
 ## Built-in scopes
 
@@ -10,8 +10,8 @@ Every verdict is given from the **consumer's** (client's) point of view.
 
 | Where | Scope | Read as | Example |
 | --- | --- | --- | --- |
-| OpenAPI parameters, request bodies, the responses of callbacks and webhooks | `request` | what clients send | a required property added is breaking, an optional request property removed is risky |
-| OpenAPI responses, the request bodies of callbacks and webhooks | `response` (inverted) | what clients receive | a required property removed is breaking, an enum value added is risky |
+| OpenAPI parameters and request bodies, the responses of callbacks and webhooks | `request` | what clients send | a required property added is breaking, an optional request property removed is risky |
+| OpenAPI responses, the parameters and request bodies of callbacks and webhooks | `response` (inverted) | what clients receive | a required property removed is breaking, an enum value added is risky |
 | AsyncAPI 2.x `publish`, 3.0 `receive` (messages the application consumes) | `publish` / `receive` | like a request | a required payload property added is breaking |
 | AsyncAPI 2.x `subscribe`, 3.0 `send` (messages the application produces) | `subscribe` / `send` (inverted) | like a response | a required payload property removed is breaking |
 | GraphQL arguments and input types | `args` | like a request | a non-null argument without a default added is breaking, one with a default is risky |
@@ -24,7 +24,7 @@ A few details:
 
 - A 3.0 **reply** takes the opposite direction of its operation; OpenAPI **webhooks and callbacks** invert the direction of their operations (the API calls the client).
 - The 2.x and 3.0 spellings of the same AsyncAPI API get identical verdicts.
-- Inside `not`, a schema is read in the opposite direction.
+- Inside `not`, a schema is classified in the opposite direction (forbidding more values narrows the schema), but `diff.scope` still names the direction of the location: a change inside `not` in a request body reports `request`.
 - The scope names are exported as `CompareScopes`; the inverted ones are `response`, `output`, `subscribe` and `send`.
 
 ## Inversion

@@ -1,22 +1,30 @@
 {
   "generated": "vpx test/compat/report.ts --write",
-  "format": "cases/<family>.json: one record per case; expected[].type maps variant -> B/N/R/D/A/U; variants[] = '<name> <D|-><C|-><A|-> [ISSUE-NN|POLICY-NN]' (2.0.0 detection / classification / annotation)",
+  "format": "cases/<family>.json: one record per case; expected[].type maps variant -> B/N/R/D/A/U; variants[] = '<name> <D|-><C|-><A|-> [ISSUE-NN|POLICY-NN]' (2.0.0 detection / classification / annotation); cases/adopted.json: per table file, one '<id> <name> <D|-><C|-><A|-> [ISSUE-NN]' line per case (documents, covered original tests and expected diffs in test/compat/adopted/<category>.cases.ts)",
   "families": {
+    "adopted": {
+      "cases": 2354,
+      "variants": 2354,
+      "detected": 2354,
+      "classified": 2354,
+      "annotated": 2354,
+      "passing": 2354
+    },
     "asyncapi": {
-      "cases": 331,
-      "variants": 728,
-      "detected": 728,
-      "classified": 728,
-      "annotated": 728,
-      "passing": 728
+      "cases": 360,
+      "variants": 782,
+      "detected": 782,
+      "classified": 782,
+      "annotated": 782,
+      "passing": 782
     },
     "asyncapi-payload": {
-      "cases": 449,
-      "variants": 1786,
-      "detected": 1786,
-      "classified": 1786,
-      "annotated": 1786,
-      "passing": 1786
+      "cases": 459,
+      "variants": 1826,
+      "detected": 1826,
+      "classified": 1826,
+      "annotated": 1826,
+      "passing": 1826
     },
     "core": {
       "cases": 11,
@@ -35,20 +43,20 @@
       "passing": 349
     },
     "jsonschema": {
-      "cases": 555,
-      "variants": 1159,
-      "detected": 1159,
-      "classified": 1159,
-      "annotated": 1159,
-      "passing": 1159
+      "cases": 581,
+      "variants": 1211,
+      "detected": 1211,
+      "classified": 1211,
+      "annotated": 1211,
+      "passing": 1211
     },
     "openapi": {
-      "cases": 525,
-      "variants": 829,
-      "detected": 829,
-      "classified": 829,
-      "annotated": 829,
-      "passing": 829
+      "cases": 617,
+      "variants": 978,
+      "detected": 978,
+      "classified": 978,
+      "annotated": 978,
+      "passing": 978
     },
     "protoapi": {
       "cases": 101,
@@ -60,6 +68,7 @@
     }
   },
   "files": {
+    "adopted": "cases/adopted.json",
     "asyncapi": "cases/asyncapi.json",
     "core": "cases/core.json",
     "graphql": "cases/graphql.json",
@@ -139,6 +148,12 @@
       "total": 754,
       "covered": 754,
       "notApplicable": 0
+    },
+    "cmx": {
+      "file": "coverage/case-matrix-originals.json",
+      "total": 9835,
+      "covered": 9481,
+      "notApplicable": 354
     },
     "buf": {
       "file": "coverage/buf-breaking-rules.json",

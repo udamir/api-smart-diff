@@ -1,10 +1,11 @@
 import { type ResolutionIndex, createResolutionIndex } from "allof-merge"
 
-import { parseRefCached as parseRef } from "./ref"
+import { buildAnchorIndex, isAnchorFragment, parseRefCached as parseRef } from "./ref"
 
 import type { CompareOptions, CompareError, CompareSession, CompareSide, RefTarget } from "../types"
-import { isObject } from "../utils"
+import { getKeyValue, isObject } from "../utils"
 import { DIFF_META_KEY } from "./constants"
+import { createSourcePathState } from "./sourcePaths"
 
 // rule trees whose merged document holds the original input values instead of the compared ones: the ProtoApi rules,
 // whose transforms write engine-internal carrier keys (not protobuf spellings) that must not reach `merged`
@@ -68,6 +69,7 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
   const errors: CompareError[] = []
 
   const report = (error: CompareError) => {
+    session.reportCount++
     if (options.onError) {
       options.onError(error)
     } else {
@@ -109,6 +111,9 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
     return index
   }
 
+  // the anchors of each document (`$anchor`, `$dynamicAnchor`, `$id: "#name"`), built on the first anchor reference
+  const anchors = new WeakMap<object, Map<string, (string | number)[] | null>>()
+
   const resolveRefUncached = (side: CompareSide, root: unknown, $ref: string): RefTarget | undefined => {
     const { filePath, pointer, normalized } = parseRef($ref)
 
@@ -131,6 +136,24 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
     if (!isObject(document)) {
       return
     }
+    // a plain-name fragment names the schema with that anchor (ISSUE-434)
+    if (isAnchorFragment(pointer)) {
+      let index = anchors.get(document)
+      if (!index) {
+        index = buildAnchorIndex(document)
+        anchors.set(document, index)
+      }
+      let name = pointer
+      try {
+        name = decodeURIComponent(pointer)
+      } catch {
+        // not percent-encoded
+      }
+      const anchorPath = index.get(name)
+      return anchorPath
+        ? { value: getKeyValue(document, ...anchorPath), document, path: anchorPath, ref: normalized }
+        : undefined
+    }
     const path = pointerToPath(pointer)
     // fast path: a pointer without percent-encoding that walks plain containers (the common case); anything else
     // (encoded segments, a walk through an intermediate `$ref`) goes through the resolution index of allof-merge
@@ -144,11 +167,31 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
     return { value, document, path, ref: normalized }
   }
 
-  return {
+  // the external document the compared nodes are in, per side (`undefined`: the root document); set while the target of
+  // a reference into an external document is compared (ISSUE-433)
+  const base: Record<CompareSide, string | undefined> = { before: undefined, after: undefined }
+
+  // a reference written in the node being compared: a local one (`#/...`) inside an external document is resolved
+  // against that document, not the root (ISSUE-433)
+  const resolveNodeRef = (side: CompareSide, root: unknown, $ref: string): RefTarget | undefined => {
+    const file = base[side]
+    return resolveRef(side, root, file !== undefined && $ref.charAt(0) === "#" ? `${file}${$ref}` : $ref)
+  }
+
+  // the document the node being compared is in: the root, or the external document of `base`
+  const nodeDocument = (side: CompareSide, root: unknown): unknown => {
+    const file = base[side]
+    return file === undefined ? root : resolveRef(side, root, `${file}#`)?.document
+  }
+
+  const session: CompareSession = {
     options,
     errors,
     report,
     resolveRef,
+    resolveNodeRef,
+    nodeDocument,
+    base,
     refStack: { before: new Set(), after: new Set() },
     refPairs: new Set(),
     pathStack: [],
@@ -156,16 +199,23 @@ export const createSession = (options: CompareOptions = {}): CompareSession => {
     refResults: new Map(),
     diffCount: 0,
     declarationOnly: 0,
+    unionNeutral: 0,
+    unionDirection: 0,
     suppressedDiffs: [],
     suppressedContexts: [],
     keepAtUsage: undefined,
     nominalDiffs: 0,
     nominalNesting: 0,
+    trial: undefined,
     caches: new Map(),
     metaKey: options.metaKey ?? DIFF_META_KEY,
     arrayMeta: !!options.arrayMeta,
     normalized: !(isObject(options.rules) && originalMergedRules.has(options.rules)),
     annotateHook: options.annotateHook,
     unclassifiedComponents: options.components === "unclassified",
+    reportCount: 0,
+    mergedValues: false,
+    sourcePaths: options.sourcePaths === true ? createSourcePathState() : undefined,
   }
+  return session
 }

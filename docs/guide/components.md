@@ -8,8 +8,9 @@ A component has no direction of its own. With `options.components: "usage"` (the
 
 - a schema referenced only from responses gets response semantics;
 - a schema referenced from requests and responses takes the **most severe** class of its usages (breaking > risky > non-breaking > deprecated > annotation > unclassified);
-- a component that only the after document references is classified by that usage;
+- a component that only the after document references is classified by that usage; an **added** component that replaces identical inline values at every place it is used (an extraction) is `unclassified`, since no request or response changes;
 - a component **nothing references** is `unclassified` (with a description);
+- a **removed** OpenAPI or AsyncAPI component is `unclassified`: a component has no effect on its own, so the effects are reported where it was used — a removed operation, or a difference between the component and an inline copy that replaced it. A security scheme removed while a security requirement of the new document still names it (or, in AsyncAPI 3.0, references it) is `breaking`: clients no longer learn how to authenticate for an operation or server that still requires it, and that requirement shows no change;
 - GraphQL types that no root operation type reaches are classified as if they were reachable (output types with output semantics, input types with argument semantics, enums and scalars in both).
 - Protocol Buffers messages and enums take the direction of the rpcs that use them — a message used as an rpc request reads like an OpenAPI request, one used as a response like a response — followed through fields and map values; a message no rpc uses is classified as if it were used both ways (see [Direction](./protoapi#direction)).
 
@@ -54,9 +55,11 @@ const usages = diffs.filter((diff) => diff.path[0] !== "components")
 - Local `$ref`s (`#/components/schemas/Pet`) are resolved in their own document, external ones from [`externalSources`](./options#externalsources) (nothing is fetched). A `$ref` that cannot be resolved is reported in `errors` and compared as an opaque value.
 - `$ref` targets are compared once per pair and re-described at every usage; circular references are detected and compared once.
 - `$ref`s with sibling keywords are supported (validation siblings apply in OpenAPI 3.0 too); OpenAPI 3.1 Reference Object `summary` / `description` overrides are compared.
+- A `$ref` may point anywhere in the document. In a JSON Schema whose definitions live under a key that is not a schema keyword (`#/defs/A` instead of `#/$defs/A`), a change of a definition is classified at each usage; the definition itself is reported `unclassified`. Keys that are not schema keywords (extensions, such containers) next to `oneOf`, `anyOf`, `allOf` or a `$ref` are compared where they are written.
 - An unchanged `$ref` stays a `$ref` in the merged document; a `$ref` whose target changed is inlined at the usage (see [Result](./result#merged-document)).
+- `allOf` is merged, so a change in a component used as `allOf: [{ $ref: Base }, { $ref: Ext }]` is reported at the merged path (`.../schema/properties/b`) with `origin` naming the component it comes from (`components/schemas/Ext/properties/b`). With [`notMergeAllOf: true`](./options) the path follows the `allOf` items instead.
 - A reference that only follows a [rename](./renames) is no change.
 
 ## Repointed references
 
-A component removed after all its usages were repointed to an identical one is non-breaking, and a reference repointed together with a rename is not reported at all. A usage retargeted to a different definition is compared as a change of the usage (both definitions are compared).
+A component removed after all its usages were repointed to an identical one, or replaced by inline copies, is `unclassified` like every removed component, and a reference repointed together with a rename is not reported at all. A usage retargeted to a different definition is compared as a change of the usage (both definitions are compared).

@@ -897,6 +897,48 @@ const cases: CompatCase[] = [
     ],
     // ISSUE-85 (fixed) (P8-OAS)
   },
+  // ISSUE-437: one key was paired with the wildcard; another key the wildcard still covers was reported as a plain
+  // removal (breaking in a request although the new wildcard still accepts it)
+  {
+    kind: "doc",
+    id: "OAS-MT-033",
+    title: "two media types replaced by a wildcard that covers both",
+    before: "application/json and application/xml (request body or 200 response)",
+    after: "application/* only",
+    rationale:
+      "both removed media types are covered by the wildcard: each is classified like a media type renamed to the wildcard (request: still accepted, non-breaking; response: the server may now answer other subtypes, breaking)",
+    annotation: "names the media types and the wildcard",
+    sources: [{ tool: "asd", ref: "temp/logic-audit P02h" }],
+    docs: {
+      request: [
+        req({ "application/json": { schema: str }, "application/xml": { schema: str } }),
+        req({ "application/*": { schema: str } }),
+      ],
+      response: [
+        res({ "application/json": { schema: str }, "application/xml": { schema: str } }),
+        res({ "application/*": { schema: str } }),
+      ],
+      // a key the wildcard does not cover stays a removal
+      uncovered: [
+        req({ "application/json": { schema: str }, "text/plain": { schema: str } }),
+        req({ "application/*": { schema: str } }),
+      ],
+    },
+    expect: {
+      request: [
+        { at: RQ, action: "rename", type: nonBreaking, mentions: ["application/json", "application/*"] },
+        { at: `${RQ}/${mt("application/xml")}`, action: "remove", type: nonBreaking, mentions: ["application/xml"] },
+      ],
+      response: [
+        { at: RS, action: "rename", type: breaking, mentions: ["application/json", "application/*"] },
+        { at: `${RS}/${mt("application/xml")}`, action: "remove", type: breaking, mentions: ["application/xml"] },
+      ],
+      uncovered: [
+        { at: RQ, action: "rename", type: nonBreaking, mentions: ["application/json", "application/*"] },
+        { at: `${RQ}/${mt("text/plain")}`, action: "remove", type: breaking, mentions: ["text/plain"] },
+      ],
+    },
+  },
 ]
 
 runCases("openapi", "media-types", cases, import.meta.filename)

@@ -1,12 +1,38 @@
 import { createUniqueItemsMappingResolver, deepEqual, renamedReference } from "../core"
+import { isRefNode } from "../own"
 import type { MappingResolver } from "../types"
 import { getStringValue, isObject, isString } from "../utils"
 
-/** Tags are matched by name, so reordering them is not a change (ISSUE-111). */
-export const tagMappingResolver: MappingResolver<number> = createUniqueItemsMappingResolver(
-  (a, b) => (isObject(a) && isObject(b) && a.name !== undefined ? a.name === b.name : deepEqual(a, b)),
-  false,
-)
+const sameTag = (a: unknown, b: unknown) =>
+  isObject(a) && isObject(b) && a.name !== undefined ? a.name === b.name : deepEqual(a, b)
+const tagsByName = createUniqueItemsMappingResolver(sameTag, false)
+
+// a tag with the tag it references (the tag itself when it is inline)
+type ResolvedTag = [item: unknown, tag: unknown]
+
+// equal references name the same tag; any other pair is matched by the name of the tags they reference
+const tagsByReferencedName = createUniqueItemsMappingResolver((before, after) => {
+  const [b, bTag] = before as ResolvedTag
+  const [a, aTag] = after as ResolvedTag
+  return (isRefNode(b) && isRefNode(a) && b.$ref === a.$ref) || sameTag(bTag, aTag)
+}, false)
+
+/**
+ * Tags are matched by name, so reordering them is not a change (ISSUE-111); a 3.0 tag reference is matched by the name
+ * of the tag it references (ISSUE-430).
+ */
+export const tagMappingResolver: MappingResolver<number> = (before, after, ctx) => {
+  if (!before.some(isRefNode) && !after.some(isRefNode)) {
+    return tagsByName(before, after, ctx)
+  }
+  const resolve =
+    (side: "before" | "after") =>
+    (item: unknown): ResolvedTag => [
+      item,
+      isRefNode(item) ? (ctx.session.resolveNodeRef(side, ctx[side].root, item.$ref)?.value ?? item) : item,
+    ]
+  return tagsByReferencedName(before.map(resolve("before")), after.map(resolve("after")), ctx)
+}
 
 // the last segment of a local reference (`#/channels/userEvents/messages/signup` -> `signup`)
 const refKey = (item: unknown): string | undefined => {

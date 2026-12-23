@@ -5,11 +5,21 @@ import {
   jsonSchemaRules,
   schemaRootOf,
   schemaAnnotationChange,
+  schemaExtensionChange,
   transformJsonSchema,
   transformJsonSchemaCombiners,
   nonDirectional,
 } from "../jsonSchema"
-import { CompareScopes, allAnnotation, annotation, breaking, deepEqual, nonBreaking, risky } from "../core"
+import {
+  CompareScopes,
+  allAnnotation,
+  annotation,
+  breaking,
+  deepEqual,
+  extensionRules,
+  nonBreaking,
+  risky,
+} from "../core"
 import type { OpenApi3SchemaRulesOptions } from "./openapi3.types"
 import { transformOpenApiSchema, transformXml } from "./openapi3.transform"
 import type {
@@ -154,6 +164,9 @@ const xmlClassifyRule: ClassifyRule = exposedOnly(nonDirectional([xmlClassifier,
 export const openApiSchemaRules = (options: OpenApi3SchemaRulesOptions = {}): CompareRules => {
   const profile = options.profile ?? openApiProfile(options.version)
   const version = profile.schemaDraft
+  // the discriminator, external documentation and xml objects allow specification extensions: a change anywhere in
+  // the value of one is an annotation described through the extension (POLICY-06, ISSUE-457)
+  const ext = extensionRules(schemaExtensionChange, options.extensions)
 
   return jsonSchemaRules({
     baseRules: {
@@ -170,6 +183,7 @@ export const openApiSchemaRules = (options: OpenApi3SchemaRulesOptions = {}): Co
       "/discriminator": {
         $: exposedOnly(nonDirectional([nonBreaking, nonBreaking, breaking])),
         annotate: discriminatorChange,
+        ...ext,
         "/propertyName": {
           $: exposedOnly(nonDirectional([breaking, nonBreaking, breaking])),
           annotate: discriminatorChange,
@@ -206,6 +220,7 @@ export const openApiSchemaRules = (options: OpenApi3SchemaRulesOptions = {}): Co
         $: allAnnotation,
         annotate: schemaAnnotationChange,
         "/*": { $: allAnnotation, annotate: schemaAnnotationChange },
+        ...ext,
       },
       // POLICY-27 decided (c), ISSUE-147: `xml` decides the wire format where an XML media type (`application/xml`,
       // `text/xml`, `*+xml`) uses the schema (any change breaks producers or readers of the element); elsewhere it is
@@ -215,6 +230,7 @@ export const openApiSchemaRules = (options: OpenApi3SchemaRulesOptions = {}): Co
         annotate: xmlChange,
         ...(profile.xmlNodeType ? { transform: [transformXml] } : {}),
         "/*": { $: xmlClassifyRule, annotate: xmlChange },
+        ...ext,
       },
     },
     notMergeAllOf: options.notMergeAllOf,

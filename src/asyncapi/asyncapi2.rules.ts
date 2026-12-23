@@ -1,3 +1,5 @@
+import { combinerNeutralComponent } from "../jsonSchema/jsonSchema.union"
+import { mergeRulesForDraft } from "../jsonSchema/jsonSchema.transform"
 import {
   addNonBreaking,
   allBreaking,
@@ -28,19 +30,21 @@ import {
   effectiveField,
   fixed,
   documentRenames,
+  removedComponent,
   renameAware,
   securityListRule,
+  traitComponentRules,
   traitItemRules,
   traitRule,
 } from "./asyncapi.classify"
 import { tagMappingResolver } from "./asyncapi.mapping"
 import {
-  asyncApiSchemaBaseRules,
+  asyncApiSchemaObjectRules,
   createPayloadDialectResolver,
   createSchemaDialects,
   schemaFormatRule,
 } from "./asyncapi.schema"
-import { securityRequirementsRules, securitySchemeRules } from "./asyncapi.security"
+import { securityRequirementsRules, securitySchemeRules, securitySchemesMapRule } from "./asyncapi.security"
 import { transformMessageOneOf } from "./asyncapi.transform"
 
 // a whole payload / headers schema added or removed follows the operation direction, a replaced one is breaking in
@@ -63,7 +67,7 @@ export const asyncApi2Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     notMergeAllOf,
     version: "draft-07",
     extensions,
-    baseRules: asyncApiSchemaBaseRules,
+    baseRules: asyncApiSchemaObjectRules(extensions),
   })
   const dialects = createSchemaDialects(schemaRules, { notMergeAllOf, extensions })
   // specification extensions (`x-*`) of every object that allows them (POLICY-06 / POLICY-07, ISSUE-131)
@@ -79,12 +83,15 @@ export const asyncApi2Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
   }
 
   // bindings are protocol-specific and unclassified (POLICY-19), at any depth (ISSUE-146); a `$ref` to
-  // `components.*Bindings` is resolved at the usage (ISSUE-108)
-  const bindingValueRules: CompareRules = { $: allUnclassified, "/**": { $: allUnclassified } }
+  // `components.*Bindings` is resolved at the usage (ISSUE-108); an `x-*` extension at any depth is an annotation
+  // like everywhere else (POLICY-164, ISSUE-470)
+  const bindingValueRules: CompareRules = { $: allUnclassified, ...ext }
+  bindingValueRules["/*"] = bindingValueRules
   const bindingSchemaRule = staticRules(() => ({ ...schemaRules, $: schemaPresenceRule, kind: SCHEMA_KIND }))
   const protocolRules = (fields: string[] = []): CompareRules => ({
     $: allUnclassified,
     compare: refsCompareResolver,
+    ...ext,
     "/*": bindingValueRules,
     ...Object.fromEntries(fields.map((field) => [`/${field}`, bindingSchemaRule])),
   })
@@ -92,6 +99,7 @@ export const asyncApi2Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     kind: "bindings",
     $: allUnclassified,
     compare: refsCompareResolver,
+    ...ext,
     "/*": protocolRules(),
     ...Object.fromEntries(
       Object.entries(bindingSchemaFields).map(([protocol, fields]) => [`/${protocol}`, protocolRules(fields)]),
@@ -261,8 +269,8 @@ export const asyncApi2Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
   const componentRule = (rules: CompareRules, classify: ClassifyRule = fixed([nonBreaking, breaking, breaking])) => ({
     ...rules,
     scope: CompareScopes.components,
-    // a component renamed with every reference repointed (ISSUE-78)
-    $: renameAware(classify),
+    // a component renamed with every reference repointed (ISSUE-78); a removed component is unclassified (POLICY-150)
+    $: removedComponent(renameAware(classify)),
   })
   // a map of components: classified when an entry of it is referenced, unclassified otherwise (ISSUE-143)
   const componentMap = (entry: CompareRules | ReturnType<typeof staticRules>, base?: ClassifyTuple): CompareRules => ({
@@ -276,6 +284,9 @@ export const asyncApi2Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
     ...ext,
     // components renamed with every reference repointed (ISSUE-78, POLICY-100 / 101)
     referenceRenames: documentRenames,
+    // a change inside a component used only as branches of unions that accept the same values (POLICY-160) or as
+    // items of allOf schemas that merge to the same schema (ISSUE-478)
+    neutralComponentChange: combinerNeutralComponent(notMergeAllOf ? undefined : mergeRulesForDraft("draft-07")),
     transform: [createFields("channels", "components", "tags", "servers")],
     "/asyncapi": { $: allAnnotation },
     "/id": { $: allAnnotation },
@@ -291,13 +302,18 @@ export const asyncApi2Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
       ...ext,
       "/schemas": componentMap(staticRules(() => ({ ...componentRule(schemaRules), kind: SCHEMA_KIND }))),
       "/messages": componentMap(componentRule(messageRules)),
-      "/messageTraits": componentMap(componentRule(messageTraitRules)),
-      "/operationTraits": componentMap(componentRule(operationTraitRules)),
+      "/messageTraits": componentMap(componentRule(traitComponentRules(messageTraitRules))),
+      "/operationTraits": componentMap(componentRule(traitComponentRules(operationTraitRules))),
       "/parameters": componentMap(componentRule(parameterRules)),
       "/correlationIds": componentMap(componentRule(correlationIdRules)),
-      "/servers": { $: allAnnotation, "/*": serverRules },
+      // a removed component server or map is unclassified (POLICY-150)
+      "/servers": { $: removedComponent(allAnnotation), "/*": { ...serverRules, $: removedComponent(serverRules.$!) } },
       "/serverVariables": componentMap(componentRule(serverVariableRules, allAnnotation)),
-      "/channels": { $: fixed(addNonBreaking as ClassifyTuple), "/*": channelRules },
+      // a removed component channel or map is unclassified (POLICY-150)
+      "/channels": {
+        $: removedComponent(fixed(addNonBreaking as ClassifyTuple)),
+        "/*": { ...channelRules, $: removedComponent(channelRules.$!) },
+      },
       // bindings are unclassified wherever they are declared (POLICY-19, ISSUE-108)
       "/serverBindings": componentMap(componentRule(bindingsRule, allUnclassified)),
       "/channelBindings": componentMap(componentRule(bindingsRule, allUnclassified)),
@@ -305,7 +321,7 @@ export const asyncApi2Rules = ({ notMergeAllOf, extensions }: AsyncApiRulesOptio
       "/messageBindings": componentMap(componentRule(bindingsRule, allUnclassified)),
       // security schemes are referenced by name, not by `$ref`: classified as declared (ISSUE-101)
       "/securitySchemes": {
-        $: fixed([nonBreaking, breaking, breaking]),
+        $: securitySchemesMapRule,
         // a scheme renamed with every requirement repointed: one rename diff here (POLICY-100 / 101)
         mapping: renameMappingResolver(),
         "/*": schemeRules,

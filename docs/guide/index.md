@@ -20,7 +20,7 @@ for (const diff of diffs) {
 
 A comparison returns two things:
 
-- **`diffs`** — one record per change: what happened (`add`, `remove`, `replace`, `rename`), where (`path` in the before document), the old and new values, the [class](./classification) of the change, the [scope](./scopes) it was classified in and a [human-readable description](./descriptions).
+- **`diffs`** — one record per change: what happened (`add`, `remove`, `replace`, `rename`), where (`path` in the before document, at the new key inside a renamed entry), the old and new values, the [class](./classification) of the change, the [scope](./scopes) it was classified in and a [human-readable description](./descriptions).
 - **`merged`** — the after document with change metadata attached to every changed node (and removed nodes kept in place), so a UI can render the document with its changes highlighted. See [Result](./result).
 
 ## What it is for

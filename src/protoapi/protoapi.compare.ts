@@ -1,5 +1,6 @@
 import type { CompareResult, CompareRules, SourceContext } from "../types"
 import { compare, UnsupportedSpecError, withDefaults } from "../core"
+import { registerShadowDocument } from "../core/sourcePaths"
 import { isObject } from "../utils"
 import { createProtoApiAnnotateHook } from "./protoapi.annotate"
 import { PROTOAPI_DEFAULT_COMPATIBILITY, protoApiCompatibilityLevels } from "./protoapi.const"
@@ -90,6 +91,9 @@ export const compareProtoApi = (
 
   // the implicit enum defaults (C6) are set on a before shadow ahead of the walk (ISSUE-370); the input stays as given
   const [bShadow] = implicitDefaultTransform(before, after)
+  if (options.sourcePaths) {
+    registerShadowDocument(bShadow, before)
+  }
   const result = compare(bShadow, after, _options, context)
 
   // one record per element per cause (A4, PD-16, PD-25, PD-27)

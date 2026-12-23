@@ -39,7 +39,8 @@ describe("Test openapi 3 diff", () => {
         type: nonBreaking,
         action: DiffAction.rename,
       },
-      { path: ["paths", "/pet/{petId}/uploadImage", "post", "parameters", 0, "name"], type: nonBreaking },
+      // ISSUE-481 (owner decision 5): a diff inside a renamed entry is reported at the after key
+      { path: ["paths", "/pet/{pet}/uploadImage", "post", "parameters", 0, "name"], type: nonBreaking },
     ])
   })
 

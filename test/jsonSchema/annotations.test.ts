@@ -159,15 +159,16 @@ describe("Block B7 — JSON Schema change descriptions", () => {
   it("B7.9 combinator, items and pattern property changes", () => {
     expect(descriptions({ oneOf: [s] }, { oneOf: [s, n] })).toEqual(["[Added] oneOf schema"])
     expect(descriptions({ anyOf: [s, n] }, { anyOf: [s] })).toEqual(["[Removed] anyOf schema"])
+    // ISSUE-439: the tuple lies in the root schema, so the description names no target (it read "to `[]`")
     expect(descriptions({ type: "array", items: [s] }, { type: "array", items: [s, n] })).toEqual([
-      "[Added] array item with index `1` to `[]`",
+      "[Added] array item with index `1`",
     ])
     expect(descriptions({ type: "object" }, { type: "object", patternProperties: { "^x": s } })).toEqual([
       "[Added] property with key pattern `^x`",
     ])
-    // cosmetic: the target is computed from the node's own path, so it reads "to `{.*}`"
+    // ISSUE-439: the target is the schema holding the keyword (the root here); it read "to `{.*}`"
     expect(descriptions({ type: "object" }, { type: "object", additionalProperties: s })).toEqual([
-      "[Added] schema for additional properties to `{.*}`",
+      "[Added] schema for additional properties",
     ])
   })
 
@@ -188,5 +189,20 @@ describe("Block B7 — JSON Schema change descriptions", () => {
   it("B7.12 deprecated: false produces no change or a described one", () => {
     const texts = descriptions(s, { ...s, deprecated: false })
     expect(texts.every((t) => typeof t === "string" && t.length > 0)).toBe(true)
+  })
+
+  // ISSUE-458 (fixed): a change under a key that is no schema keyword was described by the key alone
+  it("B7.13 a change under a key that is no schema keyword names its location and values", () => {
+    expect(
+      descriptions(
+        { type: "object", defs: { A: { type: "string" }, B: s }, servers: { prod: { name: "a", enum: [1, 2] } } },
+        { type: "object", defs: { A: { type: "integer" } }, servers: { prod: { name: "b", enum: [1] } } },
+      ),
+    ).toEqual([
+      "[Removed] `B` from defs",
+      "[Replaced] `type` of defs.A from `string` to `integer`",
+      "[Replaced] `name` of servers.prod from `a` to `b`",
+      "[Removed] item [1] `2` from servers.prod.enum",
+    ])
   })
 })

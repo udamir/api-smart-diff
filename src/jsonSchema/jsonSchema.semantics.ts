@@ -28,9 +28,15 @@ export const schemaTypes = (schema: unknown): string[] | undefined => {
 const covers = (types: string[], type: string) =>
   types.includes(type) || (type === "integer" && types.includes("number"))
 
-/** The type list names every JSON type (`number` covering `integer`): the keyword does not restrict anything. */
-export const coversAllTypes = (types: unknown): boolean =>
-  isArray(types) && ALL_TYPES.every((type) => types.includes(type))
+// the types of a dialect without a `null` type (OpenAPI 3.0: `null` is admitted by `nullable: true` only)
+const NON_NULL_TYPES = ALL_TYPES.filter((type) => type !== "null")
+
+/**
+ * The type list names every JSON type (`number` covering `integer`): the keyword does not restrict anything.
+ * `withoutNull`: every type of a dialect that has no `null` type (OpenAPI 3.0).
+ */
+export const coversAllTypes = (types: unknown, withoutNull = false): boolean =>
+  isArray(types) && (withoutNull ? NON_NULL_TYPES : ALL_TYPES).every((type) => types.includes(type))
 
 /** The schema admits only integers (`type: integer`, or a list whose only numeric member is `integer`). */
 const integerOnly = (schema: Schema): boolean => {
@@ -245,7 +251,120 @@ const annotationKeywords = new Set([
   "format",
 ])
 
-const isAnnotationKeyword = (key: string) => annotationKeywords.has(key) || key.startsWith("x-")
+export const isAnnotationKeyword = (key: string) => annotationKeywords.has(key) || key.startsWith("x-")
+
+// the keywords of a schema object without its annotation keywords (the object itself when it has none)
+const withoutAnnotations = (schema: unknown): unknown => {
+  if (!isPlainObject(schema)) {
+    return schema
+  }
+  let result: Schema | undefined
+  for (const key of Object.keys(schema)) {
+    if (isAnnotationKeyword(key)) {
+      result ??= { ...schema }
+      delete result[key]
+    }
+  }
+  return result ?? schema
+}
+
+// keywords whose value is one subschema, a list of subschemas, or a map of named subschemas (`items` is either)
+const SUBSCHEMA_KEYWORDS = new Set([
+  "not",
+  "if",
+  "then",
+  "else",
+  "contains",
+  "items",
+  "additionalItems",
+  "additionalProperties",
+  "propertyNames",
+  "unevaluatedItems",
+  "unevaluatedProperties",
+  "contentSchema",
+])
+const SUBSCHEMA_LISTS = new Set(["allOf", "anyOf", "oneOf", "prefixItems", "items"])
+const SUBSCHEMA_MAPS = new Set(["properties", "patternProperties", "dependentSchemas", "dependencies"])
+const MAX_EQUAL_DEPTH = 64
+
+/**
+ * Two schemas are structurally equal once their annotation keywords (descriptions, titles, examples, extensions, …)
+ * are left out, at every schema position (a property named `description` is still compared). Such a pair differs in
+ * annotations only, which the keyword-level comparison reports where they are written (ISSUE-426).
+ */
+export const equalIgnoringAnnotations = (a: unknown, b: unknown, depth = 0): boolean => {
+  if (!isPlainObject(a) || !isPlainObject(b) || depth > MAX_EQUAL_DEPTH) {
+    return deepEqual(a, b)
+  }
+  const same = (x: unknown, y: unknown) => equalIgnoringAnnotations(x, y, depth + 1)
+  for (const [schema, other] of [
+    [a, b],
+    [b, a],
+  ]) {
+    for (const key of Object.keys(schema)) {
+      if (!isAnnotationKeyword(key) && !hasOwnKey(other, key)) {
+        return false
+      }
+    }
+  }
+  for (const key of Object.keys(a)) {
+    if (isAnnotationKeyword(key)) {
+      continue
+    }
+    const x = a[key]
+    const y = b[key]
+    if (SUBSCHEMA_LISTS.has(key) && isArray(x) && isArray(y)) {
+      if (x.length !== y.length || !x.every((item, i) => same(item, y[i]))) {
+        return false
+      }
+    } else if (SUBSCHEMA_KEYWORDS.has(key)) {
+      if (!same(x, y)) {
+        return false
+      }
+    } else if (SUBSCHEMA_MAPS.has(key) && isPlainObject(x) && isPlainObject(y)) {
+      const names = Object.keys(x)
+      if (
+        names.length !== Object.keys(y).length ||
+        !names.every((name) => hasOwnKey(y, name) && same(x[name], y[name]))
+      ) {
+        return false
+      }
+    } else if (!deepEqual(x, y)) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
+ * The item schema accepts every string the scalar schema accepted: it accepts everything, or it has no `type` other than
+ * `string` and every other constraint of it is the scalar's own (ISSUE-442: a form-style query parameter changed from
+ * `string` to an array sends one value as a one-element array, which the item schema must still accept).
+ */
+export const itemsAcceptScalarStrings = (items: unknown, scalar: unknown): boolean => {
+  if (items === undefined || acceptsEverything(items)) {
+    return true
+  }
+  if (!isPlainObject(items)) {
+    return false
+  }
+  for (const key of Object.keys(items)) {
+    const value = items[key]
+    if (isAnnotationKeyword(key)) {
+      continue
+    }
+    if (key === "type") {
+      if (value !== "string" && !(isArray(value) && value.includes("string"))) {
+        return false
+      }
+      continue
+    }
+    if (!isPlainObject(scalar) || !deepEqual(value, scalar[key])) {
+      return false
+    }
+  }
+  return true
+}
 
 /** Every value is valid against the schema (`true`, `{}`, only annotations, a type list naming every type, …). */
 export const acceptsEverything = (schema: unknown, depth = 0): boolean => {
@@ -275,6 +394,102 @@ export const acceptsEverything = (schema: unknown, depth = 0): boolean => {
       continue
     }
     if (key === "not" && isUnsatisfiable(value, depth + 1)) {
+      continue
+    }
+    return false
+  }
+  return true
+}
+
+/** How `acceptsEveryValue` reads references and types. */
+export interface EveryValueOptions {
+  /** the target of a `$ref` of the schema's document, `undefined` when it cannot be resolved */
+  resolve: (ref: string) => unknown
+  /** the dialect has no `null` type (OpenAPI 3.0) */
+  withoutNull?: boolean
+}
+
+// keywords whose subschema (or every subschema of a list or a map) accepting every value constrains nothing
+const EVERY_VALUE_SUBSCHEMAS = new Set([
+  "items",
+  "prefixItems",
+  "additionalItems",
+  "unevaluatedItems",
+  "additionalProperties",
+  "unevaluatedProperties",
+  "propertyNames",
+])
+const EVERY_VALUE_SUBSCHEMA_MAPS = new Set(["properties", "patternProperties"])
+const MAX_EVERY_VALUE_DEPTH = 32
+
+/**
+ * Every value is valid against the schema, read through `$ref`s (ISSUE-419): `acceptsEverything`, plus subschemas
+ * that accept every value (`additionalProperties`, `items`, …), type branches that together name every type (an
+ * `anyOf` of single-type branches) and references, a reference met again on the way being assumed to accept every
+ * value (a recursive "any": `anyOf [..., { type: array, items: { $ref: Any } }]`). Conservative like the checks above.
+ */
+export const acceptsEveryValue = (
+  schema: unknown,
+  options: EveryValueOptions,
+  depth = 0,
+  seen: Set<string> = new Set(),
+): boolean => {
+  if (schema === true) {
+    return true
+  }
+  if (!isPlainObject(schema) || depth > MAX_EVERY_VALUE_DEPTH) {
+    return false
+  }
+  const every = (value: unknown) => acceptsEveryValue(value, options, depth + 1, seen)
+  for (const key of Object.keys(schema)) {
+    const value = schema[key]
+    if (isAnnotationKeyword(key)) {
+      continue
+    }
+    if (key === "type") {
+      if (coversAllTypes(value, options.withoutNull)) {
+        continue
+      }
+      return false
+    }
+    if (key === "$ref" && isString(value)) {
+      if (seen.has(value)) {
+        continue
+      }
+      seen.add(value)
+      if (every(options.resolve(value))) {
+        continue
+      }
+      return false
+    }
+    if (EVERY_VALUE_SUBSCHEMAS.has(key)) {
+      if (isArray(value) ? value.every(every) : every(value)) {
+        continue
+      }
+      return false
+    }
+    if (EVERY_VALUE_SUBSCHEMA_MAPS.has(key) && isPlainObject(value)) {
+      if (Object.values(value).every(every)) {
+        continue
+      }
+      return false
+    }
+    if (key === "allOf" && isArray(value) && value.every(every)) {
+      continue
+    }
+    if ((key === "anyOf" || key === "oneOf") && isArray(value)) {
+      if (key === "anyOf" ? value.some(every) : value.length === 1 && every(value[0])) {
+        continue
+      }
+      // single-type branches that together name every type (the other keywords are checked on their own); annotations
+      // of a branch do not restrict its values, so they are left out here (ISSUE-423), not in the collapse transform
+      const collapsed = collapseTypeBranches({ [key]: value.map(withoutAnnotations) }, key)
+      if (collapsed && every(collapsed)) {
+        continue
+      }
+      return false
+    }
+    if (key === "not" && isUnsatisfiable(value)) {
       continue
     }
     return false
@@ -664,6 +879,9 @@ const keywordContained = (
         ("const" in inner && deepEqual(inner.const, value)) ||
         (isArray(inner.enum) && inner.enum.length > 0 && inner.enum.every((item) => deepEqual(item, value)))
       )
+    case "allOf":
+      // a conjunction: the inner schema is contained in every item
+      return isArray(value) && value.every((item) => isSubschema(inner, item, depth + 1))
     case "propertyNames":
       return isSubschema(inner.propertyNames ?? true, value, depth + 1) || effectiveMaxCount(inner, "object") === 0
     default:
@@ -1178,3 +1396,171 @@ export const hasSetLevelKeyword = (schema: unknown): boolean =>
     ownValue(schema, "additionalProperties") === false ||
     ownValue(schema, "maxProperties") === 0 ||
     isArray(ownValue(schema, "type")))
+
+// ---------------------------------------------------------------------------------------------------------------
+// finite value sets (ISSUE-460)
+
+/** `value` is a multiple of `of` (within floating-point tolerance). */
+export const isMultipleOf = (value: number, of: number): boolean => {
+  const ratio = value / of
+  return Math.abs(ratio - Math.round(ratio)) < 1e-9
+}
+
+// keywords that decide whether a scalar value is valid in a way this reading does not evaluate: the schema's value
+// set is not decided structurally (a combinator needs the set analysis of its branches)
+const UNDECIDED_KEYWORDS = new Set([
+  "allOf",
+  "anyOf",
+  "oneOf",
+  "not",
+  "if",
+  "then",
+  "else",
+  "$ref",
+  "$dynamicRef",
+  "$recursiveRef",
+  "nullable",
+])
+
+const isScalarValue = (value: unknown) => value === null || (typeof value !== "object" && value !== undefined)
+
+// the JSON type of a scalar, `integer` for a number without fraction
+const scalarType = (value: unknown): string =>
+  value === null ? "null" : typeof value === "number" ? (Number.isInteger(value) ? "integer" : "number") : typeof value
+
+// a value a keyword reading cannot decide
+const UNDECIDED = Symbol("undecided")
+
+const SURROGATE_PAIRS = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g
+
+// the scalar is valid against the value keywords of the schema; `UNDECIDED` when one of them cannot be evaluated
+const admitsScalar = (schema: Schema, value: unknown): boolean | typeof UNDECIDED => {
+  const enumValues = ownValue(schema, "enum")
+  if (isArray(enumValues) && !enumValues.some((item) => deepEqual(item, value))) {
+    return false
+  }
+  if (hasOwnKey(schema, "const") && !deepEqual(ownValue(schema, "const"), value)) {
+    return false
+  }
+  const types = schemaTypes(schema)
+  if (types && !covers(types, scalarType(value))) {
+    return false
+  }
+  if (isString(value)) {
+    if (hasOwnKey(schema, "format")) {
+      return UNDECIDED
+    }
+    // JSON Schema counts code points: a surrogate pair is one character
+    const length = value.length - (value.match(SURROGATE_PAIRS)?.length ?? 0)
+    const min = ownValue(schema, "minLength")
+    const max = ownValue(schema, "maxLength")
+    if ((typeof min === "number" && length < min) || (typeof max === "number" && length > max)) {
+      return false
+    }
+    const pattern = ownValue(schema, "pattern")
+    if (pattern !== undefined) {
+      if (!isString(pattern)) {
+        return UNDECIDED
+      }
+      try {
+        if (!new RegExp(pattern, "u").test(value)) {
+          return false
+        }
+      } catch {
+        return UNDECIDED
+      }
+    }
+  }
+  if (typeof value === "number") {
+    // a boolean exclusive flag the normalization did not rewrite (no bound next to it) has no effect
+    for (const kind of ["min", "max"] as const) {
+      const bound = effectiveBound(schema, kind)
+      if (bound) {
+        const side = kind === "min" ? value - bound.value : bound.value - value
+        if (side < 0 || (side === 0 && bound.exclusive)) {
+          return false
+        }
+      }
+    }
+    const step = ownValue(schema, "multipleOf")
+    if (step !== undefined) {
+      if (typeof step !== "number" || step <= 0) {
+        return UNDECIDED
+      }
+      if (!isMultipleOf(value, step)) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
+/**
+ * The values a schema admits when they are finitely many scalars that its own keywords decide: the `const` or the
+ * `enum` values, or every value of a `boolean` / `null` type, filtered by the type, string and number keywords of the
+ * same schema (an `enum` value of another type, a value longer than `maxLength`, ...). `undefined` when the schema
+ * admits other values, an enumerated value is not a scalar, or a keyword cannot be evaluated here (a combinator, a
+ * `$ref`, `not`, a conditional, a `format`, an invalid `pattern`). Keywords of objects and arrays do not apply to
+ * scalars.
+ */
+export const finiteValues = (schema: unknown): unknown[] | undefined => {
+  if (!isPlainObject(schema)) {
+    return
+  }
+  for (const key in schema) {
+    if (UNDECIDED_KEYWORDS.has(key)) {
+      return
+    }
+  }
+  let candidates: unknown[]
+  const enumValues = ownValue(schema, "enum")
+  if (hasOwnKey(schema, "const")) {
+    candidates = [ownValue(schema, "const")]
+  } else if (isArray(enumValues)) {
+    candidates = enumValues
+  } else {
+    const types = schemaTypes(schema)
+    if (!types || !types.length || !types.every((type) => type === "boolean" || type === "null")) {
+      return
+    }
+    candidates = []
+    if (types.includes("boolean")) {
+      candidates.push(true, false)
+    }
+    if (types.includes("null")) {
+      candidates.push(null)
+    }
+  }
+  // an empty `enum` (a value set no keyword of the document lists) is left to the keyword rules
+  if (!candidates.length) {
+    return
+  }
+  const values: unknown[] = []
+  for (const value of candidates) {
+    if (!isScalarValue(value)) {
+      return
+    }
+    const admitted = admitsScalar(schema, value)
+    if (admitted === UNDECIDED) {
+      return
+    }
+    if (admitted && !values.some((item) => deepEqual(item, value))) {
+      values.push(value)
+    }
+  }
+  return values
+}
+
+/** Both schemas admit the same finite set of scalar values (`finiteValues`, compared as sets). */
+export const sameFiniteValues = (a: unknown, b: unknown): boolean => {
+  const aValues = finiteValues(a)
+  if (!aValues) {
+    return false
+  }
+  const bValues = finiteValues(b)
+  return (
+    !!bValues &&
+    aValues.length === bValues.length &&
+    aValues.every((value) => bValues.some((other) => deepEqual(value, other)))
+  )
+}
