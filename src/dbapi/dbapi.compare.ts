@@ -3,6 +3,7 @@ import { compare, keepOriginalMerged, UnsupportedSpecError, withDefaults } from 
 import { isPlainObject } from "../utils"
 import { dbApiAnnotateHook, providerGroup, providerOf } from "./dbapi.annotate"
 import { DBAPI_VERSION_PATTERN } from "./dbapi.const"
+import { expandDatabase } from "./dbapi.expand"
 import { recompactMerged } from "./dbapi.merge"
 import { dbApiRules } from "./dbapi.rules"
 import type { DbApiCompareOptions } from "./dbapi.types"
@@ -44,6 +45,19 @@ const checkDocuments = (before: unknown, after: unknown) => {
   }
 }
 
+// the effective `database.language` of a document (written, else the provider's default as `normalize` adds it)
+const effectiveLanguage = (document: unknown): unknown => {
+  if (!isPlainObject(document) || document.database === undefined) {
+    return
+  }
+  try {
+    const database = expandDatabase(document, document.database)
+    return isPlainObject(database) ? database.language : undefined
+  } catch {
+    return
+  }
+}
+
 // rule trees marked to keep the written values in `merged` (`keepOriginalMerged` marks the root object only, so a
 // spread copy of `dbApiRules()` passed as `options.rules` gets the same merged form as the built-in tree)
 const writtenRules = new WeakMap<object, CompareRules>()
@@ -75,8 +89,11 @@ export const compareDbApi = (
 
   const normalized = options.merged === "normalized"
   const rules = options.rules ?? dbApiRules()
+  // a changed effective language changes every expression, also in declarations written the same (D-28): no
+  // unchanged-subtree fast path for this comparison
+  const languageChanged = effectiveLanguage(before) !== effectiveLanguage(after)
   const _options = withDefaults(
-    options,
+    languageChanged ? { ...options, compareUnchanged: true } : options,
     normalized ? rules : withWrittenMerged(rules),
     options.annotateHook ?? dbApiAnnotateHook,
   )

@@ -271,8 +271,8 @@ describe("dbapi $ref outside directive positions (D-41, D-15)", () => {
     expect(result.diffs[0].path.slice(0, 5)).toEqual(["tables", "t", "properties", "doc", "default"])
   })
 
-  // Phase 5 (D-17): a default change is non-breaking for readers; the Phase 1 fallback rates it risky
-  it.fails("T-96 a $ref inside a default changed is one non-breaking default replace", () => {
+  // D-17: a default change is non-breaking for readers
+  it("T-96 a $ref inside a default changed is one non-breaking default replace", () => {
     const result = compareDbApi(defaultDoc("x"), defaultDoc("y"))
     expect(result.diffs).toHaveLength(1)
     expect(result.diffs[0]).toMatchObject({ action: "replace", type: "non-breaking" })

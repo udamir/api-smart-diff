@@ -1,7 +1,10 @@
-import type { ClassifyTuple, CompareContext, DiffType } from "../types"
-import { annotation, breaking, nonBreaking, risky } from "../core"
+import type { JsonPath } from "json-crawl"
+import type { ClassifyTuple, CompareContext, DiffType, NodeContext } from "../types"
+import { annotation, breaking, deprecated, nonBreaking, risky, unclassified } from "../core"
 import { isPlainObject } from "../utils"
 import { providerGroup } from "./dbapi.annotate"
+import { DBAPI_COLLECTIONS, NAMED_MAPS } from "./dbapi.const"
+import { foreignKeyMove } from "./dbapi.fk"
 
 /**
  * What a member of a named map is, for the rename and the identity-conflict classes (D-05, D-25, D-35): a top-level
@@ -97,18 +100,18 @@ export const removalClass =
   }
 
 /**
- * The classify tuple of a member of a named map: add and remove keep the generic fallback (D-26, phases 5 and 6 rate
- * them per kind); the replace slot, which core also reads for a `rename` (a member paired under another key), gives the
- * rename class: non-breaking when the effective physical name (`name ?? key`) is the same on both sides, whatever the
- * pairing method (SPEC item 2: a key-only change, G3), else per kind; a replace under the same key stays risky.
+ * The classify tuple of a member of a named map: add and remove are rated per kind and position (`dbApiClassify`); the
+ * replace slot, which core also reads for a `rename` (a member paired under another key), gives the rename class:
+ * non-breaking when the effective physical name (`name ?? key`) is the same on both sides, whatever the pairing method
+ * (SPEC item 2: a key-only change, G3), else per kind; a replace under the same key is rated per position.
  */
 export const memberClassify = (kind: MemberKind): ClassifyTuple => [
-  nonBreaking,
-  breaking,
+  (ctx) => facetClass("add", ctx),
+  (ctx) => facetClass("remove", ctx),
   (ctx) => {
     const { before, after } = ctx
     if (before.key === after.key) {
-      return risky
+      return facetClass("replace", ctx)
     }
     return physicalName(before.value, before.key) === physicalName(after.value, after.key)
       ? nonBreaking
@@ -128,3 +131,353 @@ export const propertyOrderClassify: ClassifyTuple = [
 
 /** `lifecycleOrder` (D-27): which rule applies first changes (risky). */
 export const lifecycleOrderClassify: ClassifyTuple = [nonBreaking, breaking, risky]
+
+// ---------------------------------------------------------------------------------------------------------------
+// the reader classes of the classification table (D-01, D-09, D-17, D-34, D-35, D-37, D-38)
+
+const SEVERITY: Record<string, number> = {
+  [unclassified]: 0,
+  [annotation]: 1,
+  [deprecated]: 2,
+  [nonBreaking]: 3,
+  [risky]: 4,
+  [breaking]: 5,
+}
+
+/**
+ * The class of a change from its reader effect and whether it can lose data (D-17): data loss raises the reader class
+ * to at least risky and never lowers it (D-09).
+ */
+export const readerClass = (reader: DiffType, loss: boolean): DiffType =>
+  loss && (SEVERITY[reader] ?? 0) < SEVERITY[risky] ? risky : reader
+
+type Action = "add" | "remove" | "replace"
+
+// the value a change leaves: the after value of an add or replace, nothing for a removal
+const afterOf = (action: Action, ctx: CompareContext): unknown => (action === "remove" ? undefined : ctx.after.value)
+
+/** The generic fallback (D-08, D-26): added non-breaking, removed breaking, changed risky. */
+const fallback = (action: Action): DiffType => (action === "add" ? nonBreaking : action === "remove" ? breaking : risky)
+
+// adding a constraint makes existing rows validate (data loss, D-37); removing one lets more values be read (D-34)
+const constraintClass = (action: Action): DiffType =>
+  action === "remove" ? readerClass(nonBreaking, false) : readerClass(nonBreaking, true)
+
+// a flag that makes existing rows validate when it becomes true (`unique`, `primaryKey`, `nullsNotDistinct`)
+const tighteningFlag = (action: Action, ctx: CompareContext): DiffType =>
+  readerClass(nonBreaking, afterOf(action, ctx) === true)
+
+// `nullable`: NULLs may be read when it becomes true (D-34); setting NOT NULL makes stored NULLs change (D-09)
+const nullableClass = (action: Action, ctx: CompareContext): DiffType =>
+  readerClass(nonBreaking, afterOf(action, ctx) !== true)
+
+const DATA_LOSS_ACTIONS: ReadonlySet<string> = new Set(["CASCADE", "SET NULL", "SET DEFAULT"])
+// `onDelete` / `onUpdate`: an action that deletes or clears child rows on a parent change (D-09)
+const referentialAction = (action: Action, ctx: CompareContext): DiffType => {
+  const value = afterOf(action, ctx)
+  return readerClass(nonBreaking, typeof value === "string" && DATA_LOSS_ACTIONS.has(value.trim().toUpperCase()))
+}
+
+// `persistence`: unlogged and temporary data does not survive a crash or the session (D-09)
+const persistenceClass = (value: unknown): DiffType =>
+  readerClass(nonBreaking, typeof value === "string" && value !== "permanent" && value !== "logged")
+
+// `rowSecurity` (`{mode}` expanded): enabled or forced may hide rows from reads (risky); disabled shows more (D-34)
+const rowSecurityClass = (value: unknown): DiffType => {
+  const mode = isPlainObject(value) ? value.mode : value
+  return mode === undefined || mode === "disabled" || mode === false ? nonBreaking : risky
+}
+
+// a computed `generation` replaces stored values (D-09); an identity changes only later writes
+const isComputed = (value: unknown): boolean => isPlainObject(value) && value.kind === "computed"
+const generationClass = (action: Action, ctx: CompareContext, inner: JsonPath): DiffType => {
+  if (!inner.length) {
+    return action === "remove" ? nonBreaking : readerClass(nonBreaking, isComputed(ctx.after.value))
+  }
+  const generation = (side: NodeContext): unknown => {
+    let node: NodeContext | undefined = side
+    for (let i = 0; i < inner.length && node; i++) {
+      node = node.up
+    }
+    return node?.value
+  }
+  const computed = isComputed(generation(ctx.before)) || isComputed(generation(ctx.after))
+  return readerClass(nonBreaking, computed)
+}
+
+const DESCRIPTOR_MAPS: ReadonlySet<string | number> = new Set(["properties", "systemFields"])
+const DATABASE_RISKY: ReadonlySet<string | number> = new Set(["encoding", "collation", "type", "language"])
+const MATERIALIZATION_KEYS: ReadonlySet<string | number> = new Set(["withData", "refresh", "materialization"])
+const FK_OPTIONS: ReadonlySet<string | number> = new Set(["match", "deferrable", "initially", "name", "id"])
+const COLLECTION_SET: ReadonlySet<string | number> = new Set(DBAPI_COLLECTIONS)
+
+// `defaultNamespace` moves every declaration without its own `namespace` (D-38); a namespace declaration is not inside
+// a namespace, so the `namespaces` collection never counts
+const unqualified = (root: unknown): boolean => {
+  if (!isPlainObject(root)) {
+    return false
+  }
+  for (const collection of READ_NAMED) {
+    if (collection === "namespaces") {
+      continue
+    }
+    const map = root[collection as string]
+    if (!isPlainObject(map)) {
+      continue
+    }
+    for (const key of Object.keys(map)) {
+      const member = map[key]
+      if (!isPlainObject(member) || typeof member.namespace !== "string") {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+/** `database` facets (D-10, D-28, D-38). */
+const databaseClass = (action: Action, ctx: CompareContext, rest: JsonPath): DiffType => {
+  const key = rest[0]
+  if (key === undefined) {
+    return fallback(action)
+  }
+  if (key === "name" || key === "catalog") {
+    return breaking
+  }
+  if (key === "defaultNamespace") {
+    return unqualified(ctx.before.root) || unqualified(ctx.after.root) ? breaking : nonBreaking
+  }
+  if (key === "version") {
+    return nonBreaking
+  }
+  if (DATABASE_RISKY.has(key)) {
+    return risky
+  }
+  return fallback(action)
+}
+
+// the constraint a node of `constraints` belongs to: `constraints/primaryKey` for a single primary key
+// (`{fields: [...]}` expanded), `constraints/<group>/<name>` otherwise
+const constraintDepth = (ctx: CompareContext, at: number): number => {
+  const path = ctx.before.path
+  if (path[at + 1] !== "primaryKey") {
+    return at + 3
+  }
+  // the `primaryKey` node of either side
+  const single = (side: NodeContext): boolean => {
+    let node: NodeContext | undefined = side
+    while (node && node.path.length > at + 2) {
+      node = node.up
+    }
+    return (
+      node !== undefined && node.path.length === at + 2 && isPlainObject(node.value) && Array.isArray(node.value.fields)
+    )
+  }
+  return single(ctx.before) || single(ctx.after) ? at + 2 : at + 3
+}
+
+/** Facets of a constraint (primary key, unique, check) inside `constraints` (D-34, D-35, D-37). */
+const constraintFacet = (action: Action, ctx: CompareContext, at: number): DiffType => {
+  const path = ctx.before.path
+  const depth = constraintDepth(ctx, at)
+  if (path.length <= depth) {
+    return constraintClass(action)
+  }
+  const key = path[path.length - 1]
+  if (path.length === depth + 1 && key === "nullsNotDistinct") {
+    return tighteningFlag(action, ctx)
+  }
+  if (path.length === depth + 1 && (key === "name" || key === "id")) {
+    return nonBreaking
+  }
+  // members, expressions and other options: existing rows may violate the changed constraint (D-09)
+  return risky
+}
+
+/** Facets of a foreign key under `foreignKeys/<name>` (D-29, D-35). */
+const foreignKeyFacet = (action: Action, ctx: CompareContext, at: number): DiffType => {
+  const path = ctx.before.path
+  if (path.length <= at + 1) {
+    // the whole map: one class for its members
+    return constraintClass(action)
+  }
+  if (path.length === at + 2) {
+    if (action === "replace") {
+      return risky
+    }
+    return foreignKeyMove(ctx, action === "add" ? "after" : "before") ? nonBreaking : constraintClass(action)
+  }
+  const key = path[at + 2]
+  if (key === "onDelete" || key === "onUpdate") {
+    return path.length === at + 3 ? referentialAction(action, ctx) : risky
+  }
+  if (FK_OPTIONS.has(key)) {
+    return nonBreaking
+  }
+  // targets, sources, `deleteFields`: existing rows may violate the changed constraint
+  return risky
+}
+
+/** Facets of an index under `indexes/<name>` (D-35): performance only, unless it becomes unique. */
+const indexFacet = (action: Action, ctx: CompareContext, at: number): DiffType => {
+  const path = ctx.before.path
+  if (path.length <= at + 1) {
+    const map = afterOf(action, ctx)
+    const unique =
+      isPlainObject(map) && Object.values(map).some((index) => isPlainObject(index) && index.unique === true)
+    return action === "remove" ? nonBreaking : readerClass(nonBreaking, unique)
+  }
+  if (path.length === at + 2) {
+    if (action === "add") {
+      const index = ctx.after.value
+      return readerClass(nonBreaking, isPlainObject(index) && index.unique === true)
+    }
+    return action === "remove" ? removalClass("index")(ctx) : nonBreaking
+  }
+  const key = path[at + 2]
+  if (path.length === at + 3 && (key === "unique" || key === "nullsNotDistinct")) {
+    return tighteningFlag(action, ctx)
+  }
+  return nonBreaking
+}
+
+/** Facets of a column, field or domain descriptor (`rest` after the descriptor). */
+const descriptorFacet = (action: Action, ctx: CompareContext, rest: JsonPath): DiffType | undefined => {
+  const key = rest[0]
+  switch (key) {
+    case "nullable":
+      return rest.length === 1 ? nullableClass(action, ctx) : risky
+    case "unique":
+    case "primaryKey":
+      return rest.length === 1 ? tighteningFlag(action, ctx) : risky
+    case "default":
+    case "$default":
+    case "defaultSequence":
+      return nonBreaking
+    case "generation":
+      return generationClass(action, ctx, rest.slice(1))
+    case "collation":
+      return risky
+    case "foreignKeys":
+      return foreignKeyFacet(action, ctx, ctx.before.path.length - rest.length)
+    default:
+      return
+  }
+}
+
+const NAMED_MAP_KEYS: ReadonlySet<string | number> = new Set(NAMED_MAPS)
+const CONSTRAINT_GROUPS: ReadonlySet<string | number> = new Set(["unique", "checks", "primaryKey"])
+
+// the first position of the field `key` in a declaration path: a segment that is not the name of a member of a named
+// map (a column called `checks` is a column)
+const fieldIndex = (path: JsonPath, key: string): number => {
+  for (let i = 2; i < path.length; i++) {
+    if (path[i] === key && !NAMED_MAP_KEYS.has(path[i - 1])) {
+      return i
+    }
+  }
+  return -1
+}
+
+// a member of a named map: a column, an index, a foreign key, a named constraint, a rule, a parameter
+const isNamedMemberPath = (path: JsonPath): boolean => {
+  const n = path.length
+  return (
+    n >= 4 && (NAMED_MAP_KEYS.has(path[n - 2]) || (CONSTRAINT_GROUPS.has(path[n - 2]) && path[n - 3] === "constraints"))
+  )
+}
+
+/**
+ * The class of a change by its position in the document (D-17, the classification table): PostgreSQL and shared rows;
+ * every other position keeps the generic fallback (D-08, D-26).
+ */
+export const facetClass = (action: Action, ctx: CompareContext): DiffType => {
+  const path = ctx.before.path
+  const n = path.length
+  const head = path[0]
+  if (head === "database") {
+    return databaseClass(action, ctx, path.slice(1))
+  }
+  if (!COLLECTION_SET.has(head) || n < 3) {
+    return fallback(action)
+  }
+  const last = path[n - 1]
+  // the language of an expression (D-28): expressions read differently
+  if (last === "language" && typeof path[n - 2] === "string" && String(path[n - 2]).startsWith("$")) {
+    return risky
+  }
+  const rest = path.slice(2)
+  const top = rest[0]
+  // an opaque native clause (D-20): risky, except inside a PostgreSQL index (storage parameters, tablespace: an index
+  // never changes what a read returns); other providers' index options (MongoDB TTL, partial filter) are rated in
+  // Phase 6 and keep the risky fallback until then
+  const ext = fieldIndex(path, "$ext")
+  if (ext >= 0) {
+    const indexes = fieldIndex(path, "indexes")
+    const pg = providerGroup(ctx.before.root) === "postgresql"
+    return pg && indexes >= 0 && indexes < ext ? nonBreaking : risky
+  }
+  // `id` added or removed on a declaration or a named member (the same key): an annotation
+  if (last === "id" && action !== "replace" && (n === 3 || isNamedMemberPath(path.slice(0, -1)))) {
+    return annotation
+  }
+  switch (top) {
+    case "namespace":
+      return breaking
+    case "owner":
+    case "dependsOn":
+      return nonBreaking
+    case "partitioning":
+    case "partitionOf":
+    case "policies":
+    case "security":
+    case "$query":
+      return risky
+    case "rowSecurity":
+      return rowSecurityClass(afterOf(action, ctx))
+    case "storage":
+      if (rest.length === 1) {
+        const storage = afterOf(action, ctx)
+        return persistenceClass(isPlainObject(storage) ? storage.persistence : undefined)
+      }
+      return rest[1] === "persistence" ? persistenceClass(afterOf(action, ctx)) : fallback(action)
+    default:
+      break
+  }
+  if (head === "materializedViews" && MATERIALIZATION_KEYS.has(top)) {
+    return risky
+  }
+  // enum labels: an added label may be read (D-34); a removed or edited one must be changed in stored rows (D-09); a
+  // reorder changes `ORDER BY` (risky)
+  if (head === "enums" && top === "enum") {
+    return rest.length === 1 ? risky : action === "add" ? nonBreaking : risky
+  }
+  const constraints = fieldIndex(path, "constraints")
+  if (constraints >= 0) {
+    return n === constraints + 1 ? constraintClass(action) : constraintFacet(action, ctx, constraints)
+  }
+  // unnamed checks (table, column or domain): added risky, removed non-breaking, changed risky
+  const checks = fieldIndex(path, "checks")
+  if (checks >= 0) {
+    return n <= checks + 2 && action !== "replace" ? constraintClass(action) : risky
+  }
+  const indexes = fieldIndex(path, "indexes")
+  if (indexes >= 0) {
+    return indexFacet(action, ctx, indexes)
+  }
+  // a column or field (`properties/<name>/…`), a domain (`domains/<name>/…`)
+  if (DESCRIPTOR_MAPS.has(top) && rest.length > 2) {
+    return descriptorFacet(action, ctx, rest.slice(2)) ?? fallback(action)
+  }
+  if (head === "domains" && rest.length) {
+    return descriptorFacet(action, ctx, rest) ?? fallback(action)
+  }
+  return fallback(action)
+}
+
+/** The tuple of every DBAPI node without a more specific rule: classes by position (`facetClass`). */
+export const dbApiClassify: ClassifyTuple = [
+  (ctx) => facetClass("add", ctx),
+  (ctx) => facetClass("remove", ctx),
+  (ctx) => facetClass("replace", ctx),
+]

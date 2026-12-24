@@ -84,6 +84,47 @@ describe("dbapi output: merged keeps the written form (D-12)", () => {
     expect("materialization" in view).toBe(false)
     expect(view.$diff.refresh).toEqual({ action: "replace", type: mostSevere(diffs), replaced: "onInsert" })
   })
+
+  // D-12, D-31: a whole member map or list removed keeps the written before value with one meta entry per member
+  it("T-78 a removed index map and checks list keep one remove meta per member, as in diffs", () => {
+    const before = pgDoc({
+      tables: {
+        t: {
+          properties: { a: "int" },
+          indexes: { i: { keys: ["a"] }, j: { keys: ["a"], unique: true } },
+          checks: ["a > 0", "a < 10"],
+        },
+      },
+    })
+    const after = pgDoc({ tables: { t: { properties: { a: "int" } } } })
+    const { diffs, merged } = compareDbApi(before, after)
+    expect(diffs.map((diff) => diff.path.join("/")).sort()).toEqual([
+      "tables/t/checks/0",
+      "tables/t/checks/1",
+      "tables/t/indexes/i",
+      "tables/t/indexes/j",
+    ])
+    const t = merged.tables.t
+    expect(t.indexes.i).toEqual({ keys: ["a"] })
+    expect(t.indexes.$diff).toEqual({
+      i: { action: "remove", type: "non-breaking" },
+      j: { action: "remove", type: "non-breaking" },
+    })
+    expect(t.checks).toEqual(["a > 0", "a < 10"])
+    expect(t.$diff.checks).toEqual({
+      array: { 0: { action: "remove", type: "non-breaking" }, 1: { action: "remove", type: "non-breaking" } },
+    })
+    expect(t.$diff.indexes).toBeUndefined()
+  })
+
+  it("T-78 an emptied checks list has the same per-item meta as a removed one", () => {
+    const doc = (checks: string[]) => pgDoc({ tables: { t: { properties: { a: "int" }, checks } } })
+    const { merged } = compareDbApi(doc(["a > 0", "a < 10"]), doc([]))
+    expect(merged.tables.t.checks).toEqual(["a > 0", "a < 10"])
+    expect(merged.tables.t.$diff.checks).toEqual({
+      array: { 0: { action: "remove", type: "non-breaking" }, 1: { action: "remove", type: "non-breaking" } },
+    })
+  })
 })
 
 const changedPostgres = () => {

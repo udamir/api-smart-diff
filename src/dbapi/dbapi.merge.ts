@@ -94,6 +94,26 @@ const raise = (holder: MetaHolder, key: string | number, types: DiffType[], repl
   }
 }
 
+// a merged container whose every member was removed (the meta of its members: on the container, or for a list on its
+// parent's entry `list`)
+const isRemovedContainer = (value: unknown, metaKey: MetaKey, list: MergeMeta | undefined): boolean => {
+  if (typeof value !== "object" || value === null) {
+    return false
+  }
+  const removed = (meta: MergeMeta | undefined) => !!meta && !("array" in meta) && meta.action === "remove"
+  if (Array.isArray(value)) {
+    const items = list && "array" in list ? list.array : (metaRecord(value as unknown as Container, metaKey) ?? {})
+    return value.length > 0 && value.every((_, i) => removed(items[i]))
+  }
+  // every member removed, or (`constraints`) a group of members all removed
+  const record = metaRecord(value as Container, metaKey) ?? {}
+  const keys = Object.keys(value).filter((key) => key !== metaKey)
+  return (
+    keys.length > 0 &&
+    keys.every((key) => removed(record[key]) || isRemovedContainer((value as Container)[key], metaKey, record[key]))
+  )
+}
+
 /**
  * Keys `normalize` moves into another key (`refresh` and `storage` of a materialized view into `materialization`):
  * the meta of a moved key goes back to the written key it came from (`*`: any other nested key).
@@ -163,9 +183,15 @@ export const recompactMerged = (
       if (meta && !("array" in meta) && meta.action === "remove") {
         continue
       }
+      const value = node[child]
+      // a map or list of members written in the before document only, compared member by member against an empty one:
+      // kept in its written before form with one removal entry per member, as in `diffs`
+      if (was && child in was && isRemovedContainer(value, metaKey, arrayMeta ? undefined : meta)) {
+        node[child] = visit(value, was[child], was[child], own, child)
+        continue
+      }
       // a key the expansion added or moved: dropped, its meta goes to the written key it came from
       const moves = MOVED_KEYS[child]
-      const value = node[child]
       if (moves && isPlainObject(value)) {
         const moved = objectHolder(value, metaKey)
         for (const sub of Object.keys(value)) {

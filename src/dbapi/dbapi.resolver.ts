@@ -444,6 +444,38 @@ export const labelListResolver =
     } as CompareResult
   }
 
+/**
+ * The `keys` of an index (T-12): the same terms in another order are one `replace` of the list (classified by the node
+ * rule: an index change is non-breaking); any other change is compared item by item.
+ */
+export const termsOrderResolver: CompareResolver = (ctx) => {
+  const b = ctx.before.value
+  const a = ctx.after.value
+  const path = ctx.before.path
+  if (!Array.isArray(b) || !Array.isArray(a) || b.length !== a.length || path[path.length - 3] !== "indexes") {
+    return dbApiGenericResolver(ctx)
+  }
+  const { mapped } = equalItemsMapping(b, a, ctx)
+  let reordered = false
+  for (let i = 0; i < b.length; i++) {
+    const j = mapped[i]
+    if (j === undefined) {
+      return
+    }
+    reordered ||= j !== i
+  }
+  if (!reordered) {
+    return
+  }
+  const diff = diffFactory.replaced(path, written(ctx.before), written(ctx.after), ctx)
+  return {
+    diffs: [diff],
+    merged: mergedValue(ctx, ctx.after, a),
+    rootMergeMeta: convertDiffToMeta(diff),
+    contexts: [ctx],
+  } as CompareResult
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // transforms of members
 
@@ -606,6 +638,33 @@ const RELATION_CLASS: Record<Exclude<TypeRelation, "equal">, DiffType> = {
   cross: breaking,
 }
 
+// the words of the relations in descriptions (D-31)
+const RELATION_WORDS: Record<Exclude<TypeRelation, "equal">, string> = {
+  widen: "widened",
+  narrow: "narrowed",
+  shift: "converted",
+  cross: "different type family",
+  unknown: "unknown type",
+}
+
+// the relation word of each type diff, by the context it was created with (read by the annotate hook)
+const typeWords = new WeakMap<CompareContext, string>()
+
+/** The relation word of a type diff (`widened`, `different type family`, …), by the context of the diff. */
+export const typeChangeWord = (ctx: CompareContext): string | undefined => typeWords.get(ctx)
+
+// the word of a ClickHouse wrapper change with an equal inner type (D-21)
+const wrapperWord = (b: ParsedType, a: ParsedType): string => {
+  const changes = wrapperChanges(b, a)
+  if (changes.topNullableRemoved || changes.nestedNullableRemoved) {
+    return "Nullable removed"
+  }
+  if (changes.topNullableAdded || changes.nestedNullableAdded) {
+    return "Nullable added"
+  }
+  return "storage encoding changed"
+}
+
 // the `nullable` flag of the descriptor that holds a `type`
 const nullableFlag = (node: NodeContext): boolean => {
   const owner = node.up?.value
@@ -667,6 +726,14 @@ export const typeCompareResolver: CompareResolver = (ctx) => {
     return { diffs: [], merged: mergedValue(ctx, ctx.after, a) }
   }
   const scoped: CompareContext = { ...ctx, rules: { ...ctx.rules, $: [nonBreaking, breaking, type] } }
+  typeWords.set(
+    scoped,
+    relation !== "equal"
+      ? RELATION_WORDS[relation]
+      : bType && aType
+        ? wrapperWord(bType, aType)
+        : RELATION_WORDS.unknown,
+  )
   const diff = diffFactory.replaced(ctx.before.path, b, a, scoped)
   return {
     diffs: [diff],

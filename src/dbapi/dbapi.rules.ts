@@ -1,7 +1,8 @@
 import type { ClassifyRule, CompareRule, CompareRules } from "../types"
-import { allAnnotation, breaking, nonBreaking, risky } from "../core"
+import { allAnnotation } from "../core"
 import { DBAPI_COLLECTIONS, NAMED_MAPS, TEXT_KEYS } from "./dbapi.const"
 import {
+  dbApiClassify,
   lifecycleOrderClassify,
   type MemberKind,
   memberClassify,
@@ -20,14 +21,17 @@ import {
   physicalNameTransform,
   propertyOrderResolver,
   orderListTransform,
+  termsOrderResolver,
   typeCompareResolver,
 } from "./dbapi.resolver"
+import { constraintGroupsTransform, memberShapeTransform } from "./dbapi.transform"
 
 /**
- * The generic fallback (D-08, D-26): an added value is non-breaking, a removed one breaking, a changed one risky.
- * Every node without a more specific rule uses it, so nothing is skipped (SPEC "Comparison and preservation" item 4).
+ * The classes of every node without a more specific rule: by position (the classification table, D-17), else the
+ * generic fallback (D-08, D-26: added non-breaking, removed breaking, changed risky), so nothing is skipped (SPEC
+ * "Comparison and preservation" item 4).
  */
-export const dbApiFallback: ClassifyRule = [nonBreaking, breaking, risky]
+export const dbApiFallback: ClassifyRule = dbApiClassify
 
 type RuleNode = CompareRule & Record<string, unknown>
 
@@ -71,6 +75,7 @@ const buildRules = (): CompareRules => {
   // constraints: `primaryKey` is one constraint or a map of named ones, `unique` and `checks` are maps of named ones
   const constraints: RuleNode = {
     $: dbApiFallback,
+    transform: [constraintGroupsTransform],
     "/unique": uniqueMap,
     "/checks": checksMap,
     "/primaryKey": primaryKeyMap,
@@ -90,6 +95,8 @@ const buildRules = (): CompareRules => {
   generic["/lifecycleOrder"] = { $: lifecycleOrderClassify, compare: lifecycleOrderResolver }
   // descriptor types: the provider's type model (D-16); any other `type` key keeps the generic resolver
   generic["/type"] = { $: dbApiFallback, compare: typeCompareResolver }
+  // index terms: a reorder of the same terms is one diff (T-12)
+  generic["/keys"] = { $: dbApiFallback, compare: termsOrderResolver }
   generic["/*"] = generic
 
   // the exact keys of `generic`, each mapped to `child`: a map of names puts them under its member rule
@@ -108,7 +115,7 @@ const buildRules = (): CompareRules => {
     const member: RuleNode = {
       ...generic,
       $: memberClassify(kind),
-      transform: [physicalNameTransform],
+      transform: [physicalNameTransform, memberShapeTransform],
       compare: dbApiMemberResolver(removal),
     }
     Object.assign(map, { $: dbApiFallback, mapping: dbApiMapping, compare: undefined }, asNames(member), {
@@ -128,7 +135,7 @@ const buildRules = (): CompareRules => {
   const declaration = (kind: MemberKind, extra: Record<string, unknown> = {}): RuleNode => ({
     ...generic,
     $: memberClassify(kind),
-    transform: [expandTransform, orderListTransform, physicalNameTransform],
+    transform: [expandTransform, orderListTransform, physicalNameTransform, memberShapeTransform],
     compare: dbApiOwnerResolver(removalClass(kind)),
     ...extra,
   })

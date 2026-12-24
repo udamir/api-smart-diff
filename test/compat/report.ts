@@ -427,6 +427,8 @@ const main = async () => {
   }
   // variant legend of a family whose variant names the general legend above does not cover
   const familyNotes: Record<string, string> = {
+    dbapi:
+      "DBAPI 0.1 cases (`kind: doc`, one PostgreSQL document pair each): the examples and edge pairs of the fork's SQL DDL review, re-authored as DBAPI documents with the verdicts of the reader classification (a change is rated by its effect on reads; any change that can lose data is at least risky). The fork's 58 DDL compatibility tests are the adopted cases in `test/compat/adopted/dbapi-ddl.cases.ts`.",
     protoapi:
       "ProtoApi cases (`kind: proto`, PROTOAPI_DESIGN §9.2) run once per compatibility level: variants `FILE` / `PACKAGE` / `WIRE_JSON` / `WIRE`, and `<level>.request` / `<level>.response` for a message used only as an rpc request or response (`harness.proto`). Every description of the family passes the R-D wording lint, and cases marked single have at most one record per element (R-1). The buf v1.75 oracle (`test/compat/protoapi/buf-oracle.ts`, X-ORACLE-002) checks the engine against `buf breaking` on buf's own test corpus.",
   }

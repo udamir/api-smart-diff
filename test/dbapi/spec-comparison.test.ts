@@ -1,4 +1,4 @@
-import { compareDbApi } from "../../src"
+import { annotation, breaking, compareDbApi, nonBreaking, risky } from "../../src"
 import { pgDoc } from "./helpers"
 
 const column = (descriptor: unknown) => pgDoc({ tables: { t: { properties: { c: descriptor, d: "int" } } } })
@@ -144,5 +144,170 @@ describe("dbapi alternatives: exclusions (D-19, D-41)", () => {
     const result = compareDbApi(doc({ ref: "x" }), doc({ $ref: "x" }))
     expect(result.diffs.map((diff) => diff.action).sort()).toEqual(["add", "remove"])
     expect(slotReplaces(result.diffs)).toEqual([])
+  })
+})
+
+// Phase 5: the classes of SPEC items 3, 5 and 6 (D-17, D-19, D-27, D-28)
+describe("dbapi SPEC comparison: classes (Phase 5)", () => {
+  const withSlot = (slot: Record<string, unknown>) =>
+    pgDoc({
+      sequences: { s: { type: "bigint" } },
+      tables: { t: { properties: { id: "int", c: { type: "int", nullable: false, name: "c", ...slot } } } },
+    })
+
+  it("T-09 default to $default is a non-breaking replace", () => {
+    const result = compareDbApi(withSlot({ default: 0 }), withSlot({ $default: "0" }))
+    expect(result.diffs).toHaveLength(1)
+    expect(result.diffs[0]).toMatchObject({ action: "replace", type: nonBreaking })
+    expect(result.diffs[0].path).toEqual(["tables", "t", "properties", "c", "$default"])
+  })
+
+  it("T-09 defaultSequence to default is a non-breaking replace", () => {
+    const result = compareDbApi(withSlot({ defaultSequence: "#/sequences/s" }), withSlot({ default: 0 }))
+    expect(result.diffs).toHaveLength(1)
+    expect(result.diffs[0]).toMatchObject({ action: "replace", type: nonBreaking })
+  })
+
+  it("T-09 a default added, removed and changed is non-breaking", () => {
+    for (const [before, after] of [
+      [{}, { default: 1 }],
+      [{ default: 1 }, {}],
+      [{ default: 1 }, { default: 2 }],
+    ]) {
+      const result = compareDbApi(withSlot(before), withSlot(after))
+      expect(result.diffs).toHaveLength(1)
+      expect(result.diffs[0].type).toBe(nonBreaking)
+    }
+  })
+
+  // D-28: the effective language
+  describe("languages (T-10, D-28)", () => {
+    const doc = (language?: string, declared?: string): any => ({
+      ...pgDoc({
+        tables: {
+          t: {
+            properties: {
+              id: "int",
+              created: {
+                type: "timestamp",
+                $default: declared ? { language: declared, expression: "now()" } : "now()",
+              },
+            },
+            constraints: { checks: { id_pos: { $check: "id > 0", fields: ["id"] } } },
+          },
+        },
+      }),
+      database: { type: "postgresql", ...(language ? { language } : {}) },
+    })
+
+    it("T-10 an explicit language equal to the inherited one is no diff", () => {
+      expect(compareDbApi(doc("sql"), doc("sql", "sql")).diffs).toEqual([])
+      expect(compareDbApi(doc(), doc(undefined, "sql")).diffs).toEqual([])
+    })
+
+    it("T-10 database.language changed gives a risky diff at every expression, in unchanged tables too", () => {
+      const result = compareDbApi(doc("sql"), doc("plpgsql"))
+      expect(result.errors).toBeUndefined()
+      expect(result.diffs.every((diff) => diff.type === risky)).toBe(true)
+      const paths = result.diffs.map((diff) => diff.path.join("/"))
+      expect(paths.some((path) => path.startsWith("tables/t/properties/created/$default"))).toBe(true)
+      expect(paths.some((path) => path.startsWith("tables/t/constraints/checks/id_pos/$check"))).toBe(true)
+    })
+
+    it("T-10 the language is not walked when it is the same: unchanged tables stay unwalked", () => {
+      const before = doc("sql")
+      const after = doc("sql")
+      after.tables.t.properties.id = "bigint"
+      const result = compareDbApi(before, after)
+      expect(result.diffs).toHaveLength(1)
+      expect(result.diffs[0].path.slice(-1)).toEqual(["type"])
+    })
+  })
+
+  describe("native vs structured, opaque text (T-11)", () => {
+    const index = (slot: Record<string, unknown>) =>
+      pgDoc({ tables: { t: { properties: { id: "int", customer_id: "int" }, indexes: { by_customer: slot } } } })
+
+    it("T-11 keys to $keys on an index is one non-breaking replace", () => {
+      const result = compareDbApi(index({ keys: ["customer_id"] }), index({ $keys: ["customer_id"] }))
+      expect(result.diffs).toHaveLength(1)
+      expect(result.diffs[0]).toMatchObject({ action: "replace", type: nonBreaking })
+    })
+
+    it('T-11 $check "total >= 0" to "(total >= 0)" is one risky replace (opaque text, G6)', () => {
+      const check = (text: string) =>
+        pgDoc({
+          tables: {
+            t: {
+              properties: { id: "int", total: "int" },
+              constraints: { checks: { total_pos: { $check: text, fields: ["total"] } } },
+            },
+          },
+        })
+      const result = compareDbApi(check("total >= 0"), check("(total >= 0)"))
+      expect(result.diffs).toHaveLength(1)
+      expect(result.diffs[0]).toMatchObject({ action: "replace", type: risky })
+      expect(result.diffs[0].path.slice(0, 5)).toEqual(["tables", "t", "constraints", "checks", "total_pos"])
+    })
+
+    it("T-11 a query text changed in a view is one risky replace", () => {
+      const view = (query: string) => pgDoc({ views: { v: { $query: query, properties: { id: "int" } } } })
+      const result = compareDbApi(view("SELECT id FROM t"), view("SELECT (id) FROM t"))
+      expect(result.diffs).toHaveLength(1)
+      expect(result.diffs[0].type).toBe(risky)
+    })
+  })
+
+  describe("order (T-12)", () => {
+    it("T-12 index terms swapped is one non-breaking diff", () => {
+      const index = (keys: string[]) =>
+        pgDoc({ tables: { t: { properties: { a: "int", b: "int" }, indexes: { by_ab: { keys } } } } })
+      const result = compareDbApi(index(["a", "b"]), index(["b", "a"]))
+      expect(result.diffs).toHaveLength(1)
+      expect(result.diffs[0].type).toBe(nonBreaking)
+      expect(result.diffs[0].path.slice(0, 4)).toEqual(["tables", "t", "indexes", "by_ab"])
+    })
+  })
+
+  describe("identity, removal and text (T-14, SPEC items 5 and 6)", () => {
+    it("T-14 an identity sequence name changed under its column is non-breaking", () => {
+      const doc = (name: string) =>
+        pgDoc({
+          tables: {
+            t: { properties: { id: { type: "bigint", generation: { kind: "identity", mode: "always", name } } } },
+          },
+        })
+      const result = compareDbApi(doc("t_id_seq"), doc("t_id_seq2"))
+      expect(result.diffs).toHaveLength(1)
+      expect(result.diffs[0]).toMatchObject({
+        type: nonBreaking,
+        path: ["tables", "t", "properties", "id", "generation", "name"],
+      })
+    })
+
+    it("T-14 a table removed is breaking", () => {
+      const result = compareDbApi(
+        pgDoc({ tables: { a: { properties: { id: "int" } }, b: { properties: { id: "bigint" } } } }),
+        pgDoc({ tables: { a: { properties: { id: "int" } } } }),
+      )
+      expect(result.diffs).toHaveLength(1)
+      expect(result.diffs[0]).toMatchObject({ type: breaking, action: "remove", path: ["tables", "b"] })
+    })
+
+    it("T-14 a table comment changed is an annotation", () => {
+      const doc = (comment: string) => pgDoc({ tables: { t: { comment, properties: { id: "int" } } } })
+      const result = compareDbApi(doc("a"), doc("b"))
+      expect(result.diffs).toHaveLength(1)
+      expect(result.diffs[0]).toMatchObject({ type: annotation, path: ["tables", "t", "comment"] })
+    })
+
+    it("T-14 an id added to a renamed table is an annotation next to the one breaking rename", () => {
+      const result = compareDbApi(
+        pgDoc({ tables: { orders: { properties: { id: "bigint", c: "text" } } } }),
+        pgDoc({ tables: { purchases: { id: "sales-orders", properties: { id: "bigint", c: "text" } } } }),
+      )
+      const byType = result.diffs.map((diff) => `${diff.action}:${diff.type}`).sort()
+      expect(byType).toEqual(["add:annotation", "rename:breaking"])
+    })
   })
 })

@@ -3,12 +3,12 @@
   "format": "cases/<family>.json: one record per case; expected[].type maps variant -> B/N/R/D/A/U; variants[] = '<name> <D|-><C|-><A|-> [ISSUE-NN|POLICY-NN]' (2.0.0 detection / classification / annotation); cases/adopted.json: per table file, one '<id> <name> <D|-><C|-><A|-> [ISSUE-NN]' line per case (documents, covered original tests and expected diffs in test/compat/adopted/<category>.cases.ts)",
   "families": {
     "adopted": {
-      "cases": 2354,
-      "variants": 2354,
-      "detected": 2354,
-      "classified": 2354,
-      "annotated": 2354,
-      "passing": 2354
+      "cases": 2412,
+      "variants": 2412,
+      "detected": 2412,
+      "classified": 2412,
+      "annotated": 2412,
+      "passing": 2412
     },
     "asyncapi": {
       "cases": 360,
@@ -33,6 +33,14 @@
       "classified": 11,
       "annotated": 11,
       "passing": 11
+    },
+    "dbapi": {
+      "cases": 31,
+      "variants": 31,
+      "detected": 31,
+      "classified": 31,
+      "annotated": 31,
+      "passing": 31
     },
     "graphql": {
       "cases": 349,
@@ -71,6 +79,7 @@
     "adopted": "cases/adopted.json",
     "asyncapi": "cases/asyncapi.json",
     "core": "cases/core.json",
+    "dbapi": "cases/dbapi.json",
     "graphql": "cases/graphql.json",
     "jsonschema": "cases/jsonschema.json",
     "openapi": "cases/openapi.json",
@@ -140,8 +149,8 @@
     "fork": {
       "file": "coverage/fork-tests.json",
       "total": 2492,
-      "covered": 2169,
-      "notApplicable": 323
+      "covered": 2227,
+      "notApplicable": 265
     },
     "suites": {
       "file": "coverage/compat-suites-cases.json",
@@ -151,8 +160,8 @@
     },
     "cmx": {
       "file": "coverage/case-matrix-originals.json",
-      "total": 9835,
-      "covered": 9481,
+      "total": 9893,
+      "covered": 9539,
       "notApplicable": 354
     },
     "buf": {

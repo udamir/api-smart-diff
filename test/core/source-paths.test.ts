@@ -444,6 +444,24 @@ const contributes = (written: unknown, value: unknown) =>
   // a keyword the compared one is normalized from (`nullable: true`, `attribute: true`, a boolean bound)
   typeof written === "boolean"
 
+const isDbApiDocument = (document: unknown) => isObject(document) && "dbapi" in (document as object)
+
+// DBAPI (D-13): the location is a written string that the expansion turns into an object, so it is a strict ancestor
+// of the diff path (`c: bigint` for `c/nullable`); in a rename at a map it is the renamed member (`properties/qty`)
+const compactAncestor = (uri: string, path: (string | number)[], rename: boolean) => {
+  const hash = uri.indexOf("#")
+  const segments = uri
+    .slice(hash + 2)
+    .split("/")
+    .map(decode)
+  const length = Math.min(segments.length, path.length)
+  return (
+    !uri.slice(0, hash) &&
+    (rename ? segments.length === path.length + 1 : segments.length < path.length) &&
+    segments.slice(0, length).every((s, i) => s === String(path[i]))
+  )
+}
+
 const checkDiff = (diff: Diff, before: unknown, after: unknown, options: CompareOptions | undefined): string[] => {
   const problems: string[] = []
   for (const side of ["before", "after"] as const) {
@@ -464,11 +482,16 @@ const checkDiff = (diff: Diff, before: unknown, after: unknown, options: Compare
     const sameKeyword = uri.endsWith(`/${String(diff.path[diff.path.length - 1])}`) && typeof value === "string"
     // a value written alone that the normalization reads as a list (`type: x` as `type: [x]`, `const` as `enum`)
     const wrapped = typeof diff.path[diff.path.length - 1] === "number" && !isObject(value)
+    // DBAPI (D-13): a declaration or member written in compact form (`c: bigint`) is the location of every value the
+    // expansion gives it (`c/nullable`, `c/foreignKeys/fk`) and of the member itself in a rename at its map; a string
+    // leaf at the diff path itself (`comment`) is still checked
+    const compact =
+      isDbApiDocument(before) && typeof value === "string" && compactAncestor(uri, diff.path, diff.action === "rename")
     if (absent || diff.action === "rename") {
-      if (!isObject(value) && !wrapped) {
+      if (!isObject(value) && !wrapped && !compact) {
         problems.push(`${where}: the ancestor of an absent value is not a container`)
       }
-    } else if (!contributes(value, diff[side]) && !sameKeyword) {
+    } else if (!contributes(value, diff[side]) && !sameKeyword && !compact) {
       problems.push(`${where}: ${JSON.stringify(value)} is not ${JSON.stringify(diff[side])}`)
     }
   }
