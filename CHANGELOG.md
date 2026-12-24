@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.0 (unreleased)
+
+- **DBAPI 0.1:** `apiCompare` detects `dbapi: 0.1.x` database schemas and compares them with the new `compareDbApi`.
+- **Compact forms:** compact and expanded declarations compare as equal; `merged` keeps each one as written.
+- **Provider types:** PostgreSQL, ClickHouse, MongoDB and Redis spellings of one type give no change; widening and narrowing are rated.
+- **Data loss:** changes are rated for readers, and any change that can lose data is at least risky.
+- **Renames:** a table, column or index renamed by `id` or with an identical definition is one `rename`.
+- **Shared types:** an enum or domain change is also reported at every column that uses it.
+
 ## 2.1.0 (2026-12-23)
 
 - **Source paths:** `sourcePaths: true` adds `beforePath` / `afterPath` to every diff, where its values are written in the inputs.

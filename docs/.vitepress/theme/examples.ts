@@ -7,7 +7,7 @@
 import { allBreaking, breaking, enumMappingResolver, nonBreaking } from "../../../src"
 import type { ActionType, CompareOptions, DiffType, ProtoApiCompatibility } from "../../../src"
 
-export type ExampleSpec = "openapi" | "asyncapi" | "jsonschema" | "graphapi" | "protoapi"
+export type ExampleSpec = "openapi" | "asyncapi" | "jsonschema" | "graphapi" | "protoapi" | "dbapi"
 
 export interface ExpectedDiff {
   type: DiffType
@@ -43,6 +43,7 @@ export const SPEC_LABELS: Record<ExampleSpec, string> = {
   jsonschema: "JSON Schema",
   graphapi: "GraphApi",
   protoapi: "ProtoApi",
+  dbapi: "DBAPI",
 }
 
 /** A Protocol Buffers example: `.proto` sources, documented at every level; `expected` is the `FILE` result */
@@ -2347,6 +2348,346 @@ message Money {
       ],
     },
   }),
+  // ---------------------------------------------------------------------------------------------------------------
+  // DBAPI
+  {
+    id: "dbapi-postgresql-types",
+    title: "Column types widened, narrowed and respelled",
+    spec: "dbapi",
+    group: "Database schemas (DBAPI)",
+    summary:
+      "Types are compared with a model of the provider, so `int4` and `integer` are one type and give no diff. `integer` to `bigint` is widened: every stored value still fits, non-breaking. `varchar(100)` to `varchar(50)` is narrowed: longer values are truncated or rejected, risky. `timestamp` to `timestamp with time zone` is another type family, breaking for readers. Setting NOT NULL on `note` is risky (existing NULLs must be filled), and the table description is an annotation.",
+    before: `dbapi: 0.1.0
+database: {type: postgresql}
+tables:
+  orders:
+    description: Customer orders
+    properties:
+      id: integer
+      reference: varchar(100)
+      quantity: int4
+      created_at: timestamp
+      note: {type: text, nullable: true}
+    propertyOrder: [id, reference, quantity, created_at, note]
+`,
+    after: `dbapi: 0.1.0
+database: {type: postgresql}
+tables:
+  orders:
+    description: Orders placed by customers
+    properties:
+      id: bigint
+      reference: varchar(50)
+      quantity: integer
+      created_at: timestamp with time zone
+      note: text
+    propertyOrder: [id, reference, quantity, created_at, note]
+`,
+    expected: [
+      { type: "annotation", action: "replace", path: "/tables/orders/description", scope: "root" },
+      { type: "non-breaking", action: "replace", path: "/tables/orders/properties/id/type", scope: "root" },
+      { type: "risky", action: "replace", path: "/tables/orders/properties/reference/type", scope: "root" },
+      { type: "breaking", action: "replace", path: "/tables/orders/properties/created_at/type", scope: "root" },
+      { type: "risky", action: "replace", path: "/tables/orders/properties/note/nullable", scope: "root" },
+    ],
+  },
+  {
+    id: "dbapi-renames",
+    title: "Table renamed by id, column renamed by its definition",
+    spec: "dbapi",
+    group: "Database schemas (DBAPI)",
+    summary:
+      "`orders` and `purchases` have the same `id`, so the table change is one breaking `rename` (reads by the old name fail), and its definition is still compared. The foreign key of `order_lines` follows the rename, so it is unchanged. The column `email` has no `id`, but `email_address` is the only identical definition among the added columns, so it is a rename too.",
+    before: `dbapi: 0.1.0
+database: {type: postgresql}
+tables:
+  customers:
+    properties:
+      id: bigint
+      email: text
+  orders:
+    id: orders-table
+    properties:
+      id: bigint
+      customer_id:
+        type: bigint
+        foreignKeys:
+          customer_fk:
+            references: "#/tables/customers/properties/id"
+      total: numeric(12,2)
+  order_lines:
+    properties:
+      order_id:
+        type: bigint
+        foreignKeys:
+          order_fk:
+            references: "#/tables/orders/properties/id"
+      sku: text
+`,
+    after: `dbapi: 0.1.0
+database: {type: postgresql}
+tables:
+  customers:
+    properties:
+      id: bigint
+      email_address: text
+  purchases:
+    id: orders-table
+    properties:
+      id: bigint
+      customer_id:
+        type: bigint
+        foreignKeys:
+          customer_fk:
+            references: "#/tables/customers/properties/id"
+      total: numeric(12,2)
+  order_lines:
+    properties:
+      order_id:
+        type: bigint
+        foreignKeys:
+          order_fk:
+            references: "#/tables/purchases/properties/id"
+      sku: text
+`,
+    expected: [
+      { type: "breaking", action: "rename", path: "/tables", scope: "root" },
+      { type: "breaking", action: "rename", path: "/tables/customers/properties", scope: "root" },
+    ],
+  },
+  {
+    id: "dbapi-enum-usages",
+    title: "Enum label removed, reported at every column that uses it",
+    spec: "dbapi",
+    group: "Database schemas (DBAPI)",
+    summary:
+      "Removing the label `cancelled` is risky: rows that hold it must be changed before the change can be applied. The change is reported at the enum and again at each column that uses it, written in the compact form (`state`, `new_state`) or as a descriptor (`old_state`).",
+    before: `dbapi: 0.1.0
+database: {type: postgresql}
+enums:
+  order_state: [new, paid, cancelled]
+tables:
+  orders:
+    properties:
+      id: bigint
+      state: "#/enums/order_state"
+  order_audit:
+    properties:
+      order_id: bigint
+      old_state: {type: "#/enums/order_state", nullable: true}
+      new_state: "#/enums/order_state"
+`,
+    after: `dbapi: 0.1.0
+database: {type: postgresql}
+enums:
+  order_state: [new, paid]
+tables:
+  orders:
+    properties:
+      id: bigint
+      state: "#/enums/order_state"
+  order_audit:
+    properties:
+      order_id: bigint
+      old_state: {type: "#/enums/order_state", nullable: true}
+      new_state: "#/enums/order_state"
+`,
+    expected: [
+      { type: "risky", action: "remove", path: "/enums/order_state/enum/2", scope: "root" },
+      { type: "risky", action: "remove", path: "/tables/orders/properties/state/type/enum/2", scope: "root" },
+      { type: "risky", action: "remove", path: "/tables/order_audit/properties/old_state/type/enum/2", scope: "root" },
+      { type: "risky", action: "remove", path: "/tables/order_audit/properties/new_state/type/enum/2", scope: "root" },
+    ],
+  },
+  {
+    id: "dbapi-clickhouse",
+    title: "ClickHouse: wrappers and a TTL delete rule",
+    spec: "dbapi",
+    group: "Database schemas (DBAPI)",
+    summary:
+      "`UInt32` to `UInt64` is widened, non-breaking. `LowCardinality(String)` only changes the storage encoding, and `Nullable(String)` with `nullable: true` is one nullability change: both non-breaking. The new lifecycle rule deletes rows after a year, so adding it is risky (data loss).",
+    before: `dbapi: 0.1.0
+database: {type: clickhouse}
+tables:
+  events:
+    properties:
+      customer_id: UInt32
+      created: DateTime
+      country: String
+      comment: String
+    layout:
+      orderBy: [customer_id, created]
+    lifecycle:
+      Archive:
+        $at: created + INTERVAL 30 DAY
+        action: move
+        destination: {kind: volume, name: cold}
+    storage:
+      $ext: ENGINE = MergeTree
+`,
+    after: `dbapi: 0.1.0
+database: {type: clickhouse}
+tables:
+  events:
+    properties:
+      customer_id: UInt64
+      created: DateTime
+      country: LowCardinality(String)
+      comment: {type: Nullable(String), nullable: true}
+    layout:
+      orderBy: [customer_id, created]
+    lifecycle:
+      Archive:
+        $at: created + INTERVAL 30 DAY
+        action: move
+        destination: {kind: volume, name: cold}
+      Expire:
+        $at: created + INTERVAL 365 DAY
+        action: delete
+    storage:
+      $ext: ENGINE = MergeTree
+`,
+    expected: [
+      { type: "non-breaking", action: "replace", path: "/tables/events/properties/customer_id/type", scope: "root" },
+      { type: "non-breaking", action: "replace", path: "/tables/events/properties/country/type", scope: "root" },
+      { type: "non-breaking", action: "replace", path: "/tables/events/properties/comment/nullable", scope: "root" },
+      { type: "risky", action: "add", path: "/tables/events/lifecycle/Expire", scope: "root" },
+    ],
+  },
+  {
+    id: "dbapi-mongodb",
+    title: "MongoDB: field removed, validator tightened, TTL shortened",
+    spec: "dbapi",
+    group: "Database schemas (DBAPI)",
+    summary:
+      "A removed field is breaking: readers get nothing for it. `int` to `long` is widened in the integer family. A `required` item added to the validator is non-breaking: the validator applies to later writes, existing documents stay readable. The TTL index now deletes documents after an hour instead of a day, risky.",
+    before: `dbapi: 0.1.0
+database: {type: mongodb}
+collections:
+  products:
+    properties:
+      sku: {type: string, required: true}
+      title: {type: string, required: true}
+      price: {type: int}
+      legacy_code: {type: string}
+    indexes:
+      sku_unique: {keys: [sku], unique: true}
+      expiry: {keys: [created], $ext: {expireAfterSeconds: 86400}}
+    $ext:
+      validator:
+        $jsonSchema:
+          bsonType: object
+          required: [sku]
+          properties:
+            sku: {bsonType: string}
+            price: {bsonType: int}
+`,
+    after: `dbapi: 0.1.0
+database: {type: mongodb}
+collections:
+  products:
+    properties:
+      sku: {type: string, required: true}
+      title: {type: string, required: true}
+      price: {type: long}
+    indexes:
+      sku_unique: {keys: [sku], unique: true}
+      expiry: {keys: [created], $ext: {expireAfterSeconds: 3600}}
+    $ext:
+      validator:
+        $jsonSchema:
+          bsonType: object
+          required: [sku, title]
+          properties:
+            sku: {bsonType: string}
+            price: {bsonType: long}
+`,
+    expected: [
+      { type: "breaking", action: "remove", path: "/collections/products/properties/legacy_code", scope: "root" },
+      { type: "non-breaking", action: "replace", path: "/collections/products/properties/price/type", scope: "root" },
+      {
+        type: "risky",
+        action: "replace",
+        path: "/collections/products/indexes/expiry/$ext/expression/expireAfterSeconds",
+        scope: "root",
+      },
+      {
+        type: "non-breaking",
+        action: "add",
+        path: "/collections/products/$ext/expression/validator/$jsonSchema/required/1",
+        scope: "root",
+      },
+      {
+        type: "non-breaking",
+        action: "replace",
+        path: "/collections/products/$ext/expression/validator/$jsonSchema/properties/price/bsonType",
+        scope: "root",
+      },
+    ],
+  },
+  {
+    id: "dbapi-redis",
+    title: "Redis: hash field removed, expiry shortened",
+    spec: "dbapi",
+    group: "Database schemas (DBAPI)",
+    summary:
+      "Durations are compared in one unit: `1 hours` to `60 minutes` on `Session` is the same expiry and gives no diff, while `1800 seconds` to `10 minutes` on `Cart` expires keys sooner, risky. The removed hash field `coupon` is breaking: reads of it get nil.",
+    before: `dbapi: 0.1.0
+database: {type: redis}
+keyPatterns:
+  Cart:
+    address: "cart:{buyer}"
+    parameters:
+      buyer: {type: bytes, required: true, serialization: {encoding: utf8}}
+    storageType: hash
+    properties:
+      currency: {type: bytes, serialization: {encoding: utf8}}
+      item_count: {type: bytes, serialization: {format: integer-string}}
+      coupon: {type: bytes, serialization: {encoding: utf8}}
+    lifecycle:
+      IdleTimeout:
+        action: expire
+        duration: {value: 1800, unit: seconds}
+  Session:
+    address: "session:{id}"
+    parameters:
+      id: {type: bytes, required: true, serialization: {encoding: utf8}}
+    storageType: string
+    lifecycle:
+      Idle:
+        action: expire
+        duration: {value: 1, unit: hours}
+`,
+    after: `dbapi: 0.1.0
+database: {type: redis}
+keyPatterns:
+  Cart:
+    address: "cart:{buyer}"
+    parameters:
+      buyer: {type: bytes, required: true, serialization: {encoding: utf8}}
+    storageType: hash
+    properties:
+      currency: {type: bytes, serialization: {encoding: utf8}}
+      item_count: {type: bytes, serialization: {format: integer-string}}
+    lifecycle:
+      IdleTimeout:
+        action: expire
+        duration: {value: 10, unit: minutes}
+  Session:
+    address: "session:{id}"
+    parameters:
+      id: {type: bytes, required: true, serialization: {encoding: utf8}}
+    storageType: string
+    lifecycle:
+      Idle:
+        action: expire
+        duration: {value: 60, unit: minutes}
+`,
+    expected: [
+      { type: "breaking", action: "remove", path: "/keyPatterns/Cart/properties/coupon", scope: "root" },
+      { type: "risky", action: "replace", path: "/keyPatterns/Cart/lifecycle/IdleTimeout/duration", scope: "root" },
+    ],
+  },
   // ---------------------------------------------------------------------------------------------------------------
   // custom rules
   {

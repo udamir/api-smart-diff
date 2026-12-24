@@ -37,7 +37,7 @@ The engine for gRPC / Protocol Buffers APIs: `compareProtoApi` compares two Prot
 compareDbApi(before: unknown, after: unknown, options?: DbApiCompareOptions, context?: SourceContext): CompareResult
 ```
 
-The engine for database declarations: `compareDbApi` compares two DBAPI 0.1 documents (`dbapi: "0.1.0"`). Compact and expanded declarations compare as equal, and `merged` keeps each declaration as it is written; `DbApiCompareOptions` adds `merged` (`"written"` default, or `"normalized"` for the expanded form).
+The engine for database declarations: `compareDbApi` compares two DBAPI 0.1 documents (`dbapi: "0.1.0"`). Compact and expanded declarations compare as equal, and `merged` keeps each declaration as it is written; `DbApiCompareOptions` adds `merged` (`"written"` default, or `"normalized"` for the expanded form). See [Database schemas (DBAPI)](./dbapi).
 
 ### detectSpec
 
@@ -114,7 +114,7 @@ See [Result](./result).
 | Type | Purpose |
 | --- | --- |
 | `CompareOptions` | the options of `apiCompare`, `compare` and every engine, described field by field in [Options](./options) |
-| `CompareEngineName` | `"openapi" \| "asyncapi" \| "graphapi" \| "protoapi" \| "jsonschema"`: `options.engine` and `DetectedSpec.engine` |
+| `CompareEngineName` | `"openapi" \| "asyncapi" \| "graphapi" \| "protoapi" \| "dbapi" \| "jsonschema"`: `options.engine` and `DetectedSpec.engine` |
 | `DetectedSpec` | the result of `detectSpec` |
 | `SourceContext` | the optional last argument of the engines: the root documents and paths of a sub-node being compared |
 | `CompareEngine` | `(before, after, options?, context?) => CompareResult`, the signature of `compare` and of every engine |
@@ -236,7 +236,7 @@ type CompareRule = {
   skip?: boolean
   scope?: CompareScope | ScopeResolver
   kind?: string
-  // also: origin, inheritUsage, unreferencedScopes, referenceRenames, impliedReferences (used by the built-in rule sets)
+  // also: origin, inheritUsage, unreferencedScopes, referenceRenames, impliedReferences, stringReference (used by the built-in rule sets)
 }
 
 type ClassifyRule = ClassifyTuple | ClassifyTuple6 | ScopedClassifyRule

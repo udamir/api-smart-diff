@@ -38,7 +38,7 @@ type CompareRule = {
 }
 ```
 
-The built-in rule sets use a few more fields (`origin`, `inheritUsage`, `unreferencedScopes`, `referenceRenames`, `impliedReferences`) for the declaration path of a node a transform moved, usage tracking and rename detection; see the type declarations.
+The built-in rule sets use a few more fields (`origin`, `inheritUsage`, `unreferencedScopes`, `referenceRenames`, `impliedReferences`, `stringReference`) for the declaration path of a node a transform moved, usage tracking and rename detection; see the type declarations. `stringReference` on the root rule names the JSON pointer a plain string refers to (a DBAPI column `type: "#/enums/order_state"`), so an equal string whose target changed is compared like a `$ref` to a changed target instead of being skipped as unchanged.
 
 ### Classifiers
 

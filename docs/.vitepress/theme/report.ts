@@ -340,9 +340,11 @@ export const engineOfLabel = (label: string): string | undefined =>
         ? "graphapi"
         : label.includes("ProtoApi")
           ? "protoapi"
-          : label.includes("JSON Schema")
-            ? "jsonschema"
-            : undefined
+          : label.includes("DBAPI")
+            ? "dbapi"
+            : label.includes("JSON Schema")
+              ? "jsonschema"
+              : undefined
 
 /**
  * The reproduction of a comparison of `.proto` sources: the protoapi build of both sides (the version the portal
