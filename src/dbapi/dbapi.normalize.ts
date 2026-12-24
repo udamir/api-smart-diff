@@ -1,5 +1,5 @@
 // Verbatim copy of `normalize.ts` from `@dbapi/tools` 0.1.0 (https://github.com/udamir/dbapi, packages/tools/src/normalize.ts
-// at commit b618616 with the ES2020 edit (D-39: `Object.prototype.hasOwnProperty.call`, `/g` replace), MIT, same author).
+// at commit 7cb2b21, which uses ES2020 calls only; MIT, same author).
 // Do not edit below this header: `test/dbapi/expansion.test.ts` (T-05) compares it with the vendored package on every
 // example document.
 
