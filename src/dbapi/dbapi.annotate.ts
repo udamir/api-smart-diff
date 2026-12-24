@@ -607,6 +607,25 @@ const templateDescription = (diff: Diff, ctx: CompareContext): string | undefine
  * pointer.
  */
 export const dbApiAnnotateHook: AnnotateHook = (diff, ctx) =>
+  usageDescription(diff, ctx) ?? declarationDescription(diff, ctx)
+
+/**
+ * A change of an enum, domain or composite type reported at a usage (D-18): the description of the change at the
+ * declaration (`origin`), followed by the object that uses it: "[Added] label \`refunded\` to enum \`order_state\` used
+ * by column \`state\` of PostgreSQL table \`orders\`". A usage path is longer than its origin; a renamed entry's diff
+ * (the other kind of diff with an `origin`) has a path of the same length.
+ */
+const usageDescription = (diff: Diff, ctx: CompareContext): string | undefined => {
+  const origin = diff.origin
+  if (!origin || diff.path.length <= origin.before.length) {
+    return
+  }
+  const declared = declarationDescription({ ...diff, path: origin.before, origin: undefined }, ctx)
+  const usage = locateDbApiContainer(diff, ctx)?.name
+  return usage ? `${declared} used by ${usage}` : declared
+}
+
+const declarationDescription: AnnotateHook = (diff, ctx) =>
   (diff.action === "rename"
     ? renameDescription(diff, ctx)
     : (directiveDescription(diff, ctx) ??

@@ -1,6 +1,6 @@
 // Compat family `dbapi`, area `review`: the 21 examples of the fork review (T-30 .. T-50), re-authored as asd's own
 // documents with the verdicts of design § Re-rated verdicts. Examples 14 and 15 (enum label added / removed, also at
-// each usage) belong to the fan-out phase (T-43, T-44). Every description is checked for the provider label, the table
+// each usage) are the fan-out cases (T-43, T-44). Every description is checked for the provider label, the table
 // and the column or object it names (D-31).
 
 import type { CompatCase } from "../../helpers/compat"
@@ -12,6 +12,45 @@ const orders = (properties: Record<string, unknown>, more: Record<string, unknow
 })
 
 const base = (n: string) => `review example ${n}`
+
+const enumDoc = (labels: string[]) =>
+  pg(
+    { orders: { properties: { id: "bigint", status: { type: "#/enums/order_status" } } } },
+    { enums: { order_status: labels } },
+  )
+
+const enumCases: CompatCase[] = [
+  pair({
+    id: "DB-REV-014",
+    title: "T-43 example 14: add an enum value, also at the column using the enum",
+    docs: [enumDoc(["new", "paid"]), enumDoc(["new", "paid", "refunded"])],
+    expect: [
+      change("enums/order_status/enum/2", nonBreaking, "add", ["label `refunded`", "enum `order_status`"]),
+      change("tables/orders/properties/status/type/enum/2", nonBreaking, "add", [
+        "label `refunded`",
+        "column `status`",
+        "PostgreSQL table `orders`",
+      ]),
+    ],
+    why: "readers decode a wider value set; every usage of the enum is reported with the declaration's class (D-34, R-06)",
+    source: base("14"),
+  }),
+  pair({
+    id: "DB-REV-015",
+    title: "T-44 example 15: remove an enum value, also at the column using the enum",
+    docs: [enumDoc(["new", "paid", "cancelled"]), enumDoc(["new", "paid"])],
+    expect: [
+      change("enums/order_status/enum/2", risky, "remove", ["label `cancelled`", "enum `order_status`"]),
+      change("tables/orders/properties/status/type/enum/2", risky, "remove", [
+        "label `cancelled`",
+        "column `status`",
+        "PostgreSQL table `orders`",
+      ]),
+    ],
+    why: "rows holding the removed value must be changed or deleted (data loss, D-09, R-06)",
+    source: base("15"),
+  }),
+]
 
 export const cases: CompatCase[] = [
   pair({
@@ -330,4 +369,5 @@ export const cases: CompatCase[] = [
     why: "violating rows must be changed or deleted before the check can be applied (data loss, D-09)",
     source: base("21"),
   }),
+  ...enumCases,
 ]

@@ -225,18 +225,15 @@ const equalNodes = (
 }
 
 // an equal string pair that names a pointer (the root rule's `stringReference`) is unchanged only when the pointer's
-// targets are; called only when the hook exists
+// targets are; called only for strings and when the hook exists
 const equalStringTargets = (
   session: CompareSession,
   state: UnchangedState,
   ctx: CompareContext,
   stringRef: StringReference,
   key: string | number,
-  value: unknown,
+  value: string,
 ): boolean => {
-  if (typeof value !== "string") {
-    return true
-  }
   const ref = stringRef(key, value)
   return ref === undefined || equalRefs(session, state, ctx, ref)
 }
@@ -257,7 +254,9 @@ const equalContainers = (
     for (let i = 0; i < before.length; i++) {
       if (
         !equalNodes(session, state, ctx, before[i], after[i], depth + 1) ||
-        (stringRef !== undefined && !equalStringTargets(session, state, ctx, stringRef, i, before[i]))
+        (stringRef !== undefined &&
+          typeof before[i] === "string" &&
+          !equalStringTargets(session, state, ctx, stringRef, i, before[i] as string))
       ) {
         diffPath.push(i)
         return false
@@ -281,7 +280,9 @@ const equalContainers = (
     }
     if (
       !equalNodes(session, state, ctx, before[key], after[key], depth + 1) ||
-      (stringRef !== undefined && !equalStringTargets(session, state, ctx, stringRef, key, before[key]))
+      (stringRef !== undefined &&
+        typeof before[key] === "string" &&
+        !equalStringTargets(session, state, ctx, stringRef, key, before[key] as string))
     ) {
       diffPath.push(key)
       return false

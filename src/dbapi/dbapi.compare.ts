@@ -1,5 +1,5 @@
-import type { CompareResult, CompareRules, SourceContext } from "../types"
-import { compare, keepOriginalMerged, UnsupportedSpecError, withDefaults } from "../core"
+import type { CompareResult, CompareRule, CompareRules, SourceContext } from "../types"
+import { compare, deepEqual, keepOriginalMerged, UnsupportedSpecError, withDefaults } from "../core"
 import { isPlainObject } from "../utils"
 import { dbApiAnnotateHook, providerGroup, providerOf } from "./dbapi.annotate"
 import { DBAPI_VERSION_PATTERN } from "./dbapi.const"
@@ -74,6 +74,33 @@ const withWrittenMerged = (rules: CompareRules): CompareRules => {
   return marked
 }
 
+// the variant of each rule tree without the `stringReference` hook (D-18), for a pair whose enums, domains and types
+// are equal: a type pointer names a declaration of its own document (D-36), so no target of an equal pointer can have
+// changed and the unchanged-subtree check needs no string test (one test per string costs about 7 % on an identical
+// 500-table pair, more with pointers)
+const withoutStringReferences = new WeakMap<object, CompareRules>()
+
+const withoutTypePointers = (rules: CompareRules): CompareRules => {
+  if (!isPlainObject(rules) || !(rules as CompareRule).stringReference) {
+    return rules
+  }
+  let variant = withoutStringReferences.get(rules)
+  if (!variant) {
+    // a copy of the root rule only: the child rules are the same objects, so their memoized views are shared
+    variant = { ...rules, stringReference: undefined } as CompareRules
+    withoutStringReferences.set(rules, variant)
+  }
+  return variant
+}
+
+const TYPE_DECLARATIONS = ["enums", "domains", "types"] as const
+
+// whether the enums, domains or types of the two documents differ (as written)
+const typeDeclarationsChanged = (before: unknown, after: unknown): boolean =>
+  !isPlainObject(before) ||
+  !isPlainObject(after) ||
+  TYPE_DECLARATIONS.some((key) => !deepEqual(before[key], after[key]))
+
 /**
  * Compares two DBAPI 0.1 documents. Declarations are compared in their expanded form (compact and expanded writings
  * are equal) and `merged` keeps each declaration as it is written in the after document (`options.merged:
@@ -88,7 +115,8 @@ export const compareDbApi = (
   checkDocuments(before, after)
 
   const normalized = options.merged === "normalized"
-  const rules = options.rules ?? dbApiRules()
+  const allRules = options.rules ?? dbApiRules()
+  const rules = typeDeclarationsChanged(before, after) ? allRules : withoutTypePointers(allRules)
   // a changed effective language changes every expression, also in declarations written the same (D-28): no
   // unchanged-subtree fast path for this comparison
   const languageChanged = effectiveLanguage(before) !== effectiveLanguage(after)

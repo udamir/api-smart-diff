@@ -24,6 +24,7 @@ import {
   orderListTransform,
   termsOrderResolver,
   typeCompareResolver,
+  typePointer,
 } from "./dbapi.resolver"
 import { constraintGroupsTransform, memberShapeTransform } from "./dbapi.transform"
 
@@ -170,6 +171,8 @@ const buildRules = (): CompareRules => {
   const root: RuleNode = {
     $: dbApiFallback,
     referenceRenames: dbApiRenames,
+    // a table that uses a changed enum, domain or type through a pointer string is walked (D-18)
+    stringReference: typePointer,
     ...asNames(generic),
     "/info": { $: allAnnotation, ...asNames(text), "/*": text },
     "/database": { ...generic, transform: [expandDatabaseTransform] },

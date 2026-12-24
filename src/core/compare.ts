@@ -1093,6 +1093,30 @@ const prepareSecondPass = (session: CompareSession, unreported: Set<string>): vo
 }
 
 /**
+ * A diff path with the after keys of a renamed entry (see `afterKeysInRenamedEntries`): each segment that follows the
+ * before path `bPath` of the diff's context and whose before and after keys are different strings takes the after
+ * key; `undefined` when nothing is rewritten. A resolver that reports diffs at another location (a DBAPI type usage,
+ * D-18) rewrites their paths with it.
+ */
+export const afterKeyPath = (path: JsonPath, bPath: JsonPath, aPath: JsonPath): JsonPath | undefined => {
+  let rewritten: JsonPath | undefined
+  const length = Math.min(path.length, bPath.length, aPath.length)
+  for (let i = 0; i < length; i++) {
+    const key = path[i]
+    const bKey = bPath[i]
+    const aKey = aPath[i]
+    if (key !== bKey && key !== aKey) {
+      break
+    }
+    if (key === bKey && bKey !== aKey && typeof bKey === "string" && typeof aKey === "string") {
+      rewritten ??= [...path]
+      rewritten[i] = aKey
+    }
+  }
+  return rewritten
+}
+
+/**
  * A diff inside a renamed entry (a renamed path, component, channel, message, response code, header, …: an object key
  * the mapping paired with another key) is reported with the after key, where `merged` holds the entry (owner decision 5,
  * ISSUE-481); `origin.before` keeps its path in the before document. Rewritten once the diffs are final: the walk, the
@@ -1110,20 +1134,7 @@ const afterKeysInRenamedEntries = (diffs: Diff[], contexts: CompareContext[]): v
     }
     const diff = diffs[d]
     const path = diff.path
-    let rewritten: JsonPath | undefined
-    const length = Math.min(path.length, bPath.length, aPath.length)
-    for (let i = 0; i < length; i++) {
-      const key = path[i]
-      const bKey = bPath[i]
-      const aKey = aPath[i]
-      if (key !== bKey && key !== aKey) {
-        break
-      }
-      if (key === bKey && bKey !== aKey && typeof bKey === "string" && typeof aKey === "string") {
-        rewritten ??= [...path]
-        rewritten[i] = aKey
-      }
-    }
+    const rewritten = afterKeyPath(path, bPath, aPath)
     if (rewritten) {
       diff.origin ??= { before: path, after: rewritten }
       diff.path = rewritten

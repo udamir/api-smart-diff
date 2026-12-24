@@ -10,7 +10,9 @@ import type {
   NodeContext,
 } from "../types"
 import {
+  afterKeyPath,
   allRisky,
+  annotation,
   breaking,
   nonBreaking,
   risky,
@@ -23,8 +25,11 @@ import {
   mergedValue,
   mostSevere,
   pointerOfPath,
+  renamedReference,
   repointedStringResolver,
+  resolveNodeRules,
 } from "../core"
+import { copySourcePaths } from "../core/sourcePaths"
 import { deepCopy, isPlainObject } from "../utils"
 import { providerOf } from "./dbapi.annotate"
 import { DBAPI_COLLECTIONS, NAMED_MAPS } from "./dbapi.const"
@@ -824,15 +829,256 @@ const wrapperClass = (ctx: CompareContext, b: ParsedType, a: ParsedType): DiffTy
 // both texts are written types (no pointer): the model's cached relation of the texts (D-33)
 const isTypeText = (text: string): boolean => !text.includes("#/")
 
+// ---------------------------------------------------------------------------------------------------------------
+// shared-type fan-out (D-18, R-06)
+
+// a pointer at an enum, a domain or a composite type of the same document (no file part, D-36)
+const TYPE_POINTER = /^#\/(?:enums|domains|types)\//
+const TYPE_COLLECTIONS: ReadonlySet<string | number> = new Set(["enums", "domains", "types"])
+
 /**
- * The `type` of a descriptor (D-16): a pointer that follows a rename is unchanged (D-07); otherwise both texts are
- * parsed by the provider's type model (pointers resolved first) and related: `equal` gives no diff, any other relation
- * one `replace` classified by the relation. No fan-out (Phase 7). Any other node keeps the generic resolver.
+ * The root rule's `stringReference` (D-18): a string naming an enum, a domain or a type of the same document, whatever
+ * its key (`type: "#/enums/x"`, a compact column `state: "#/enums/x"`, `items: "#/domains/d"`, a compact domain), so
+ * a subtree that uses a changed declaration is walked. Other pointers are not followed.
+ */
+export const typePointer = (_key: string | number, value: string): string | undefined =>
+  // the first character first: this runs for every equal string of every subtree the unchanged check scans
+  value.charCodeAt(0) === 35 && TYPE_POINTER.test(value) ? value : undefined
+
+const FAN_OUT = "dbapi.fanOut"
+
+// a declaration compared at its own position, once per pointer pair and session (unless a cycle was cut inside it)
+interface DeclarationResult {
+  diffs: Diff[]
+  contexts: CompareContext[]
+}
+
+interface FanOutState {
+  // per pointer pair and remaining depth
+  results: Map<string, DeclarationResult>
+  // comparisons ended by the cycle guard: a result computed while one happened depends on the declarations being
+  // compared higher up, and is not cached (a depth cut depends only on the remaining depth, which is in the key)
+  cutoffs: number
+  // the pointer hops from the usage the walk is at (0) to the declaration being compared
+  depth: number
+}
+
+const fanOutState = (ctx: CompareContext): FanOutState => {
+  let state = ctx.session.caches.get(FAN_OUT) as FanOutState | undefined
+  if (!state) {
+    state = { results: new Map(), cutoffs: 0, depth: 0 }
+    ctx.session.caches.set(FAN_OUT, state)
+  }
+  return state
+}
+
+// the declaration a type pointer names (`#/enums/x`, `#/domains/d`, `#/types/t`), resolved in the side's document
+const declarationTarget = (ctx: CompareContext, side: "before" | "after", pointer: string) => {
+  if (!TYPE_POINTER.test(pointer)) {
+    return
+  }
+  const target = ctx.session.resolveRef(side, ctx[side].root, pointer)
+  return target && target.path.length === 2 && TYPE_COLLECTIONS.has(target.path[0]) ? target : undefined
+}
+
+// the pointer of the type declaration a node is in (a domain based on another domain), if any
+const enclosingDeclaration = (path: JsonPath): string | undefined =>
+  path.length > 2 && TYPE_COLLECTIONS.has(path[0]) ? pointerOfPath(path.slice(0, 2)) : undefined
+
+// the declaration node of one side: the target at its own position, as the walk of its collection reaches it
+const declarationNode = (
+  ctx: CompareContext,
+  side: "before" | "after",
+  path: JsonPath,
+  value: unknown,
+): NodeContext => {
+  const { root } = ctx[side]
+  return {
+    path,
+    key: path[path.length - 1],
+    value,
+    parent: valueAtPath(root, path.slice(0, -1)),
+    root,
+    up: undefined,
+    scope: ctx.scope,
+    source: value,
+    origin: undefined,
+    kind: undefined,
+  }
+}
+
+/**
+ * The comparison of a declaration at its own position, with its own rules (expansion, identity, alternatives): the
+ * diffs it reports there, with its classes and descriptions. A declaration written as a list (a compact enum) is
+ * compared in its expanded form, as its collection's transform gives it.
+ */
+const compareDeclaration = (
+  ctx: CompareContext,
+  bTarget: { path: JsonPath; value: unknown; document: unknown; ref: string },
+  aTarget: { path: JsonPath; value: unknown; document: unknown; ref: string },
+): DeclarationResult => {
+  const { session } = ctx
+  const [collection] = bTarget.path
+  const rootRules = ctx.options.rules as CompareRules | undefined
+  const collectionRules = resolveNodeRules(rootRules, collection, [collection], undefined)
+  const rules = resolveNodeRules(collectionRules, bTarget.path[1], bTarget.path, bTarget.value) ?? ctx.rules
+  const side = (node: "before" | "after", target: typeof bTarget) =>
+    Array.isArray(target.value) ? expandCached(session, ctx[node].root, target.path, target.value) : target.value
+  const bValue = side("before", bTarget)
+  const aValue = side("after", aTarget)
+  const declCtx: CompareContext = {
+    ...ctx,
+    before: declarationNode(ctx, "before", bTarget.path, bValue),
+    after: declarationNode(ctx, "after", aTarget.path, aValue),
+    rules,
+  }
+  const nested = compareNested(declCtx, bValue, aValue, {
+    rules,
+    targets: session.sourcePaths ? { before: bTarget, after: aTarget } : undefined,
+  })
+  return { diffs: nested.diffs, contexts: nested.contexts }
+}
+
+/**
+ * A declaration's diffs reported at a usage (D-18, R-06, as the `$ref` result cache re-bases a target's diffs onto a
+ * usage): each diff of the declaration (`depth` = the length of its path) gets the usage path, the declaration path as
+ * `origin`, the same class, and the declaration's description followed by the usage (`dbApiAnnotateHook`); its context
+ * stays the declaration's, so `sourcePaths` point at the written declaration (the enum label). Annotations are reported
+ * at the declaration only (POLICY-57). The usage node keeps the pointer as written and one `replace` meta entry with
+ * the most severe class.
+ */
+const reportAtUsage = (ctx: CompareContext, result: DeclarationResult, depth: number, merged: unknown) => {
+  const { session } = ctx
+  const { annotateHook } = session
+  const prefix = afterKeyPath(ctx.before.path, ctx.before.path, ctx.after.path) ?? ctx.before.path
+  const diffs: Diff[] = []
+  const contexts: CompareContext[] = []
+  const types: DiffType[] = []
+  for (let i = 0; i < result.diffs.length; i++) {
+    const diff = result.diffs[i]
+    if (diff.type === annotation) {
+      continue
+    }
+    const dctx = result.contexts[i]
+    // a diff this declaration reports for a declaration it uses in turn: already at a usage path inside it (longer
+    // than its origin, see `dbApiAnnotateHook`), after keys included; else a diff of this declaration (its path at
+    // the declaration with before keys, the after keys of a renamed entry in its `origin` or from its context)
+    const nested = diff.origin !== undefined && diff.path.length > diff.origin.before.length
+    const origin = diff.origin ?? {
+      before: diff.path,
+      after: afterKeyPath(diff.path, dctx.before.path, dctx.after.path) ?? diff.path,
+    }
+    const tail = nested ? diff.path.slice(depth) : origin.after.slice(depth)
+    const { description: _description, ...rest } = diff
+    const usage: Diff = { ...rest, path: [...prefix, ...tail], origin }
+    if (session.sourcePaths) {
+      copySourcePaths(session, diff, usage)
+    }
+    const description = annotateHook?.(usage, dctx)
+    if (description) {
+      usage.description = description
+    }
+    session.diffCount++
+    diffs.push(usage)
+    contexts.push(dctx)
+    types.push(diff.type)
+  }
+  if (!diffs.length) {
+    return { diffs, merged }
+  }
+  return {
+    diffs,
+    contexts,
+    merged,
+    rootMergeMeta: { action: "replace", type: mostSevere(types) },
+  } as CompareResult
+}
+
+/**
+ * The pointer branch of the `type` resolver (D-18): a pointer that names the same enum, domain or composite type on
+ * both sides (or a renamed one, D-07) is compared through the declaration's content, reported at this usage
+ * (`reportAtUsage`). Recursion guard: a declaration already being compared higher up (a cycle of domains) or the
+ * declaration this node is in ends with no diff here; so does a declaration more than `MAX_POINTER_DEPTH` pointer hops
+ * from the usage the walk is at (counted from each usage, so the result does not depend on the order of the walk). `undefined` when the
+ * pointers name different declarations or no declaration (the type model relates them).
+ */
+const typeFanOut = (ctx: CompareContext, b: string, a: string): CompareResult | undefined => {
+  if (b !== a && renamedReference(ctx, b) !== a) {
+    return
+  }
+  const bTarget = declarationTarget(ctx, "before", b)
+  const aTarget = declarationTarget(ctx, "after", a)
+  if (!bTarget || !aTarget || bTarget.path[0] !== aTarget.path[0]) {
+    return
+  }
+  const { session } = ctx
+  const state = fanOutState(ctx)
+  const merged = mergedValue(ctx, ctx.after, a)
+  const bRef = pointerOfPath(bTarget.path)
+  const aRef = pointerOfPath(aTarget.path)
+  const stack = session.refStack
+  const bOuter = enclosingDeclaration(ctx.before.path)
+  const aOuter = enclosingDeclaration(ctx.after.path)
+  if (stack.before.has(bRef) || stack.after.has(aRef) || bOuter === bRef || aOuter === aRef) {
+    state.cutoffs++
+    return { diffs: [], merged }
+  }
+  if (state.depth >= MAX_POINTER_DEPTH) {
+    return { diffs: [], merged }
+  }
+  const key = `${bRef}|${aRef}|${state.depth}`
+  let result = state.results.get(key)
+  if (!result) {
+    const pushed: Array<["before" | "after", string]> = []
+    const push = (side: "before" | "after", ref: string | undefined) => {
+      if (ref !== undefined && !stack[side].has(ref)) {
+        stack[side].add(ref)
+        pushed.push([side, ref])
+      }
+    }
+    push("before", bRef)
+    push("after", aRef)
+    push("before", bOuter)
+    push("after", aOuter)
+    const cutoffs = state.cutoffs
+    state.depth++
+    try {
+      result = compareDeclaration(ctx, bTarget, aTarget)
+    } finally {
+      state.depth--
+      for (const [side, ref] of pushed) {
+        stack[side].delete(ref)
+      }
+    }
+    if (state.cutoffs === cutoffs) {
+      state.results.set(key, result)
+    }
+  }
+  return reportAtUsage(ctx, result, bTarget.path.length, merged)
+}
+
+/**
+ * The `type` of a descriptor (D-16): a pointer that names the same enum, domain or composite type on both sides (or a
+ * renamed one) reports the declaration's changes here (D-18); another pointer that follows a rename is unchanged (D-07);
+ * otherwise both texts are parsed by the provider's type model (pointers resolved first) and related: `equal` gives no
+ * diff, any other relation one `replace` classified by the relation. Any other node keeps the generic resolver.
  */
 export const typeCompareResolver: CompareResolver = (ctx) => {
   const b = ctx.before.value
   const a = ctx.after.value
-  if (typeof b !== "string" || typeof a !== "string" || b === a || !isTypePosition(ctx.before.path)) {
+  if (
+    typeof b !== "string" ||
+    typeof a !== "string" ||
+    (b === a && !TYPE_POINTER.test(b)) ||
+    !isTypePosition(ctx.before.path)
+  ) {
+    return dbApiGenericResolver(ctx)
+  }
+  const fanOut = typeFanOut(ctx, b, a)
+  if (fanOut) {
+    return fanOut
+  }
+  if (b === a) {
     return dbApiGenericResolver(ctx)
   }
   const repointed = repointedPointerResolver(ctx)

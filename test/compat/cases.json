@@ -35,12 +35,12 @@
       "passing": 11
     },
     "dbapi": {
-      "cases": 31,
-      "variants": 31,
-      "detected": 31,
-      "classified": 31,
-      "annotated": 31,
-      "passing": 31
+      "cases": 34,
+      "variants": 34,
+      "detected": 34,
+      "classified": 34,
+      "annotated": 34,
+      "passing": 34
     },
     "graphql": {
       "cases": 349,

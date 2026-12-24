@@ -1,5 +1,5 @@
 // Compat family `dbapi`, area `edge`: the edge pairs of the fork review, E1 .. E13 (T-51 .. T-62), re-authored as asd's
-// own documents. E10 (a domain check changed, at the domain and at each column using it) belongs to the fan-out phase
+// own documents. E10 (a domain check changed, at the domain and at each column using it) is the fan-out case
 // (T-60).
 
 import type { CompatCase } from "../../helpers/compat"
@@ -129,6 +129,26 @@ export const cases: CompatCase[] = [
     expect: [change("tables/t/properties/id/comment", annotation, "replace", ["column `id`", "PostgreSQL table `t`"])],
     why: "text only",
     source: edge("E9"),
+  }),
+  pair({
+    id: "DB-EDGE-010",
+    title: "T-60 E10: a domain check changed, also at the column using the domain",
+    docs: [
+      pg(
+        { t: { properties: { id: "bigint", qty: { type: "#/domains/positive" } } } },
+        { domains: { positive: { type: "integer", checks: ["VALUE > 0"] } } },
+      ),
+      pg(
+        { t: { properties: { id: "bigint", qty: { type: "#/domains/positive" } } } },
+        { domains: { positive: { type: "integer", checks: ["VALUE > 10"] } } },
+      ),
+    ],
+    expect: [
+      change("domains/positive/checks/**", risky, undefined, ["domain `positive`"]),
+      change("tables/t/properties/qty/type/checks/**", risky, undefined, ["column `qty`", "PostgreSQL table `t`"]),
+    ],
+    why: "the check text is opaque, so its effect cannot be judged; the column inherits the domain's class (R-06)",
+    source: edge("E10"),
   }),
   pair({
     id: "DB-EDGE-011",

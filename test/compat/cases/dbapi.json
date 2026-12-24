@@ -148,6 +148,25 @@
     "expected": [{ "at": "tables/t/properties/id/comment", "action": "replace", "type": { "doc": "A" } }]
   },
   {
+    "id": "DB-EDGE-010",
+    "family": "dbapi",
+    "area": "edge",
+    "file": "test/compat/dbapi/edge.test.ts",
+    "kind": "doc",
+    "title": "T-60 E10: a domain check changed, also at the column using the domain",
+    "before": "PostgreSQL document before the change",
+    "after": "2 expected change(s)",
+    "rationale": "the check text is opaque, so its effect cannot be judged; the column inherits the domain's class (R-06)",
+    "annotation": "a description that names the changed object, its table and the provider",
+    "sources": [{ "tool": "dbapi-review", "ref": "edge pair E10" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "domains/positive/checks/**", "type": { "doc": "R" } },
+      { "at": "tables/t/properties/qty/type/checks/**", "type": { "doc": "R" } }
+    ]
+  },
+  {
     "id": "DB-EDGE-011",
     "family": "dbapi",
     "area": "edge",
@@ -505,5 +524,43 @@
     "covers": [],
     "variants": ["doc DCA"],
     "expected": [{ "at": "tables/orders/checks/**", "action": "add", "type": { "doc": "R" } }]
+  },
+  {
+    "id": "DB-REV-014",
+    "family": "dbapi",
+    "area": "review",
+    "file": "test/compat/dbapi/review.test.ts",
+    "kind": "doc",
+    "title": "T-43 example 14: add an enum value, also at the column using the enum",
+    "before": "PostgreSQL document before the change",
+    "after": "2 expected change(s)",
+    "rationale": "readers decode a wider value set; every usage of the enum is reported with the declaration's class (D-34, R-06)",
+    "annotation": "a description that names the changed object, its table and the provider",
+    "sources": [{ "tool": "dbapi-review", "ref": "review example 14" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "enums/order_status/enum/2", "action": "add", "type": { "doc": "N" } },
+      { "at": "tables/orders/properties/status/type/enum/2", "action": "add", "type": { "doc": "N" } }
+    ]
+  },
+  {
+    "id": "DB-REV-015",
+    "family": "dbapi",
+    "area": "review",
+    "file": "test/compat/dbapi/review.test.ts",
+    "kind": "doc",
+    "title": "T-44 example 15: remove an enum value, also at the column using the enum",
+    "before": "PostgreSQL document before the change",
+    "after": "2 expected change(s)",
+    "rationale": "rows holding the removed value must be changed or deleted (data loss, D-09, R-06)",
+    "annotation": "a description that names the changed object, its table and the provider",
+    "sources": [{ "tool": "dbapi-review", "ref": "review example 15" }],
+    "covers": [],
+    "variants": ["doc DCA"],
+    "expected": [
+      { "at": "enums/order_status/enum/2", "action": "remove", "type": { "doc": "R" } },
+      { "at": "tables/orders/properties/status/type/enum/2", "action": "remove", "type": { "doc": "R" } }
+    ]
   }
 ]
