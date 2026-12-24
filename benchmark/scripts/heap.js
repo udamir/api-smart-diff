@@ -4,7 +4,7 @@
 // right after it; retained = heapUsed after the call with the inputs dropped and gc settled, minus the baseline before
 // the inputs were built (the output, including any merged document, is kept alive). Written to results/<type>/heap.json
 // (a run only touches the types it selects; the file is re-read before every write, lib/results.js).
-//   node scripts/heap.js [--type=openapi|graphql|asyncapi|grpc] [--fixtures a,b] [--adapters x,y] [--dry-run]
+//   node scripts/heap.js [--type=openapi|graphql|asyncapi|grpc|dbapi] [--fixtures a,b] [--adapters x,y] [--dry-run]
 const fs = require("node:fs")
 const path = require("node:path")
 const P = require("./paths")

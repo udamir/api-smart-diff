@@ -1,6 +1,6 @@
 # GraphQL benchmark: api-smart-diff vs the Netcracker fork vs graphql-inspector and graphql-js
 
-Part of the api-smart-diff benchmark; the [overview](README.md) holds the shared methodology, the feature matrix, bundle sizes and the fork build validation. This report covers the GitHub public GraphQL schema with a scripted change set, the repository's schema pair and an identical schema. Run with `npm run bench:graphql` and render with `npm run report` ([README](../README.md)).
+Part of the api-smart-diff benchmark; the [overview](README.md) holds the shared methodology, the feature matrix, bundle sizes and the fork build validation. This report covers the GitHub public GraphQL schema with a scripted change set, the repository's schema pair and an identical schema. Run with `pnpm run bench:graphql` and render with `pnpm run report` ([README](../README.md)).
 
 {{note_graphql}}
 

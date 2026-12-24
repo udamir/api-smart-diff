@@ -1,5 +1,5 @@
 "use strict"
-// The Go CLIs (prebuilt release binaries in bin/, `npm run fetch`; buf from scripts/paths.js BUF): invocation and normalization of
+// The Go CLIs (prebuilt release binaries in bin/, `pnpm run fetch`; buf from scripts/paths.js BUF): invocation and normalization of
 // their JSON output. A tool may name its input `format` (default the JSON documents; buf: the `.proto` source trees),
 // the exit codes that mean success (`okStatus`, default 0 and 1) and a working directory (`cwd`).
 const { spawnSync } = require("node:child_process")
@@ -125,7 +125,7 @@ for (const t of cliTools) {
 // a binary that is not fetched (no pinned release asset for this platform) makes its rows n/a
 for (const t of cliTools) {
   const supports = t.supports
-  t.supports = (fx) => (require("node:fs").existsSync(t.bin) ? supports(fx) : `${t.id} binary not found (${path.relative(P.BENCH, t.bin)}; npm run fetch)`)
+  t.supports = (fx) => (require("node:fs").existsSync(t.bin) ? supports(fx) : `${t.id} binary not found (${path.relative(P.BENCH, t.bin)}; pnpm run fetch)`)
 }
 
 const runCli = (tool, args, timeoutMs = 60000) => {

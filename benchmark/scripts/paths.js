@@ -6,9 +6,9 @@
 //   BENCH_RESULTS  raw results root (default results/), e.g. for smoke runs that must not touch the committed reports
 //   BENCH_DOCS     where the rendered reports go (default results/)
 //   BENCH_BUILD    bundles and build/manifest.json (default build/)
-//   BUF            the buf binary (default bin/buf, fetched by `npm run fetch`)
+//   BUF            the buf binary (default bin/buf, fetched by `pnpm run fetch`)
 //   FORK_SRC, UNIFIER_SRC, FORK_JSON_CRAWL_SRC, FORK_GRAPHAPI_SRC   source trees of the Netcracker fork (default
-//                  sources/<repo>, cloned at pinned commits by `npm run fetch`)
+//                  sources/<repo>, cloned at pinned commits by `pnpm run fetch`)
 const path = require("node:path")
 
 const BENCH = path.resolve(__dirname, "..")

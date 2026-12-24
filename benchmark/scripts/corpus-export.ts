@@ -15,7 +15,7 @@ import path from "node:path"
 process.env.ASD_COMPAT_COLLECT = "1"
 
 const P = createRequire(import.meta.filename)("./paths.js")
-const TYPES = ["openapi", "graphql", "asyncapi"] as const
+const TYPES = ["openapi", "graphql", "asyncapi", "dbapi"] as const
 const compatDir = path.join(P.ASD_ROOT, "test", "compat")
 const outDir = path.join(P.CACHE, "corpus")
 
@@ -40,6 +40,9 @@ const classify = (doc: any, kind: string) => {
   if (doc && typeof doc === "object" && typeof doc.asyncapi === "string") {
     return { type: "asyncapi", docFamily: "asyncapi", spec: doc.asyncapi.startsWith("2") ? "aa2" : "aa3" }
   }
+  if (doc && typeof doc === "object" && typeof doc.dbapi === "string") {
+    return { type: "dbapi", docFamily: "dbapi", spec: `dbapi${doc.dbapi.split(".").slice(0, 2).join("")}` }
+  }
   if (doc && typeof doc === "object" && typeof doc.openapi === "string") {
     return { type: "openapi", docFamily: "openapi", spec: `oas${doc.openapi.slice(0, 3).replace(".", "")}` }
   }
@@ -57,7 +60,7 @@ const main = async () => {
     await import(file)
     for (let i = before; i < collected.length; i++) collected[i].file = path.relative(P.ASD_ROOT, file)
   }
-  const byType: Record<string, any[]> = { openapi: [], graphql: [], asyncapi: [] }
+  const byType: Record<string, any[]> = { openapi: [], graphql: [], asyncapi: [], dbapi: [] }
   const cases = new Set<string>()
   for (const group of collected) {
     const caseOf = new Map(group.cases.map((c: any) => [c.id, c]))

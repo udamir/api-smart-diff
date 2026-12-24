@@ -7,7 +7,7 @@
 // of vite-plus, `pnpm install` in the root) by scripts/corpus-export.ts and scripts/corpus-export-grpc.ts.
 // grpc: the compat family `protoapi`, api-smart-diff 2.0.0 with the ProtoApi engine and buf breaking per variant (each variant's
 // compatibility level = buf category; buf gets the variant's `.proto` trees).
-//   node scripts/corpus.js [--type=openapi|graphql|asyncapi|grpc] [--tools a,b] [--cases <regexp on variant id>] [--no-export]
+//   node scripts/corpus.js [--type=openapi|graphql|asyncapi|grpc|dbapi] [--tools a,b] [--cases <regexp on variant id>] [--no-export]
 //                          [--limit <n per compat family>] [--jobs <n>] [--timeout <ms>] [--rescore] [--export] [--dry-run]
 //   --rescore: score fixtures/cache/corpus/raw without running; --export: force the export
 //   (it also runs when the export is missing or older than a case table; --no-export keeps an existing export, e.g.
@@ -51,12 +51,14 @@ const CORPUS_TOOLS = {
   graphql: ["asd-1.0.6", "asd-2.0.0", "fork-4.0.1", "graphql-inspector", "graphql-js", ...FLOORS],
   asyncapi: ["asd-1.0.6", "asd-2.0.0", "fork-4.0.1", "asyncapi-diff", "openapi-changes", ...FLOORS],
   grpc: ["asd-2.0.0-proto", "buf", ...FLOORS],
+  // the compat families `dbapi` and the adopted fork DDL cases (DBAPI documents): only the repository build reads DBAPI
+  dbapi: ["asd-2.0.0", ...FLOORS],
 }
 // the api-smart-diff 2.0.0 row the `beats` list compares with
 const REFS = { grpc: "asd-2.0.0-proto" }
 const refOf = (type) => REFS[type] || "asd-2.0.0"
 // the build of a type's reference row (corpus.json `builds`)
-const BUILDS = { grpc: ["asd-2.0.0"] }
+const BUILDS = { grpc: ["asd-2.0.0"], dbapi: ["asd-2.0.0"] }
 
 // ---- export of the corpus (TypeScript case tables, run with the repository's vpx) ----
 const vpx = (script) => spawnSync("pnpm", ["--dir", P.ASD_ROOT, "exec", "vpx", path.join(__dirname, script)], { stdio: "inherit", cwd: P.BENCH, env: { ...process.env, ASD_BENCH: P.BENCH } })

@@ -11,7 +11,7 @@
 //   it).
 // - asd-1.0.6: the published npm package api-smart-diff@1.0.6 (npm alias `api-smart-diff-1.0.6`); its dist/index.cjs is
 //   self-contained (allof-merge and json-crawl bundled), the size row is its dist/api-smart-diff.min.js
-// - fork-4.0.1: @netcracker/qubership-apihub-api-diff from its source clone (sources/, `npm run fetch`); the three fork
+// - fork-4.0.1: @netcracker/qubership-apihub-api-diff from its source clone (sources/, `pnpm run fetch`); the three fork
 //   packages it needs (api-unifier, json-crawl, graphapi) are aliased to their source clones and ddlapi to
 //   stubs/ddlapi.js; public npm dependencies (fast-equals, flatted, object-hash) resolve from node_modules
 // - converters used only to prepare fixtures (never timed, except in the end-to-end rows): gqlapi 0.5.1 (GraphApi
@@ -73,7 +73,7 @@ const variants = [
     id: "asd-1.0.6",
     label: "api-smart-diff 1.0.6 (published npm package)",
     entry: () => {
-      if (!fs.existsSync(path.join(P.ASD_106, "dist", "index.cjs"))) throw new Error("node_modules/api-smart-diff-1.0.6 is missing: run npm install in benchmark/")
+      if (!fs.existsSync(path.join(P.ASD_106, "dist", "index.cjs"))) throw new Error("node_modules/api-smart-diff-1.0.6 is missing: run pnpm install in benchmark/")
       return path.join(P.ASD_106, "dist", "index.cjs")
     },
     size: () => fileSize(path.join(P.ASD_106, "dist", "api-smart-diff.min.js")),
@@ -84,7 +84,7 @@ const variants = [
     label: "api-smart-diff (repository build)",
     entry: () => {
       const f = path.join(P.ASD_DIST, "index.cjs")
-      if (!fs.existsSync(f)) throw new Error(`${f} is missing: run \`pnpm install && pnpm build\` in ${P.ASD_ROOT} (or npm run build:asd)`)
+      if (!fs.existsSync(f)) throw new Error(`${f} is missing: run \`pnpm install && pnpm build\` in ${P.ASD_ROOT} (or pnpm run build:asd)`)
       return f
     },
     size: () => fileSize(path.join(P.ASD_DIST, "api-smart-diff.min.js")),
@@ -103,7 +103,7 @@ const variants = [
     label: "@netcracker/qubership-apihub-api-diff 4.0.1 (built from source)",
     entry: () => {
       const f = path.join(P.FORK, "src", "index.ts")
-      if (!fs.existsSync(f)) throw new Error(`${f} is missing: run npm run fetch`)
+      if (!fs.existsSync(f)) throw new Error(`${f} is missing: run pnpm run fetch`)
       return f
     },
     alias: FORK_ALIASES,

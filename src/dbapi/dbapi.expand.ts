@@ -74,6 +74,11 @@ export const expandCached = (
   }
   const expanded = expandMember(root, path, value)
   cache.set(value, expanded)
+  // an expanded declaration is its own expansion (`normalize` is idempotent): a list member expanded by the map
+  // transform reaches the member transform as the expanded object and is not expanded again
+  if (typeof expanded === "object" && expanded !== null) {
+    cache.set(expanded, expanded)
+  }
   return expanded
 }
 

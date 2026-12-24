@@ -2,18 +2,19 @@
   "name": "api-smart-diff-benchmark",
   "private": true,
   "version": "0.0.0",
-  "description": "Benchmark of api-smart-diff against the published 1.0.6, the Netcracker api-diff fork and open-source API diff tools (OpenAPI, JSON Schema, AsyncAPI, GraphQL, Protocol Buffers)",
+  "description": "Benchmark of api-smart-diff against the published 1.0.6, the Netcracker api-diff fork and open-source API diff tools (OpenAPI, JSON Schema, AsyncAPI, GraphQL, Protocol Buffers, DBAPI)",
   "license": "MIT",
   "type": "commonjs",
   "engines": {
     "node": ">=22"
   },
+  "packageManager": "pnpm@10.33.0",
   "scripts": {
     "fetch": "node scripts/fetch.js",
     "build:asd": "pnpm --dir .. install --frozen-lockfile && pnpm --dir .. build",
     "build": "node scripts/build.js",
     "fixtures": "node scripts/fixtures.js",
-    "setup": "npm run fetch && npm run build && npm run fixtures",
+    "setup": "pnpm run fetch && pnpm run build && pnpm run fixtures",
     "fork-tests": "node scripts/fork-tests.js",
     "quality": "node scripts/quality.js",
     "corpus": "node scripts/corpus.js",
@@ -26,9 +27,10 @@
     "bench:graphql": "node scripts/fork-tests.js --type=graphql && node scripts/quality.js --type=graphql && node scripts/corpus.js --type=graphql && node scripts/bench.js --type=graphql && node scripts/heap.js --type=graphql && node --expose-gc scripts/clone-baseline.js --type=graphql",
     "bench:asyncapi": "node scripts/quality.js --type=asyncapi && node scripts/corpus.js --type=asyncapi && node scripts/bench.js --type=asyncapi && node scripts/heap.js --type=asyncapi && node scripts/cli.js --type=asyncapi",
     "bench:grpc": "node scripts/quality.js --type=grpc && node scripts/corpus.js --type=grpc && node scripts/bench.js --type=grpc && node scripts/heap.js --type=grpc && node scripts/cli.js --type=grpc && node --expose-gc scripts/clone-baseline.js --type=grpc",
+    "bench:dbapi": "node scripts/quality.js --type=dbapi && node scripts/corpus.js --type=dbapi && node scripts/bench.js --type=dbapi && node scripts/heap.js --type=dbapi && node --expose-gc scripts/clone-baseline.js --type=dbapi",
     "quick": "node scripts/quick.js",
     "headline": "node scripts/headline.js",
-    "all": "npm run setup && npm run bench:openapi && npm run bench:graphql && npm run bench:asyncapi && npm run bench:grpc && npm run report"
+    "all": "pnpm run setup && pnpm run bench:openapi && pnpm run bench:graphql && pnpm run bench:asyncapi && pnpm run bench:grpc && pnpm run bench:dbapi && pnpm run report"
   },
   "devDependencies": {
     "@asyncapi/diff": "0.6.1",

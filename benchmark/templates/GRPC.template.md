@@ -1,6 +1,6 @@
 # gRPC / Protocol Buffers benchmark: api-smart-diff (ProtoApi) vs buf breaking
 
-Part of the api-smart-diff benchmark ([overview](README.md)). api-smart-diff compares Protocol Buffers APIs as ProtoApi documents, built from `.proto` source trees with [protoapi](https://github.com/udamir/protoapi); `buf breaking` compares the source trees directly. This report covers a hand-written order service with 17 scripted changes, synthetic APIs of 170, 1 700 and 10 200 messages, an identical tree and the `protoapi` family of the repository's compatibility corpus. Run with `npm run bench:grpc` and render with `npm run report -- --only grpc` ([README](../README.md)).
+Part of the api-smart-diff benchmark ([overview](README.md)). api-smart-diff compares Protocol Buffers APIs as ProtoApi documents, built from `.proto` source trees with [protoapi](https://github.com/udamir/protoapi); `buf breaking` compares the source trees directly. This report covers a hand-written order service with 17 scripted changes, synthetic APIs of 170, 1 700 and 10 200 messages, an identical tree and the `protoapi` family of the repository's compatibility corpus. Run with `pnpm run bench:grpc` and render with `pnpm run report --only grpc` ([README](../README.md)).
 
 {{note_grpc}}
 

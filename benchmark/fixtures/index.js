@@ -13,6 +13,7 @@ const all = [
   ...require("./jsonschema").fixtures,
   ...require("./graphql").fixtures,
   ...require("./grpc").fixtures,
+  ...require("./dbapi").fixtures,
 ]
 
 // gql-0.5.1 = GraphApi 0.1.2 (gqlapi 0.5.1, input of 1.0.6), gql-1.0 = GraphApi 1.0 (gqlapi 0.6.0, input of 2.0.0),

@@ -1,5 +1,5 @@
 "use strict"
-// GraphQL fixtures: the GitHub public schema (fixtures/vendor/github.graphql, `npm run fetch`) with a scripted change
+// GraphQL fixtures: the GitHub public schema (fixtures/vendor/github.graphql, `pnpm run fetch`) with a scripted change
 // set made on the SDL AST, the repository pair test/resources/schema-before.graphql / schema-after.graphql, and an
 // identical pair. Each fixture yields SDL; scripts/fixtures.js converts it per variant (gqlapi 0.5.1 GraphApi 0.1.2
 // documents for 1.0.6, gqlapi 0.6.0 GraphApi 1.0 documents for 2.0.0, the fork graphapi for the fork, SDL for
