@@ -1,8 +1,26 @@
 import type { ClassifyRule, CompareRule, CompareRules } from "../types"
 import { allAnnotation, breaking, nonBreaking, risky } from "../core"
 import { DBAPI_COLLECTIONS, NAMED_MAPS, TEXT_KEYS } from "./dbapi.const"
+import {
+  lifecycleOrderClassify,
+  type MemberKind,
+  memberClassify,
+  propertyOrderClassify,
+  removalClass,
+} from "./dbapi.classify"
 import { expandDatabaseTransform, expandListMembers, expandTransform } from "./dbapi.expand"
-import { dbApiOwnerResolver } from "./dbapi.resolver"
+import { checkListMapping, dbApiMapping, labelListMapping } from "./dbapi.mapping"
+import { dbApiRenames } from "./dbapi.renames"
+import {
+  dbApiGenericResolver,
+  dbApiMemberResolver,
+  dbApiOwnerResolver,
+  labelListResolver,
+  lifecycleOrderResolver,
+  physicalNameTransform,
+  propertyOrderResolver,
+  orderListTransform,
+} from "./dbapi.resolver"
 
 /**
  * The generic fallback (D-08, D-26): an added value is non-breaking, a removed one breaking, a changed one risky.
@@ -12,9 +30,23 @@ export const dbApiFallback: ClassifyRule = [nonBreaking, breaking, risky]
 
 type RuleNode = CompareRule & Record<string, unknown>
 
+// named maps and the kind of their members (D-14, D-25, D-35)
+const MEMBER_KINDS: Record<(typeof NAMED_MAPS)[number], MemberKind> = {
+  properties: "property",
+  systemFields: "property",
+  indexes: "index",
+  foreignKeys: "constraint",
+  policies: "policy",
+  triggers: "other",
+  lifecycle: "lifecycle",
+  parameters: "parameter",
+  members: "other",
+}
+
 /**
- * The rule tree of the DBAPI engine. Phase 1 skeleton: expansion transforms (D-11) on `database`, every collection map
- * and every declaration, the generic fallback at every level and annotations for free text.
+ * The rule tree of the DBAPI engine: expansion transforms (D-11) on `database`, every collection map and every
+ * declaration; identity, renames, repointing, alternatives and order (D-14, D-15, D-19, D-27); the generic fallback
+ * (D-08, D-26) for every other change, and annotations for free text.
  *
  * Exact child rules are merged with the parent's `/*` rule, so a rule for a map of named members (columns, indexes,
  * collection members) overrides every exact key of the generic rule: a column called `description` is a column.
@@ -24,42 +56,102 @@ const buildRules = (): CompareRules => {
   const text: RuleNode = { $: allAnnotation }
   text["/*"] = text
 
-  const generic: RuleNode = { $: dbApiFallback }
-  const namedMap: RuleNode = { $: dbApiFallback }
+  const generic: RuleNode = { $: dbApiFallback, compare: dbApiGenericResolver }
 
-  // the exact keys of `generic`, each mapped to `child`: a map of names puts them under its member rule
-  const asNames = (child: RuleNode): Record<string, RuleNode> => {
-    const keys: Record<string, RuleNode> = {}
-    for (const key of [...TEXT_KEYS, ...NAMED_MAPS, "constraints"]) {
-      keys[`/${key}`] = child
-    }
-    return keys
+  // a map of named members: each member kind has its own map rule (filled below, once `generic` is complete)
+  const namedMaps = {} as Record<string, RuleNode>
+  for (const key of NAMED_MAPS) {
+    namedMaps[key] = {}
   }
+  const uniqueMap: RuleNode = {}
+  const checksMap: RuleNode = {}
+  const primaryKeyMap: RuleNode = {}
 
-  // constraints: `primaryKey` is one constraint, `unique` and `checks` are maps of named constraints
-  const constraints: RuleNode = { $: dbApiFallback, "/unique": namedMap, "/checks": namedMap, "/*": generic }
+  // constraints: `primaryKey` is one constraint or a map of named ones, `unique` and `checks` are maps of named ones
+  const constraints: RuleNode = {
+    $: dbApiFallback,
+    "/unique": uniqueMap,
+    "/checks": checksMap,
+    "/primaryKey": primaryKeyMap,
+    "/*": generic,
+  }
 
   for (const key of TEXT_KEYS) {
     generic[`/${key}`] = text
   }
   for (const key of NAMED_MAPS) {
-    generic[`/${key}`] = namedMap
+    generic[`/${key}`] = namedMaps[key]
   }
   generic["/constraints"] = constraints
+  // unnamed checks: equal text first, then by position
+  generic["/checks"] = { $: dbApiFallback, mapping: checkListMapping }
+  generic["/propertyOrder"] = { $: propertyOrderClassify, compare: propertyOrderResolver }
+  generic["/lifecycleOrder"] = { $: lifecycleOrderClassify, compare: lifecycleOrderResolver }
   generic["/*"] = generic
-  Object.assign(namedMap, asNames(generic), { "/*": generic })
+
+  // the exact keys of `generic`, each mapped to `child`: a map of names puts them under its member rule
+  const exactKeys = Object.keys(generic).filter((key) => key !== "/*" && key.startsWith("/"))
+  const asNames = (child: RuleNode): Record<string, RuleNode> => {
+    const keys: Record<string, RuleNode> = {}
+    for (const key of exactKeys) {
+      keys[key] = child
+    }
+    return keys
+  }
+
+  // a map of named members: renames mapped to their new keys (D-14); no `compare` of its own (a map is not an owner)
+  const fillMap = (map: RuleNode, kind: MemberKind) => {
+    const removal = removalClass(kind)
+    const member: RuleNode = {
+      ...generic,
+      $: memberClassify(kind),
+      transform: [physicalNameTransform],
+      compare: dbApiMemberResolver(removal),
+    }
+    Object.assign(map, { $: dbApiFallback, mapping: dbApiMapping, compare: undefined }, asNames(member), {
+      "/*": member,
+    })
+  }
+  for (const key of NAMED_MAPS) {
+    fillMap(namedMaps[key], MEMBER_KINDS[key])
+  }
+  fillMap(uniqueMap, "constraint")
+  fillMap(checksMap, "constraint")
+  fillMap(primaryKeyMap, "constraint")
   Object.assign(text, asNames(text))
 
   // a top-level declaration: expanded before it is compared (never when the unchanged-subtree check skips it); its
-  // `compare` slot handles `$ref` directives (D-41)
-  const member: RuleNode = { ...generic, transform: [expandTransform], compare: dbApiOwnerResolver }
-  const collection: RuleNode = { $: dbApiFallback, transform: [expandListMembers], ...asNames(member), "/*": member }
+  // `compare` slot handles `$ref` directives (D-41), identity conflicts (D-14) and alternatives (D-19)
+  const declaration = (kind: MemberKind, extra: Record<string, unknown> = {}): RuleNode => ({
+    ...generic,
+    $: memberClassify(kind),
+    transform: [expandTransform, orderListTransform, physicalNameTransform],
+    compare: dbApiOwnerResolver(removalClass(kind)),
+    ...extra,
+  })
+  const collectionOf = (member: RuleNode): RuleNode => ({
+    $: dbApiFallback,
+    transform: [expandListMembers],
+    mapping: dbApiMapping,
+    compare: undefined,
+    ...asNames(member),
+    "/*": member,
+  })
+  const member = declaration("declaration")
+  const collection = collectionOf(member)
 
-  const extensionKind: RuleNode = { $: dbApiFallback, ...asNames(member), "/*": member }
-  const extensions: RuleNode = { $: dbApiFallback, ...asNames(extensionKind), "/*": extensionKind }
+  // enum labels: by value, then by position; a reorder of the common labels is one diff (D-27)
+  const labels: RuleNode = { $: dbApiFallback, mapping: labelListMapping, "/*": generic }
+  const labelsWithOrder: RuleNode = { ...labels, compare: labelListResolver(() => labels as CompareRules) }
+  const enums = collectionOf(declaration("declaration", { "/enum": labelsWithOrder }))
+
+  const extensionKind: RuleNode = collectionOf(declaration("extension"))
+  delete extensionKind.transform
+  const extensions: RuleNode = { $: dbApiFallback, compare: undefined, ...asNames(extensionKind), "/*": extensionKind }
 
   const root: RuleNode = {
     $: dbApiFallback,
+    referenceRenames: dbApiRenames,
     ...asNames(generic),
     "/info": { $: allAnnotation, ...asNames(text), "/*": text },
     "/database": { ...generic, transform: [expandDatabaseTransform] },
@@ -67,7 +159,7 @@ const buildRules = (): CompareRules => {
     "/*": generic,
   }
   for (const kind of DBAPI_COLLECTIONS) {
-    root[`/${kind}`] = collection
+    root[`/${kind}`] = kind === "enums" ? enums : collection
   }
   return root as CompareRules
 }

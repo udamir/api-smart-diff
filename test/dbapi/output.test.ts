@@ -173,8 +173,8 @@ describe("dbapi output: errors", () => {
     expect(result.diffs.some((diff) => diff.path[0] === "tables")).toBe(true)
   })
 
-  // Phase 3 (D-14): the rename finder pairs the tables by `id`; until then they are a remove and an add
-  it.fails("T-95 the table rename by id is still found next to a throwing expansion", () => {
+  // Phase 3 (D-14): the rename finder pairs the tables by `id`
+  it("T-95 the table rename by id is still found next to a throwing expansion", () => {
     const result = compareDbApi(doc("SELECT 1", "orders"), doc("SELECT 2", "purchases"))
     const rename = result.diffs.filter((diff) => diff.action === "rename")
     expect(rename).toHaveLength(1)
@@ -283,11 +283,12 @@ describe("T-80 dbapi sourcePaths: every compact position (D-13)", () => {
     expect(exact(["check", "foreignKey"], (d, p) => d.beforePath === p && d.afterPath === p)).toEqual([])
   })
 
-  it("T-80 an enum label change maps to the list element", () => {
-    expect(exact(["label"], (d, p) => d.beforePath === p || d.afterPath === p)).toEqual([])
+  // Phase 3 (F3): strict, as for columns, `$check` and FK strings: one diff points at the list element on both sides
+  it("T-80 an enum label change maps to the list element on both sides", () => {
+    expect(exact(["label"], (d, p) => d.beforePath === p && d.afterPath === p)).toEqual([])
   })
 
-  it("T-80 an index, primary key or unique key change maps to the list element", () => {
-    expect(exact(["key"], (d, p) => d.beforePath === p || d.afterPath === p)).toEqual([])
+  it("T-80 an index, primary key or unique key change maps to the list element on both sides", () => {
+    expect(exact(["key"], (d, p) => d.beforePath === p && d.afterPath === p)).toEqual([])
   })
 })

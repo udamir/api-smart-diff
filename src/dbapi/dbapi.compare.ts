@@ -1,8 +1,8 @@
 import type { CompareResult, CompareRules, SourceContext } from "../types"
 import { compare, keepOriginalMerged, UnsupportedSpecError, withDefaults } from "../core"
 import { isPlainObject } from "../utils"
-import { dbApiAnnotateHook, providerOf } from "./dbapi.annotate"
-import { DBAPI_VERSION_PATTERN, PROVIDER_GROUPS } from "./dbapi.const"
+import { dbApiAnnotateHook, providerGroup, providerOf } from "./dbapi.annotate"
+import { DBAPI_VERSION_PATTERN } from "./dbapi.const"
 import { recompactMerged } from "./dbapi.merge"
 import { dbApiRules } from "./dbapi.rules"
 import type { DbApiCompareOptions } from "./dbapi.types"
@@ -22,12 +22,6 @@ const rawVersion = (document: unknown): string | undefined => {
 export const getDbApiVersion = (document: unknown): string | undefined => {
   const version = rawVersion(document)
   return version !== undefined && DBAPI_VERSION_PATTERN.test(version) ? version : undefined
-}
-
-// the type-model group of a document's provider (D-10); `undefined` without `database` (generic model)
-const providerGroup = (document: unknown): string | undefined => {
-  const provider = providerOf(document)
-  return provider === undefined ? undefined : (PROVIDER_GROUPS[provider] ?? provider)
 }
 
 const checkDocuments = (before: unknown, after: unknown) => {

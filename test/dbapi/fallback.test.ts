@@ -299,8 +299,8 @@ describe("dbapi $ref outside directive positions (D-41, D-15)", () => {
     expect(views[0]).toMatchObject({ action: "replace", type: "risky", path: ["views", "v", "$ref"] })
   })
 
-  // Phase 3 (D-14): the table pair by `id` is one rename; until then the tables are a remove and an add
-  it.fails("T-96 the table rename plus one risky replace at /views/v/$ref, nothing else", () => {
+  // Phase 3 (D-14): the table pair by `id` is one rename
+  it("T-96 the table rename plus one risky replace at /views/v/$ref, nothing else", () => {
     const { before, after } = renamedTableDocs()
     const result = compareDbApi(before, after)
     expect(result.diffs).toHaveLength(2)
@@ -324,8 +324,12 @@ describe("dbapi $ref outside directive positions (D-41, D-15)", () => {
     return { before, after }
   }
 
+  // Phase 3: with the enum rename of `refColumnDocs` the pointer is repointed (next test), so the column's type is
+  // changed to another enum that both documents declare
   it("T-96 a column keyed `$ref` is a member, not a directive: its type is compared as a column field", () => {
-    const { before, after } = refColumnDocs()
+    const enums = { state: { enum: ["new", "paid"] }, kind: { enum: ["a", "b"] } }
+    const before = pgDoc({ enums, tables: { t: { properties: { $ref: { type: "#/enums/state" }, id: "bigint" } } } })
+    const after = pgDoc({ enums, tables: { t: { properties: { $ref: { type: "#/enums/kind" }, id: "bigint" } } } })
     const result = compareDbApi(before, after)
     expect(result.errors).toBeUndefined()
     const tables = result.diffs.filter((diff) => diff.path[0] === "tables")
@@ -334,7 +338,7 @@ describe("dbapi $ref outside directive positions (D-41, D-15)", () => {
   })
 
   // Phase 3 (D-14, D-15): the enum pair by `id` is one rename and the column's pointer follows it
-  it.fails("T-96 an enum rename repoints the pointer of a column keyed `$ref`: only the enum rename", () => {
+  it("T-96 an enum rename repoints the pointer of a column keyed `$ref`: only the enum rename", () => {
     const { before, after } = refColumnDocs()
     const result = compareDbApi(before, after)
     expect(result.diffs).toHaveLength(1)
