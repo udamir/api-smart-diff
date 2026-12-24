@@ -33,7 +33,7 @@ import { constraintGroupsTransform, memberShapeTransform } from "./dbapi.transfo
  * generic fallback (D-08, D-26: added non-breaking, removed breaking, changed risky), so nothing is skipped (SPEC
  * "Comparison and preservation" item 4).
  */
-export const dbApiFallback: ClassifyRule = dbApiClassify
+const dbApiFallback: ClassifyRule = dbApiClassify
 
 type RuleNode = CompareRule & Record<string, unknown>
 

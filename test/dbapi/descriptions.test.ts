@@ -300,3 +300,28 @@ describe("dbapi descriptions: id conflicts and object-valued facets (D-14, D-20,
     expect(describeChange(view("select 1"), view())).toEqual(["[Removed] `$query` `select 1` from PostgreSQL view `v`"])
   })
 })
+
+// final review F8 (D-19, D-31): the replace of an alternatives slot names both forms, and the values when they differ
+describe("dbapi descriptions: alternatives slots (D-19, D-31)", () => {
+  it("query to $query with the same text names both forms", () => {
+    const view = (slot: Record<string, unknown>) => pgDoc({ views: { v: { ...slot, properties: { a: "int" } } } })
+    expect(describeChange(view({ query: "select 1" }), view({ $query: "select 1" }))).toEqual([
+      "[Replaced] `query` with `$query` of PostgreSQL view `v`",
+    ])
+  })
+
+  it("default to $default names both forms and the values", () => {
+    const doc = (slot: Record<string, unknown>) =>
+      pg({ orders: { properties: { id: "bigint", c: { type: "integer", ...slot } } } })
+    expect(describeChange(doc({ default: 1 }), doc({ $default: "now()" }))).toEqual([
+      "[Replaced] `default` with `$default` of column `c` of PostgreSQL table `orders` from `1` to `now()`",
+    ])
+  })
+
+  it("$check to check with another text names both forms and the texts", () => {
+    const doc = (slot: Record<string, unknown>) =>
+      pg({ orders: { properties: { id: "bigint" }, constraints: { checks: { pos: { ...slot, fields: ["id"] } } } } })
+    const [text] = describeChange(doc({ $check: "id > 0" }), doc({ check: { op: ">", args: ["id", 1] } }))
+    expect(text).toMatch(/^\[Replaced\] `\$check` with `check` of .+ from `id > 0` to .+$/)
+  })
+})

@@ -7,7 +7,7 @@ import {
   fallbackAnnotation,
   formatValue,
 } from "../core"
-import { isPlainObject } from "../utils"
+import { getKeyValue, isPlainObject } from "../utils"
 import {
   COLLECTION_KIND_WORDS,
   DBAPI_COLLECTIONS,
@@ -18,7 +18,7 @@ import {
 } from "./dbapi.const"
 import { renameInfoOf, type RenameInfo } from "./dbapi.renames"
 import { foreignKeyMove } from "./dbapi.fk"
-import { foreignKeyPairs, isColumnMap, physicalName, valueAtPath } from "./dbapi.names"
+import { foreignKeyPairs, isColumnMap, physicalName } from "./dbapi.names"
 import { durationMs, isMemberPosition, isRefDirective, typeChangeWord } from "./dbapi.resolver"
 
 /** `database.type` of a document (`database` may be the type itself). */
@@ -38,7 +38,7 @@ export const providerGroup = (root: unknown): string | undefined => {
 }
 
 /** The provider's name in descriptions: its label (`PostgreSQL`), or `database.type` as written. */
-export const providerLabel = (root: unknown): string | undefined => {
+const providerLabel = (root: unknown): string | undefined => {
   const provider = providerOf(root)
   return provider === undefined ? undefined : (PROVIDER_LABELS[provider] ?? provider)
 }
@@ -53,13 +53,13 @@ const declarationKind = (collection: string, root: unknown): string => {
 
 // the effective physical name of the member at `path` (`name ?? key`, D-31)
 const physicalAt = (root: unknown, path: JsonPath, key: string | number): string =>
-  physicalName(valueAtPath(root, path), key)
+  physicalName(getKeyValue(root, ...path), key)
 
 /** `PostgreSQL table \`orders\``, `function \`net_amount\``: a declaration named with its kind (and provider). */
 const declarationName = (collection: string, key: string | number, root: unknown): string =>
   `${declarationKind(collection, root)} \`${physicalAt(root, [collection, key], key)}\``
 
-const COLLECTIONS: ReadonlySet<string | number> = new Set(DBAPI_COLLECTIONS)
+const COLLECTIONS: ReadonlySet<string | number> = /*#__PURE__*/ new Set(DBAPI_COLLECTIONS)
 const isCollection = (key: string | number) => COLLECTIONS.has(key)
 
 // the word of a member of `properties` / `systemFields` per collection: column, field, hash field
@@ -86,7 +86,7 @@ const isSinglePrimaryKey = (value: unknown): boolean =>
  * named constraint, a policy, a rule or a parameter, the declaration, an extension entry, the database and the
  * document info. Declarations and columns are named by their physical name (`name ?? key`).
  */
-export const locateDbApiContainer: ContainerLocator = createContainerLocator([
+const locateDbApiContainer: ContainerLocator = /*#__PURE__*/ createContainerLocator([
   { at: ["info"], name: () => "document info" },
   {
     at: ["database"],
@@ -102,11 +102,11 @@ export const locateDbApiContainer: ContainerLocator = createContainerLocator([
     name: ([collection, key, , member], root, path) =>
       `${memberWord(collection)} \`${physicalAt(root, path, member)}\` of ${declarationName(String(collection), key, root)}`,
   },
-  { at: [isCollection, "*", "indexes", "*"], name: memberOf("index") },
-  { at: [isCollection, "*", "policies", "*"], name: memberOf("policy") },
-  { at: [isCollection, "*", "lifecycle", "*"], name: memberOf("lifecycle rule") },
-  { at: [isCollection, "*", "triggers", "*"], name: memberOf("trigger") },
-  { at: [isCollection, "*", "parameters", "*"], name: memberOf("parameter") },
+  { at: [isCollection, "*", "indexes", "*"], name: /*#__PURE__*/ memberOf("index") },
+  { at: [isCollection, "*", "policies", "*"], name: /*#__PURE__*/ memberOf("policy") },
+  { at: [isCollection, "*", "lifecycle", "*"], name: /*#__PURE__*/ memberOf("lifecycle rule") },
+  { at: [isCollection, "*", "triggers", "*"], name: /*#__PURE__*/ memberOf("trigger") },
+  { at: [isCollection, "*", "parameters", "*"], name: /*#__PURE__*/ memberOf("parameter") },
   {
     at: [isCollection, "*", "properties", "*", "foreignKeys", "*"],
     name: ([collection, key, , fk], root) =>
@@ -115,14 +115,14 @@ export const locateDbApiContainer: ContainerLocator = createContainerLocator([
   {
     at: [isCollection, "*", "constraints", "primaryKey"],
     name: ([collection, key], root, path) =>
-      isSinglePrimaryKey(valueAtPath(root, path))
+      isSinglePrimaryKey(getKeyValue(root, ...path))
         ? `primary key of ${declarationName(String(collection), key, root)}`
         : undefined,
   },
   {
     at: [isCollection, "*", "constraints", (key) => key in CONSTRAINT_WORDS, "*"],
     name: ([collection, key, group, name], root, path) =>
-      group === "primaryKey" && isSinglePrimaryKey(valueAtPath(root, path.slice(0, -1)))
+      group === "primaryKey" && isSinglePrimaryKey(getKeyValue(root, ...path.slice(0, -1)))
         ? undefined
         : `${CONSTRAINT_WORDS[String(group)]} \`${String(name)}\` of ${declarationName(String(collection), key, root)}`,
   },
@@ -269,7 +269,7 @@ const expressionDiff = (diff: Diff): Diff => {
   return stripped ? { ...diff, path: stripped } : diff
 }
 
-const DEFAULT_SLOT: ReadonlySet<string | number> = new Set(["default", "$default", "defaultSequence"])
+const DEFAULT_SLOT: ReadonlySet<string | number> = /*#__PURE__*/ new Set(["default", "$default", "defaultSequence"])
 
 const NESTED_WORDS: Record<string, string> = {
   items: "items",
@@ -630,6 +630,7 @@ const declarationDescription: AnnotateHook = (diff, ctx) =>
     ? renameDescription(diff, ctx)
     : (directiveDescription(diff, ctx) ??
       identityDescription(diff, ctx) ??
+      slotDescription(diff, ctx) ??
       providerDescription(diff, ctx) ??
       templateDescription(diff, ctx))) ?? facetDescription(diff, ctx)
 
@@ -651,6 +652,32 @@ const compactExpressions = (value: unknown): unknown => {
     result[key] = compactExpressions(value[key])
   }
   return result
+}
+
+// whether two keys are alternatives of one slot (D-19): `default` / `$default` / `defaultSequence`, or `x` / `$x`
+const isAlternative = (bKey: string, aKey: string): boolean =>
+  (DEFAULT_SLOT.has(bKey) && DEFAULT_SLOT.has(aKey)) || bKey === `$${aKey}` || aKey === `$${bKey}`
+
+/**
+ * A slot whose alternative differs (D-19, D-31): one `replace` that names both forms, and the values when their texts
+ * differ: "[Replaced] \`query\` with \`$query\` of PostgreSQL view \`v\`".
+ */
+const slotDescription = (diff: Diff, ctx: CompareContext): string | undefined => {
+  const bKey = ctx.before.key
+  const aKey = ctx.after.key
+  if (diff.action !== "replace" || typeof bKey !== "string" || typeof aKey !== "string" || bKey === aKey) {
+    return
+  }
+  if (!isAlternative(bKey, aKey)) {
+    return
+  }
+  const owner = locateDbApiContainer({ ...diff, path: diff.path.slice(0, -1) }, ctx)?.name
+  if (!owner) {
+    return
+  }
+  const b = formatValue(compactExpressions(diff.before))
+  const a = formatValue(compactExpressions(diff.after))
+  return `[Replaced] \`${bKey}\` with \`${aKey}\` of ${owner}${b === a ? "" : ` from ${b} to ${a}`}`
 }
 
 /**

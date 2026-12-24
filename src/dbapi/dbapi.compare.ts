@@ -116,10 +116,13 @@ export const compareDbApi = (
 
   const normalized = options.merged === "normalized"
   const allRules = options.rules ?? dbApiRules()
-  const rules = typeDeclarationsChanged(before, after) ? allRules : withoutTypePointers(allRules)
+  // the document roots: a sub-node compared with a `SourceContext` reads its type declarations and its language there
+  const bRoot = context.before ? context.before.source : before
+  const aRoot = context.after ? context.after.source : after
+  const rules = typeDeclarationsChanged(bRoot, aRoot) ? allRules : withoutTypePointers(allRules)
   // a changed effective language changes every expression, also in declarations written the same (D-28): no
   // unchanged-subtree fast path for this comparison
-  const languageChanged = effectiveLanguage(before) !== effectiveLanguage(after)
+  const languageChanged = effectiveLanguage(bRoot) !== effectiveLanguage(aRoot)
   const _options = withDefaults(
     languageChanged ? { ...options, compareUnchanged: true } : options,
     normalized ? rules : withWrittenMerged(rules),

@@ -37,7 +37,7 @@ The engine for gRPC / Protocol Buffers APIs: `compareProtoApi` compares two Prot
 compareDbApi(before: unknown, after: unknown, options?: DbApiCompareOptions, context?: SourceContext): CompareResult
 ```
 
-The engine for database declarations: `compareDbApi` compares two DBAPI 0.1 documents (`dbapi: "0.1.0"`). Compact and expanded declarations compare as equal, and `merged` keeps each declaration as it is written; `DbApiCompareOptions` adds `merged` (`"written"` default, or `"normalized"` for the expanded form). See [Database schemas (DBAPI)](./dbapi).
+The engine for database declarations: `compareDbApi` compares two DBAPI 0.1 documents (`dbapi: "0.1.0"`). Compact and expanded declarations compare as equal, and `merged` keeps each declaration as it is written; `DbApiCompareOptions` adds `merged` (`"written"` default, or `"normalized"` for the expanded form); `apiCompare` passes it through. See [Database schemas (DBAPI)](./dbapi).
 
 ### detectSpec
 

@@ -45,15 +45,3 @@ export const valueAtDepth = (node: NodeContext, depth: number): unknown => {
 /** The payload of an expression (`{language, expression}` after expansion), or the value as written. */
 export const expressionPayload = (value: unknown): unknown =>
   isPlainObject(value) && "expression" in value && "language" in value ? value.expression : value
-
-/** The written value at a path of a document. */
-export const valueAtPath = (root: unknown, path: readonly (string | number)[]): unknown => {
-  let node = root
-  for (const key of path) {
-    if (typeof node !== "object" || node === null) {
-      return
-    }
-    node = (node as Record<string | number, unknown>)[key]
-  }
-  return node
-}

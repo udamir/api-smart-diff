@@ -30,12 +30,13 @@ import {
   resolveNodeRules,
 } from "../core"
 import { copySourcePaths } from "../core/sourcePaths"
-import { deepCopy, isPlainObject } from "../utils"
+import { deepCopy, getKeyValue, isPlainObject } from "../utils"
 import { providerOf } from "./dbapi.annotate"
 import { DBAPI_COLLECTIONS, NAMED_MAPS } from "./dbapi.const"
 import { expandCached } from "./dbapi.expand"
-import { equalItemsMapping } from "./dbapi.mapping"
-import { COLUMN_MAPS, valueAtPath } from "./dbapi.names"
+import { carryListPairs, equalItemsMapping } from "./dbapi.mapping"
+import { recompactOwner } from "./dbapi.merge"
+import { COLUMN_MAPS } from "./dbapi.names"
 import {
   opaqueType,
   type ParsedType,
@@ -45,7 +46,7 @@ import {
   wrapperChanges,
 } from "./dbapi.typemodel"
 
-const COLLECTIONS: ReadonlySet<string | number> = new Set(DBAPI_COLLECTIONS)
+const COLLECTIONS: ReadonlySet<string | number> = /*#__PURE__*/ new Set(DBAPI_COLLECTIONS)
 
 /**
  * Whether a path is a member position, where the spec accepts a `$ref` directive (D-41): a member of an entity
@@ -125,27 +126,28 @@ const pointerTarget = (side: "before" | "after", value: string, ctx: CompareCont
  * `^[^#\s]*#/`) repointed from a renamed declaration or member to its new key: unchanged (D-07). A `$ref` directive value
  * is never repointed (D-41).
  */
-export const repointedPointerResolver: CompareResolver = repointedStringResolver(pointerTarget)
+const repointedPointerResolver: CompareResolver = /*#__PURE__*/ repointedStringResolver(pointerTarget)
 
 // lists of local member names (D-15) and the member maps of the owner they name: index `keys` and `include`, constraint
 // `fields`, FK `deleteFields`, primary key lists, layout and partitioning terms, `temporal.period`, a lifecycle rule's
 // `groupBy` (columns); a routine's or key pattern's `parameterOrder` (parameters); a term written as `{field: x}` holds
 // the column name under `field`
 const COLUMN_GROUPS = COLUMN_MAPS
-const LOCAL_NAME_LISTS: ReadonlyMap<string | number, readonly string[]> = new Map<string, readonly string[]>([
-  ...[
-    "keys",
-    "fields",
-    "deleteFields",
-    "include",
-    "primaryKey",
-    "orderBy",
-    "clusterBy",
-    "shardBy",
-    "terms",
-    "period",
-    "groupBy",
-  ].map((key) => [key, COLUMN_GROUPS] as [string, readonly string[]]),
+const LOCAL_NAME_LISTS: ReadonlyMap<string | number, readonly string[]> = /*#__PURE__*/ new Map<
+  string,
+  readonly string[]
+>([
+  ["keys", COLUMN_GROUPS],
+  ["fields", COLUMN_GROUPS],
+  ["deleteFields", COLUMN_GROUPS],
+  ["include", COLUMN_GROUPS],
+  ["primaryKey", COLUMN_GROUPS],
+  ["orderBy", COLUMN_GROUPS],
+  ["clusterBy", COLUMN_GROUPS],
+  ["shardBy", COLUMN_GROUPS],
+  ["terms", COLUMN_GROUPS],
+  ["period", COLUMN_GROUPS],
+  ["groupBy", COLUMN_GROUPS],
   ["parameterOrder", ["parameters"]],
 ])
 
@@ -185,7 +187,7 @@ const renamedMemberName = (
  * A local member name (an item of an index, constraint, primary key, layout, partitioning, period, `groupBy` or
  * `parameterOrder` list, or a `field` term) equal to a renamed member of its declaration: unchanged (D-15). Any other pair is compared by the node's rules.
  */
-export const localNameResolver: CompareResolver = (ctx) => {
+const localNameResolver: CompareResolver = (ctx) => {
   const b = ctx.before.value
   const a = ctx.after.value
   if (typeof b !== "string" || typeof a !== "string" || b === a) {
@@ -239,8 +241,8 @@ const normalizedAddress = (ctx: CompareContext, template: string, owner?: JsonPa
  */
 export const addressChanged = (ctx: CompareContext): boolean => {
   const bOwner = ownerOf(ctx.before.path)
-  const b = addressTemplate(valueAtPath(ctx.before.root, bOwner))
-  const a = addressTemplate(valueAtPath(ctx.after.root, ownerOf(ctx.after.path)))
+  const b = addressTemplate(getKeyValue(ctx.before.root, ...bOwner))
+  const a = addressTemplate(getKeyValue(ctx.after.root, ...ownerOf(ctx.after.path)))
   if (b === undefined || a === undefined) {
     return b !== a
   }
@@ -251,7 +253,7 @@ export const addressChanged = (ctx: CompareContext): boolean => {
  * A key pattern address template (Redis rows): when it differs only by placeholders renamed together with their
  * parameters, it is unchanged (the parameter rename is reported); any other pair is compared by the node's rules.
  */
-export const addressResolver: CompareResolver = (ctx) => {
+const addressResolver: CompareResolver = (ctx) => {
   const b = ctx.before.value
   const a = ctx.after.value
   if (typeof b !== "string" || typeof a !== "string" || b === a || !isAddressTemplate(ctx.before.path)) {
@@ -267,7 +269,7 @@ export const addressResolver: CompareResolver = (ctx) => {
 // durations of lifecycle rules (D-22)
 
 // unit → milliseconds; a Map, so a unit named like an `Object.prototype` member (`constructor`) is unknown
-const DURATION_UNITS: ReadonlyMap<string, number> = new Map([
+const DURATION_UNITS: ReadonlyMap<string, number> = /*#__PURE__*/ new Map([
   ["ms", 1],
   ["millisecond", 1],
   ["milliseconds", 1],
@@ -386,10 +388,19 @@ const overlayMeta = (nested: unknown, target: unknown, metaKey: string | symbol)
   }
 }
 
+// a copy of an owner without the keys of its alternative slots (`side` 0: the before keys, 1: the after keys)
+const withoutKeys = (owner: Record<string, unknown>, slots: Array<[string, string]>, side: 0 | 1) => {
+  const rest = { ...owner }
+  for (const slot of slots) {
+    delete rest[slot[side]]
+  }
+  return rest
+}
+
 // keys whose values are literal data or vendor payloads (D-41): nothing below them is an owner of alternatives (a
 // member of a named map called `default` is a member)
-const LITERAL_KEYS: ReadonlySet<string | number> = new Set(["default", "$default", "$ext"])
-const NAMED_MAP_KEYS: ReadonlySet<string | number> = new Set(NAMED_MAPS)
+const LITERAL_KEYS: ReadonlySet<string | number> = /*#__PURE__*/ new Set(["default", "$default", "$ext"])
+const NAMED_MAP_KEYS: ReadonlySet<string | number> = /*#__PURE__*/ new Set(NAMED_MAPS)
 const inLiteral = (path: JsonPath): boolean => {
   for (let i = 2; i < path.length; i++) {
     if (LITERAL_KEYS.has(path[i]) && !NAMED_MAP_KEYS.has(path[i - 1])) {
@@ -407,7 +418,7 @@ const inLiteral = (path: JsonPath): boolean => {
  * Not inside `components` (JSON Schema keywords such as `$id` / `id` are not alternatives) and not inside literal
  * values (`default`, `$default`, `$ext` payloads), whose keys are data.
  */
-export const alternativesResolver: CompareResolver = (ctx) => {
+const alternativesResolver: CompareResolver = (ctx) => {
   const { before, after } = ctx
   const b = before.value
   const a = after.value
@@ -425,18 +436,27 @@ export const alternativesResolver: CompareResolver = (ctx) => {
   if (!slots) {
     return
   }
-  const bRest = { ...b }
-  const aRest = { ...a }
-  for (const [bKey, aKey] of slots) {
-    delete bRest[bKey]
-    delete aRest[aKey]
-  }
+  const bRest = withoutKeys(b, slots, 0)
+  const aRest = withoutKeys(a, slots, 1)
   const nested = compareNested(ctx, bRest, aRest, { rules: nestedRules(ctx.rules) })
   const bWritten = written(before)
   const aWritten = written(after)
   const target = deepCopy(isPlainObject(aWritten) ? aWritten : a) as MetaHolder
-  const { metaKey } = ctx.session
-  overlayMeta(nested.merged, target, metaKey)
+  const { metaKey, arrayMeta, normalized } = ctx.session
+  let nestedMerged = nested.merged
+  let rootMergeMeta = nested.rootMergeMeta
+  if (!normalized) {
+    // the nested merged value is expanded: its meta below members the written owner holds in compact form is lifted
+    // to those members (D-12), as the post-pass does for the whole document; the list pairs the nested comparison
+    // recorded for the copies are carried over to the written lists
+    const bOwner = withoutKeys(isPlainObject(bWritten) ? bWritten : b, slots, 0)
+    const aOwner = withoutKeys(isPlainObject(aWritten) ? aWritten : a, slots, 1)
+    carryListPairs(bRest, aRest, bOwner, aOwner)
+    const owner = recompactOwner(nestedMerged, bOwner, aOwner, { metaKey, arrayMeta }, rootMergeMeta)
+    nestedMerged = owner.merged
+    rootMergeMeta = owner.meta
+  }
+  overlayMeta(nestedMerged, target, metaKey)
   const diffs: Diff[] = []
   const contexts: CompareContext[] = []
   const slotMeta: Record<string, unknown> = {}
@@ -454,6 +474,7 @@ export const alternativesResolver: CompareResolver = (ctx) => {
     diffs: [...diffs, ...nested.diffs],
     contexts: [...contexts, ...nested.contexts],
     merged: target,
+    ...(rootMergeMeta ? { rootMergeMeta } : {}),
   } as CompareResult
 }
 
@@ -465,7 +486,7 @@ export const alternativesResolver: CompareResolver = (ctx) => {
  * the member is one `replace` of the whole declaration, classed as a removal of that kind (`removal`), with the before
  * and after values as written; the merged value is the after member as written with one meta entry on its parent.
  */
-export const identityConflictResolver =
+const identityConflictResolver =
   (removal: (ctx: CompareContext) => DiffType): CompareResolver =>
   (ctx) => {
     const b = ctx.before.value
@@ -500,7 +521,7 @@ export const identityConflictResolver =
  * last common one, is one `replace` of the list (classified by the node rule). Appending, removing and renaming give no
  * order diff.
  */
-export const orderListResolver =
+const orderListResolver =
   (groups: readonly string[], inserts: boolean): CompareResolver =>
   (ctx) => {
     const b = ctx.before.value
@@ -535,10 +556,10 @@ export const orderListResolver =
   }
 
 /** `propertyOrder` (D-04, D-27): appending is no diff, a move, swap or middle insert is one diff. */
-export const propertyOrderResolver: CompareResolver = orderListResolver(COLUMN_GROUPS, true)
+export const propertyOrderResolver: CompareResolver = /*#__PURE__*/ orderListResolver(COLUMN_GROUPS, true)
 
 /** `lifecycleOrder` (D-27): any change of the common sequence of rules is one diff. */
-export const lifecycleOrderResolver: CompareResolver = orderListResolver(["lifecycle"], false)
+export const lifecycleOrderResolver: CompareResolver = /*#__PURE__*/ orderListResolver(["lifecycle"], false)
 
 /**
  * Enum labels (D-27): mapped by value, then by position (`labelListMapping`). When the labels both lists hold keep
@@ -664,18 +685,22 @@ export const orderListTransform = (before: unknown, after: unknown): [unknown, u
 // descriptor positions of a `type` key: a member of `properties` / `systemFields` / `parameters`, a nested descriptor
 // (`items`, `subtype`, `keyType`, `valueType`), a routine's `returns` or aggregate `inputs` item, a domain, sequence or
 // type declaration; never `database.type`, `components` (JSON Schema) or a vendor payload (`$ext`, `$definition`, …)
-const DESCRIPTOR_MAPS: ReadonlySet<string | number> = new Set(["properties", "systemFields", "parameters"])
-const NESTED_DESCRIPTORS: ReadonlySet<string | number> = new Set([
+const DESCRIPTOR_MAPS: ReadonlySet<string | number> = /*#__PURE__*/ new Set([
+  "properties",
+  "systemFields",
+  "parameters",
+])
+const NESTED_DESCRIPTORS: ReadonlySet<string | number> = /*#__PURE__*/ new Set([
   "items",
   "subtype",
   "keyType",
   "valueType",
   "returns",
 ])
-const TYPE_DECLARATIONS: ReadonlySet<string | number> = new Set(["domains", "sequences", "types"])
+const TYPE_DECLARATIONS: ReadonlySet<string | number> = /*#__PURE__*/ new Set(["domains", "sequences", "types"])
 
 /** Whether a path is the `type` of a type descriptor (D-16). */
-export const isTypePosition = (path: JsonPath): boolean => {
+const isTypePosition = (path: JsonPath): boolean => {
   const n = path.length
   if (n < 3 || path[n - 1] !== "type" || path[0] === "components" || path[0] === "database") {
     return false
@@ -834,7 +859,7 @@ const isTypeText = (text: string): boolean => !text.includes("#/")
 
 // a pointer at an enum, a domain or a composite type of the same document (no file part, D-36)
 const TYPE_POINTER = /^#\/(?:enums|domains|types)\//
-const TYPE_COLLECTIONS: ReadonlySet<string | number> = new Set(["enums", "domains", "types"])
+const TYPE_COLLECTIONS: ReadonlySet<string | number> = /*#__PURE__*/ new Set(["enums", "domains", "types"])
 
 /**
  * The root rule's `stringReference` (D-18): a string naming an enum, a domain or a type of the same document, whatever
@@ -897,7 +922,7 @@ const declarationNode = (
     path,
     key: path[path.length - 1],
     value,
-    parent: valueAtPath(root, path.slice(0, -1)),
+    parent: getKeyValue(root, ...path.slice(0, -1)),
     root,
     up: undefined,
     scope: ctx.scope,

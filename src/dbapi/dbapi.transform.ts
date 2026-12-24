@@ -6,7 +6,7 @@ type Value = Record<string, unknown>
 
 // maps of named members (and the unnamed `checks` list) whose members are reported one by one when the whole map is
 // added or removed: each member is named and classified by its own kind (a foreign key, an index, a check)
-const MEMBER_MAPS: readonly string[] = [...NAMED_MAPS, "constraints"]
+const MEMBER_MAPS: readonly string[] = /*#__PURE__*/ (NAMED_MAPS as readonly string[]).concat("constraints")
 
 // a copy of `value` with `key` set (made once per side)
 const withKey = (value: Value, copy: Value | undefined, key: string, set: unknown): Value => {

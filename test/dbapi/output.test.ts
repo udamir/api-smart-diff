@@ -189,6 +189,82 @@ describe("dbapi output: JSON-safe, immutable, normalized, customizable", () => {
   })
 })
 
+// final review F1, F2 (D-12, D-19): the before value of a merged meta entry is read through the pairing (a renamed
+// member, a reordered list), and nested meta below a compact member of an alternatives owner is lifted to that member
+describe("dbapi output: merged meta through pairings and alternatives (D-12, D-19)", () => {
+  it("a compact column changed inside a table renamed by id gets the before value of the old table", () => {
+    const before = pgDoc({ tables: { orders: { id: "t1", properties: { id: "int", c: "int" } } } })
+    const after = pgDoc({ tables: { orders2: { id: "t1", properties: { id: "int", c: "bigint" } } } })
+    const { diffs, merged } = compareDbApi(before, after)
+    expect(diffs.map((d) => `${d.action} ${d.path.join("/")}`)).toEqual([
+      "rename tables",
+      "replace tables/orders2/properties/c/type",
+    ])
+    expect(merged.tables.orders2.properties.c).toBe("bigint")
+    expect(merged.tables.orders2.properties.$diff).toEqual({
+      c: { action: "replace", type: diffs[1].type, replaced: "int" },
+    })
+  })
+
+  it("a reordered and edited compact checks list gets the before value of the paired check", () => {
+    const doc = (checks: string[]) => pgDoc({ tables: { t: { properties: { a: "int", b: "int" }, checks } } })
+    const { diffs, merged } = compareDbApi(doc(["a > 0", "b > 0"]), doc(["b > 0", "a > 1"]))
+    expect(diffs).toHaveLength(1)
+    expect(diffs[0]).toMatchObject({ before: "a > 0", after: "a > 1" })
+    expect(merged.tables.t.checks).toEqual(["b > 0", "a > 1"])
+    // the edited check is at after index 1; `b > 0` did not change
+    expect(merged.tables.t.$diff.checks).toEqual({
+      array: { 1: { action: "replace", type: diffs[0].type, replaced: "a > 0" } },
+    })
+  })
+
+  it("a compact column changed in a view whose query switches to $query keeps its meta on the column", () => {
+    const before = pgDoc({ views: { v: { query: "select 1", properties: { a: "int" } } } })
+    const after = pgDoc({ views: { v: { $query: "select 1", properties: { a: "bigint" } } } })
+    const { diffs, merged } = compareDbApi(before, after)
+    expect(diffs.map((d) => `${d.action} ${d.path.join("/")}`)).toEqual([
+      "replace views/v/$query",
+      "replace views/v/properties/a/type",
+    ])
+    const view = merged.views.v
+    expect(view.$diff).toEqual({ $query: { action: "replace", type: diffs[0].type, replaced: "select 1" } })
+    expect(view.properties.a).toBe("bigint")
+    expect(view.properties.$diff).toEqual({ a: { action: "replace", type: diffs[1].type, replaced: "int" } })
+  })
+
+  it("a reordered and edited checks list of a domain whose default switches to $default gets the paired before check", () => {
+    const doc = (slot: Record<string, unknown>, checks: string[]) =>
+      pgDoc({ domains: { d: { type: "int", ...slot, checks } } })
+    const { diffs, merged } = compareDbApi(
+      doc({ default: 0 }, ["VALUE > 0", "VALUE < 10"]),
+      doc({ $default: "0" }, ["VALUE < 10", "VALUE > 1"]),
+    )
+    expect(diffs.map((d) => `${d.action} ${d.path.join("/")}`)).toEqual([
+      "replace domains/d/$default",
+      "replace domains/d/checks/0/$check/expression",
+    ])
+    expect(merged.domains.d.checks).toEqual(["VALUE < 10", "VALUE > 1"])
+    expect(merged.domains.d.$diff.checks).toEqual({
+      array: { 1: { action: "replace", type: diffs[1].type, replaced: "VALUE > 0" } },
+    })
+  })
+
+  it("a fan-out usage below a compact column of a view whose query switches to $query is one entry on the column", () => {
+    const doc = (labels: string[], query: Record<string, string>) =>
+      pgDoc({ enums: { e: labels }, views: { v: { ...query, properties: { s: "#/enums/e" } } } })
+    const { diffs, merged } = compareDbApi(doc(["a"], { query: "q" }), doc(["a", "b"], { $query: "q" }))
+    expect(diffs.map((d) => `${d.action} ${d.path.join("/")}`)).toEqual([
+      "add enums/e/enum/1",
+      "replace views/v/$query",
+      "add views/v/properties/s/type/enum/1",
+    ])
+    expect(merged.views.v.properties.s).toBe("#/enums/e")
+    expect(merged.views.v.properties.$diff).toEqual({
+      s: { action: "replace", type: diffs[2].type, replaced: "#/enums/e" },
+    })
+  })
+})
+
 describe("dbapi output: errors", () => {
   const doc = (query: string, orders: string) => ({
     dbapi: "0.1.0",

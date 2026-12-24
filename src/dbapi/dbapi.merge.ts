@@ -1,6 +1,7 @@
 import type { DiffMeta, DiffType, MergeMeta } from "../types"
 import { DIFF_META_KEY, mostSevere } from "../core"
 import { deepCopy, isPlainObject } from "../utils"
+import { pairedIndex } from "./dbapi.mapping"
 
 type MetaKey = string | symbol
 type Container = Record<string | symbol, unknown>
@@ -134,6 +135,36 @@ export const recompactMerged = (
   before: unknown,
   after: unknown,
   options: { metaKey?: string | symbol; arrayMeta?: boolean } = {},
+): unknown => recompact(merged, before, after, options, NO_HOLDER)
+
+/**
+ * `recompactMerged` for the merged value of an owner compared by a resolver (D-19): the meta that belongs to the owner
+ * itself (a key the expansion added at the owner's level, lifted to its nearest written ancestor) is returned as
+ * `meta`, the entry for the owner's parent (raised from `rootMeta`, the meta the comparison gave the owner).
+ */
+export const recompactOwner = (
+  merged: unknown,
+  before: unknown,
+  after: unknown,
+  options: { metaKey?: string | symbol; arrayMeta?: boolean },
+  rootMeta?: MergeMeta,
+): { merged: unknown; meta?: MergeMeta } => {
+  let meta = rootMeta
+  const holder: MetaHolder = {
+    get: () => meta,
+    set: (_, value) => {
+      meta = value
+    },
+  }
+  return { merged: recompact(merged, before, after, options, holder), meta }
+}
+
+const recompact = (
+  merged: unknown,
+  before: unknown,
+  after: unknown,
+  options: { metaKey?: string | symbol; arrayMeta?: boolean },
+  root: MetaHolder,
 ): unknown => {
   const metaKey = options.metaKey ?? DIFF_META_KEY
   const arrayMeta = !!options.arrayMeta
@@ -153,7 +184,9 @@ export const recompactMerged = (
       const items = arrayHolder(holder, key, node, arrayMeta, metaKey)
       const length = Math.min(node.length, written.length)
       for (let i = 0; i < length; i++) {
-        node[i] = visit(node[i], written[i], Array.isArray(was) ? was[i] : undefined, items, i)
+        // the before item paired with this after item (a reordered list pairs items by value, not by index)
+        const index = Array.isArray(was) ? pairedIndex(written, was, i) : undefined
+        node[i] = visit(node[i], written[i], index === undefined ? undefined : (was as unknown[])[index], items, i)
       }
       return node
     }
@@ -175,11 +208,13 @@ export const recompactMerged = (
       if (child === metaKey) {
         continue
       }
+      const meta = own.get(child)
       if (child in written) {
-        node[child] = visit(node[child], written[child], was?.[child], own, child)
+        // a renamed member is compared with the before member under its old key
+        const from = meta && !("array" in meta) && meta.action === "rename" ? meta.replaced : child
+        node[child] = visit(node[child], written[child], was?.[from], own, child)
         continue
       }
-      const meta = own.get(child)
       if (meta && !("array" in meta) && meta.action === "remove") {
         continue
       }
@@ -225,5 +260,5 @@ export const recompactMerged = (
     }
   }
 
-  return visit(merged, after, before, NO_HOLDER, "")
+  return visit(merged, after, before, root, "")
 }

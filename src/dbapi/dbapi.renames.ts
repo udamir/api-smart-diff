@@ -10,7 +10,7 @@ import { isDirectiveAt } from "./dbapi.resolver"
 import { type TypeModel, typeModelOf } from "./dbapi.typemodel"
 
 /** How a renamed member was paired (SPEC "Comparison and preservation" item 2, D-14). */
-export type RenameMethod = "id" | "key-only" | "inferred"
+type RenameMethod = "id" | "key-only" | "inferred"
 
 /** A rename of the finder: its method, the `id` it was matched by, or the physical name that did not change. */
 export interface RenameInfo {
@@ -20,7 +20,7 @@ export interface RenameInfo {
 }
 
 /** The renames of one comparison: before pointer -> after pointer (core's `referenceRenames` form) and their methods. */
-export interface DbApiRenames {
+interface DbApiRenames {
   pairs: Map<string, string>
   info: Map<string, RenameInfo>
 }
@@ -28,9 +28,9 @@ export interface DbApiRenames {
 // named maps inside a declaration whose members may be renamed (D-14) are `NAMED_MAPS`; `constraints` holds three more
 const CONSTRAINT_MAPS = ["unique", "checks", "primaryKey"] as const
 // keys of a member left out of its fingerprint (G4): at its top level, and anywhere below except as a member name
-const FINGERPRINT_TOP = new Set(["name", "id", "description", "comment"])
-const FINGERPRINT_DEEP = new Set(["description", "comment"])
-const NAMED_KEYS: ReadonlySet<string> = new Set(NAMED_MAPS)
+const FINGERPRINT_TOP = /*#__PURE__*/ new Set(["name", "id", "description", "comment"])
+const FINGERPRINT_DEEP = /*#__PURE__*/ new Set(["description", "comment"])
+const NAMED_KEYS: ReadonlySet<string> = /*#__PURE__*/ new Set(NAMED_MAPS)
 // inference rounds per batch: a pair found in one round can make another pair's pointers equal in the next
 const MAX_ROUNDS = 8
 
@@ -327,7 +327,7 @@ const findDbApiRenames = (session: CompareSession, bRoot: unknown, aRoot: unknow
 const CACHE_KEY = "dbapi.renames"
 
 /** The renames of the compared documents (D-14), found once per session. */
-export const dbApiRenameState = (ctx: CompareContext): DbApiRenames => {
+const dbApiRenameState = (ctx: CompareContext): DbApiRenames => {
   const { session } = ctx
   let byRoot = session.caches.get(CACHE_KEY) as Map<unknown, DbApiRenames> | undefined
   if (!byRoot) {

@@ -53,7 +53,7 @@ export interface TypeModel {
 const RANK: Record<TypeRelation, number> = { equal: 0, widen: 1, narrow: 2, shift: 3, unknown: 4, cross: 5 }
 
 /** The most severe of relations (element-wise comparison of containers). */
-export const worstRelation = (relations: readonly TypeRelation[]): TypeRelation => {
+const worstRelation = (relations: readonly TypeRelation[]): TypeRelation => {
   let worst: TypeRelation = "equal"
   for (const relation of relations) {
     if (RANK[relation] > RANK[worst]) {
@@ -468,69 +468,83 @@ interface ChNode {
   args?: ChArg[]
 }
 
-// SQL aliases (case-insensitive) of the integer, float, string and bool types
-const CH_ALIASES: Record<string, string> = {}
-const alias = (target: string, names: string) => {
-  for (const name of names.split(",")) {
-    CH_ALIASES[name.trim().toLowerCase()] = target
-  }
+// the ClickHouse name tables, built on first use (no module-level work when the engine is not used)
+interface ChTables {
+  // SQL aliases (case-insensitive) of the integer, float, string and bool types
+  aliases: Record<string, string>
+  // canonical spellings of the type names (ClickHouse names are matched case-insensitively here, D-16)
+  names: Record<string, string>
 }
-alias("Int8", "TINYINT, INT1, BYTE, TINYINT SIGNED, INT1 SIGNED")
-alias("Int16", "SMALLINT, SMALLINT SIGNED")
-alias("Int32", "INT, INTEGER, MEDIUMINT, MEDIUMINT SIGNED, INT SIGNED, INTEGER SIGNED")
-alias("Int64", "BIGINT, SIGNED, BIGINT SIGNED")
-alias("UInt8", "TINYINT UNSIGNED, INT1 UNSIGNED")
-alias("UInt16", "SMALLINT UNSIGNED, YEAR")
-alias("UInt32", "MEDIUMINT UNSIGNED, INT UNSIGNED, INTEGER UNSIGNED")
-alias("UInt64", "UNSIGNED, BIGINT UNSIGNED, BIT, SET")
-alias("Float32", "FLOAT, REAL, SINGLE")
-alias("Float64", "DOUBLE, DOUBLE PRECISION")
-alias(
-  "String",
-  "LONGTEXT, MEDIUMTEXT, TINYTEXT, TEXT, LONGBLOB, MEDIUMBLOB, TINYBLOB, BLOB, VARCHAR, CHAR, CHAR LARGE OBJECT, CHAR VARYING, CHARACTER LARGE OBJECT, CHARACTER VARYING, NCHAR LARGE OBJECT, NCHAR VARYING, NATIONAL CHARACTER LARGE OBJECT, NATIONAL CHARACTER VARYING, NATIONAL CHAR VARYING, NATIONAL CHARACTER, NATIONAL CHAR, BINARY LARGE OBJECT, BINARY VARYING",
-)
-alias("Bool", "BOOL")
 
-// canonical spellings of the type names (ClickHouse names are matched case-insensitively here, D-16)
-const CH_NAMES: Record<string, string> = {}
-for (const name of [
-  "String",
-  "FixedString",
-  "Float32",
-  "Float64",
-  "Decimal",
-  "Decimal32",
-  "Decimal64",
-  "Decimal128",
-  "Decimal256",
-  "Bool",
-  "Date",
-  "Date32",
-  "DateTime",
-  "DateTime64",
-  "Enum8",
-  "Enum16",
-  "Enum",
-  "UUID",
-  "IPv4",
-  "IPv6",
-  "Array",
-  "Map",
-  "Tuple",
-  "Nested",
-  "Nullable",
-  "LowCardinality",
-]) {
-  CH_NAMES[name.toLowerCase()] = name
-}
-for (const bits of [8, 16, 32, 64, 128, 256]) {
-  CH_NAMES[`int${bits}`] = `Int${bits}`
-  CH_NAMES[`uint${bits}`] = `UInt${bits}`
+let chTablesCache: ChTables | undefined
+
+const chTables = (): ChTables => (chTablesCache ??= buildChTables())
+
+const buildChTables = (): ChTables => {
+  const CH_ALIASES: Record<string, string> = {}
+  const alias = (target: string, names: string) => {
+    for (const name of names.split(",")) {
+      CH_ALIASES[name.trim().toLowerCase()] = target
+    }
+  }
+  alias("Int8", "TINYINT, INT1, BYTE, TINYINT SIGNED, INT1 SIGNED")
+  alias("Int16", "SMALLINT, SMALLINT SIGNED")
+  alias("Int32", "INT, INTEGER, MEDIUMINT, MEDIUMINT SIGNED, INT SIGNED, INTEGER SIGNED")
+  alias("Int64", "BIGINT, SIGNED, BIGINT SIGNED")
+  alias("UInt8", "TINYINT UNSIGNED, INT1 UNSIGNED")
+  alias("UInt16", "SMALLINT UNSIGNED, YEAR")
+  alias("UInt32", "MEDIUMINT UNSIGNED, INT UNSIGNED, INTEGER UNSIGNED")
+  alias("UInt64", "UNSIGNED, BIGINT UNSIGNED, BIT, SET")
+  alias("Float32", "FLOAT, REAL, SINGLE")
+  alias("Float64", "DOUBLE, DOUBLE PRECISION")
+  alias(
+    "String",
+    "LONGTEXT, MEDIUMTEXT, TINYTEXT, TEXT, LONGBLOB, MEDIUMBLOB, TINYBLOB, BLOB, VARCHAR, CHAR, CHAR LARGE OBJECT, CHAR VARYING, CHARACTER LARGE OBJECT, CHARACTER VARYING, NCHAR LARGE OBJECT, NCHAR VARYING, NATIONAL CHARACTER LARGE OBJECT, NATIONAL CHARACTER VARYING, NATIONAL CHAR VARYING, NATIONAL CHARACTER, NATIONAL CHAR, BINARY LARGE OBJECT, BINARY VARYING",
+  )
+  alias("Bool", "BOOL")
+
+  const CH_NAMES: Record<string, string> = {}
+  for (const name of [
+    "String",
+    "FixedString",
+    "Float32",
+    "Float64",
+    "Decimal",
+    "Decimal32",
+    "Decimal64",
+    "Decimal128",
+    "Decimal256",
+    "Bool",
+    "Date",
+    "Date32",
+    "DateTime",
+    "DateTime64",
+    "Enum8",
+    "Enum16",
+    "Enum",
+    "UUID",
+    "IPv4",
+    "IPv6",
+    "Array",
+    "Map",
+    "Tuple",
+    "Nested",
+    "Nullable",
+    "LowCardinality",
+  ]) {
+    CH_NAMES[name.toLowerCase()] = name
+  }
+  for (const bits of [8, 16, 32, 64, 128, 256]) {
+    CH_NAMES[`int${bits}`] = `Int${bits}`
+    CH_NAMES[`uint${bits}`] = `UInt${bits}`
+  }
+  return { aliases: CH_ALIASES, names: CH_NAMES }
 }
 
 const chName = (words: string[]): string => {
   const joined = words.join(" ").toLowerCase()
-  return CH_ALIASES[joined] ?? CH_NAMES[joined] ?? words.join(" ")
+  const { aliases, names } = chTables()
+  return aliases[joined] ?? names[joined] ?? words.join(" ")
 }
 
 const parseChTokens = (tokens: ChToken[]): ChNode | undefined => {
@@ -604,7 +618,7 @@ const parseChTokens = (tokens: ChToken[]): ChNode | undefined => {
     pos = start
     if (words.length >= 2) {
       const lower = words.join(" ").toLowerCase()
-      if (!(lower in CH_ALIASES)) {
+      if (!(lower in chTables().aliases)) {
         const field = tokens[pos++].value
         const type = node()
         return type && { type, field }
@@ -831,7 +845,7 @@ const relateCh = (b: ParsedType, a: ParsedType): TypeRelation => {
 }
 
 /** ClickHouse wrapper changes of a pair (D-21), at the top level and inside containers (`Array(Nullable(T))`). */
-export interface WrapperChanges {
+interface WrapperChanges {
   // `Nullable` removed / added at the top level
   topNullableRemoved: boolean
   topNullableAdded: boolean
@@ -885,32 +899,41 @@ export const wrapperChanges = (before: ParsedType, after: ParsedType): WrapperCh
 // ---------------------------------------------------------------------------------------------------------------
 // MongoDB (BSON type aliases, https://www.mongodb.com/docs/manual/reference/bson-types/; D-24)
 
-const BSON_TYPES: Record<string, [string, number?]> = {}
-for (const name of [
-  "double",
-  "string",
-  "object",
-  "array",
-  "binData",
-  "undefined",
-  "objectId",
-  "bool",
-  "date",
-  "null",
-  "regex",
-  "dbPointer",
-  "javascript",
-  "symbol",
-  "javascriptWithScope",
-  "int",
-  "timestamp",
-  "long",
-  "decimal",
-  "minKey",
-  "maxKey",
-  "number",
-]) {
-  BSON_TYPES[name.toLowerCase()] = [name]
+// the BSON type names by their lower-case spelling, built on first use
+let bsonTypesCache: Record<string, [string, number?]> | undefined
+
+const bsonTypes = (): Record<string, [string, number?]> => {
+  if (!bsonTypesCache) {
+    const BSON_TYPES: Record<string, [string, number?]> = {}
+    for (const name of [
+      "double",
+      "string",
+      "object",
+      "array",
+      "binData",
+      "undefined",
+      "objectId",
+      "bool",
+      "date",
+      "null",
+      "regex",
+      "dbPointer",
+      "javascript",
+      "symbol",
+      "javascriptWithScope",
+      "int",
+      "timestamp",
+      "long",
+      "decimal",
+      "minKey",
+      "maxKey",
+      "number",
+    ]) {
+      BSON_TYPES[name.toLowerCase()] = [name]
+    }
+    bsonTypesCache = BSON_TYPES
+  }
+  return bsonTypesCache
 }
 const BSON_FAMILY: Record<string, [string, number?]> = {
   int: ["integer", 4],
@@ -918,14 +941,14 @@ const BSON_FAMILY: Record<string, [string, number?]> = {
   double: ["double"],
   decimal: ["decimal"],
 }
-const NUMBER_MEMBERS = new Set(["int", "long", "double", "decimal"])
+const NUMBER_MEMBERS = /*#__PURE__*/ new Set(["int", "long", "double", "decimal"])
 
 const parseBsonText = (input: string): ParsedType | undefined => {
   const text = input.trim()
   if (!text) {
     return
   }
-  const known = BSON_TYPES[text.toLowerCase()]
+  const known = bsonTypes()[text.toLowerCase()]
   if (!known) {
     return parseGeneric(text)
   }

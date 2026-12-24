@@ -26,7 +26,7 @@ export type MemberKind =
   | "other"
 
 /** Collections of objects that reads name (D-25): their removal and rename are breaking (D-02, D-05). */
-const READ_NAMED: ReadonlySet<string | number> = new Set([
+const READ_NAMED: ReadonlySet<string | number> = /*#__PURE__*/ new Set([
   "tables",
   "views",
   "materializedViews",
@@ -160,7 +160,7 @@ const tighteningFlag = (action: Action, ctx: CompareContext): DiffType =>
 const nullableClass = (action: Action, ctx: CompareContext): DiffType =>
   readerClass(nonBreaking, afterOf(action, ctx) !== true)
 
-const DATA_LOSS_ACTIONS: ReadonlySet<string> = new Set(["CASCADE", "SET NULL", "SET DEFAULT"])
+const DATA_LOSS_ACTIONS: ReadonlySet<string> = /*#__PURE__*/ new Set(["CASCADE", "SET NULL", "SET DEFAULT"])
 // `onDelete` / `onUpdate`: an action that deletes or clears child rows on a parent change (D-09)
 const referentialAction = (action: Action, ctx: CompareContext): DiffType => {
   const value = afterOf(action, ctx)
@@ -194,10 +194,25 @@ const generationClass = (action: Action, ctx: CompareContext, inner: JsonPath): 
   return readerClass(nonBreaking, computed)
 }
 
-const DATABASE_RISKY: ReadonlySet<string | number> = new Set(["encoding", "collation", "type", "language"])
-const MATERIALIZATION_KEYS: ReadonlySet<string | number> = new Set(["withData", "refresh", "materialization"])
-const FK_OPTIONS: ReadonlySet<string | number> = new Set(["match", "deferrable", "initially", "name", "id"])
-const COLLECTION_SET: ReadonlySet<string | number> = new Set(DBAPI_COLLECTIONS)
+const DATABASE_RISKY: ReadonlySet<string | number> = /*#__PURE__*/ new Set([
+  "encoding",
+  "collation",
+  "type",
+  "language",
+])
+const MATERIALIZATION_KEYS: ReadonlySet<string | number> = /*#__PURE__*/ new Set([
+  "withData",
+  "refresh",
+  "materialization",
+])
+const FK_OPTIONS: ReadonlySet<string | number> = /*#__PURE__*/ new Set([
+  "match",
+  "deferrable",
+  "initially",
+  "name",
+  "id",
+])
+const COLLECTION_SET: ReadonlySet<string | number> = /*#__PURE__*/ new Set(DBAPI_COLLECTIONS)
 
 // `defaultNamespace` moves every declaration without its own `namespace` (D-38); a namespace declaration is not inside
 // a namespace, so the `namespaces` collection never counts
@@ -369,8 +384,8 @@ const descriptorFacet = (action: Action, ctx: CompareContext, rest: JsonPath): D
   }
 }
 
-const NAMED_MAP_KEYS: ReadonlySet<string | number> = new Set(NAMED_MAPS)
-const CONSTRAINT_GROUPS: ReadonlySet<string | number> = new Set(["unique", "checks", "primaryKey"])
+const NAMED_MAP_KEYS: ReadonlySet<string | number> = /*#__PURE__*/ new Set(NAMED_MAPS)
+const CONSTRAINT_GROUPS: ReadonlySet<string | number> = /*#__PURE__*/ new Set(["unique", "checks", "primaryKey"])
 
 // the first position of the field `key` in a declaration path: a segment that is not the name of a member of a named
 // map (a column called `checks` is a column)
@@ -411,7 +426,7 @@ const layoutClass = (action: Action, ctx: CompareContext, at: number): DiffType 
 }
 
 // lifecycle actions that delete or rewrite stored data (D-09, D-37)
-const DATA_LOSS_RULES: ReadonlySet<unknown> = new Set(["delete", "expire", "aggregate"])
+const DATA_LOSS_RULES: ReadonlySet<unknown> = /*#__PURE__*/ new Set(["delete", "expire", "aggregate"])
 /** Whether a lifecycle rule deletes or rewrites data (`action: delete`, `expire`, `aggregate`). */
 const isDataLossRule = (rule: unknown): boolean => isPlainObject(rule) && DATA_LOSS_RULES.has(rule.action)
 
@@ -479,7 +494,7 @@ const lifecycleClass = (action: Action, ctx: CompareContext, at: number): DiffTy
   }
 }
 
-const VALIDATION_KEYS: ReadonlySet<string> = new Set(["validator", "validationLevel", "validationAction"])
+const VALIDATION_KEYS: ReadonlySet<string> = /*#__PURE__*/ new Set(["validator", "validationLevel", "validationAction"])
 const onlyValidation = (payload: unknown): boolean =>
   isPlainObject(payload) && Object.keys(payload).every((key) => VALIDATION_KEYS.has(key))
 
@@ -654,7 +669,7 @@ const keyPatternClass = (action: Action, ctx: CompareContext, rest: JsonPath): D
  * The class of a change by its position in the document (D-17, the classification table): PostgreSQL and shared rows;
  * every other position keeps the generic fallback (D-08, D-26).
  */
-export const facetClass = (action: Action, ctx: CompareContext): DiffType => {
+const facetClass = (action: Action, ctx: CompareContext): DiffType => {
   const path = ctx.before.path
   const n = path.length
   const head = path[0]

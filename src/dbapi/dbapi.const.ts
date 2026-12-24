@@ -84,7 +84,7 @@ export const NAMED_MAPS = [
 ] as const
 
 /** Collections whose declarations are data objects reads name: their descriptions carry the provider label. */
-export const DATA_COLLECTIONS = new Set([
+export const DATA_COLLECTIONS = /*#__PURE__*/ new Set([
   "tables",
   "views",
   "materializedViews",

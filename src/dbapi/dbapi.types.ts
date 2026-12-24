@@ -9,10 +9,3 @@ export type DbApiCompareOptions = CompareOptions & {
    */
   merged?: "written" | "normalized"
 }
-
-/** A DBAPI document as the engine reads it: only the fields it relies on are typed. */
-export type DbApiDocument = {
-  dbapi?: string | number
-  database?: string | { type?: string; language?: string; [key: string]: unknown }
-  [key: string]: unknown
-}

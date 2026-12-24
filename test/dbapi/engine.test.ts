@@ -1,7 +1,8 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { apiCompare, compareDbApi, detectSpec, UnsupportedSpecError } from "../../src"
+import { apiCompare, compareDbApi, dbApiRules, detectSpec, UnsupportedSpecError } from "../../src"
+import type { CompareRules } from "../../src"
 import { annotation, breaking, nonBreaking, risky } from "../../src"
 import { loadExample, pgDoc } from "./helpers"
 
@@ -160,5 +161,42 @@ describe("dbapi engine: database-level names (T-91, D-38)", () => {
     const collation = compareDbApi(doc({ collation: "C" }, plain), doc({ collation: "en_US" }, plain))
     expect(collation.diffs).toHaveLength(1)
     expect(collation.diffs[0]).toMatchObject({ type: risky, path: ["database", "collation"] })
+  })
+})
+
+// final review F4 (D-18, D-28): a sub-node compared with a `SourceContext` reads the type declarations and the
+// effective language of its document roots
+describe("dbapi engine: sub-node comparison with a SourceContext", () => {
+  const root = dbApiRules() as Record<string, any>
+  // the rules of the `tables` map, with the root hooks (type pointers and renames) a sub-node comparison needs
+  const tablesRules = {
+    ...root["/tables"],
+    stringReference: root.stringReference,
+    referenceRenames: root.referenceRenames,
+  }
+  const compareTables = (before: any, after: any) =>
+    compareDbApi(
+      before.tables,
+      after.tables,
+      { rules: tablesRules as CompareRules },
+      { before: { source: before, jsonPath: ["tables"] }, after: { source: after, jsonPath: ["tables"] } },
+    )
+
+  it("an enum changed in the root is reported at its usage inside the compared tables", () => {
+    const doc = (labels: string[]) =>
+      pgDoc({ enums: { e: labels }, tables: { t: { properties: { id: "int", s: "#/enums/e" } } } })
+    const { diffs } = compareTables(doc(["a"]), doc(["a", "b"]))
+    expect(diffs.map((d) => `${d.type} ${d.action} ${d.path.join("/")}`)).toEqual([
+      `${nonBreaking} add tables/t/properties/s/type/enum/1`,
+    ])
+  })
+
+  it("a database language changed in the root is reported at every expression of the compared tables", () => {
+    const doc = (language: string) => ({
+      ...pgDoc({ tables: { t: { properties: { id: "int" }, checks: ["id > 0"] } } }),
+      database: { type: "postgresql", language },
+    })
+    const { diffs } = compareTables(doc("sql"), doc("plpgsql"))
+    expect(diffs.map((d) => `${d.type} ${d.path.join("/")}`)).toEqual([`${risky} tables/t/checks/0/$check/language`])
   })
 })
