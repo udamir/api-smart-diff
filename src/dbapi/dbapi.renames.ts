@@ -5,6 +5,7 @@ import { isPlainObject } from "../utils"
 import { providerOf } from "./dbapi.annotate"
 import { DBAPI_COLLECTIONS, NAMED_MAPS } from "./dbapi.const"
 import { expandCached } from "./dbapi.expand"
+import { physicalName } from "./dbapi.names"
 import { isDirectiveAt } from "./dbapi.resolver"
 import { type TypeModel, typeModelOf } from "./dbapi.typemodel"
 
@@ -93,10 +94,6 @@ const fingerprint = (value: unknown, pairs: ReadonlyMap<string, string>, model: 
 
 const idOf = (value: unknown): string | undefined =>
   isPlainObject(value) && typeof value.id === "string" ? value.id : undefined
-
-// the effective physical name of a member: `name`, else its key
-const physicalName = (value: unknown, key: string): string =>
-  isPlainObject(value) && typeof value.name === "string" ? value.name : key
 
 // two members whose ids differ are different members, whatever else they share
 const conflictingIds = (b: unknown, a: unknown): boolean => {

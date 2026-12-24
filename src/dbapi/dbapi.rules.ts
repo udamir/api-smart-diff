@@ -16,6 +16,7 @@ import {
   dbApiGenericResolver,
   dbApiMemberResolver,
   dbApiOwnerResolver,
+  durationResolver,
   labelListResolver,
   lifecycleOrderResolver,
   physicalNameTransform,
@@ -97,6 +98,13 @@ const buildRules = (): CompareRules => {
   generic["/type"] = { $: dbApiFallback, compare: typeCompareResolver }
   // index terms: a reorder of the same terms is one diff (T-12)
   generic["/keys"] = { $: dbApiFallback, compare: termsOrderResolver }
+  // lifecycle durations: equal durations in other units are no diff (D-22)
+  generic["/duration"] = { $: dbApiFallback, compare: durationResolver }
+  // a native clause or vendor payload (D-20, D-23): plain data, classified by position; no named maps, types or
+  // alternatives inside (a MongoDB validator's `properties` is a JSON Schema keyword, not a map of columns)
+  const vendor: RuleNode = { $: dbApiFallback, compare: dbApiGenericResolver }
+  vendor["/*"] = vendor
+  generic["/$ext"] = vendor
   generic["/*"] = generic
 
   // the exact keys of `generic`, each mapped to `child`: a map of names puts them under its member rule

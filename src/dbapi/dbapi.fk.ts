@@ -2,28 +2,14 @@ import type { JsonPath } from "json-crawl"
 import type { CompareContext, CompareSession } from "../types"
 import { isPlainObject } from "../utils"
 import { expandCached } from "./dbapi.expand"
+import { foreignKeyPairs, physicalName } from "./dbapi.names"
 
 type Side = "before" | "after"
 
-// the (source, target) pairs of a foreign key declared on property `owner`: a string `references` names the target of
-// the owner itself, a list (or one map) of `{source: target}` maps names every participating source
+// the (source, target) pairs of a foreign key declared on property `owner`, as one sorted key
 const pairsOf = (owner: string, fk: unknown): string | undefined => {
-  const references = isPlainObject(fk) ? fk.references : fk
-  const pairs: string[] = []
-  if (typeof references === "string") {
-    pairs.push(`${owner}\u0000${references}`)
-  } else {
-    const items = Array.isArray(references) ? references : [references]
-    for (const item of items) {
-      if (!isPlainObject(item)) {
-        return
-      }
-      for (const source of Object.keys(item)) {
-        pairs.push(`${source}\u0000${String(item[source])}`)
-      }
-    }
-  }
-  return pairs.length ? pairs.sort().join("\u0001") : undefined
+  const pairs = foreignKeyPairs(owner, fk)?.map(([source, target]) => `${source}\u0000${target}`)
+  return pairs?.length ? pairs.sort().join("\u0001") : undefined
 }
 
 // the expanded declaration at `path` of a document (through the session cache), or `undefined`
@@ -66,12 +52,6 @@ const holders = (table: Record<string, unknown> | undefined, pairs: string): Set
   return result
 }
 
-const physicalName = (table: Record<string, unknown> | undefined, property: string): string => {
-  const properties = table?.properties
-  const value = isPlainObject(properties) ? properties[property] : undefined
-  return isPlainObject(value) && typeof value.name === "string" ? value.name : property
-}
-
 /**
  * A foreign key moved between the properties of one declaration (D-29): an FK is declared on its first source property,
  * so reordering its sources moves it. For an added FK (`side` `"after"`) or a removed one (`"before"`) at
@@ -96,7 +76,7 @@ export const foreignKeyMove = (ctx: CompareContext, side: Side): string | undefi
   const own = holders(ownTable, pairs)
   for (const property of holders(otherTable, pairs)) {
     if (property !== owner && !own.has(property)) {
-      return physicalName(otherTable, property)
+      return physicalName(isPlainObject(otherTable?.properties) ? otherTable.properties[property] : undefined, property)
     }
   }
   return

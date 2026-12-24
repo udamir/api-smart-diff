@@ -18,7 +18,8 @@ import {
 } from "./dbapi.const"
 import { renameInfoOf, type RenameInfo } from "./dbapi.renames"
 import { foreignKeyMove } from "./dbapi.fk"
-import { isMemberPosition, isRefDirective, typeChangeWord } from "./dbapi.resolver"
+import { foreignKeyPairs, isColumnMap, physicalName, valueAtPath } from "./dbapi.names"
+import { durationMs, isMemberPosition, isRefDirective, typeChangeWord } from "./dbapi.resolver"
 
 /** `database.type` of a document (`database` may be the type itself). */
 export const providerOf = (root: unknown): string | undefined => {
@@ -50,23 +51,9 @@ const declarationKind = (collection: string, root: unknown): string => {
   return `${label ? `${label} ` : ""}${kindWord(collection)}`
 }
 
-// the written value at a path of a document
-const valueAt = (root: unknown, path: JsonPath): unknown => {
-  let node = root
-  for (const key of path) {
-    if (typeof node !== "object" || node === null) {
-      return
-    }
-    node = (node as Record<string | number, unknown>)[key]
-  }
-  return node
-}
-
 // the effective physical name of the member at `path` (`name ?? key`, D-31)
-const physicalAt = (root: unknown, path: JsonPath, key: string | number): string => {
-  const value = valueAt(root, path)
-  return isPlainObject(value) && typeof value.name === "string" ? value.name : String(key)
-}
+const physicalAt = (root: unknown, path: JsonPath, key: string | number): string =>
+  physicalName(valueAtPath(root, path), key)
 
 /** `PostgreSQL table \`orders\``, `function \`net_amount\``: a declaration named with its kind (and provider). */
 const declarationName = (collection: string, key: string | number, root: unknown): string =>
@@ -74,7 +61,6 @@ const declarationName = (collection: string, key: string | number, root: unknown
 
 const COLLECTIONS: ReadonlySet<string | number> = new Set(DBAPI_COLLECTIONS)
 const isCollection = (key: string | number) => COLLECTIONS.has(key)
-const isColumnMap = (key: string | number) => key === "properties" || key === "systemFields"
 
 // the word of a member of `properties` / `systemFields` per collection: column, field, hash field
 const memberWord = (collection: string | number): string => MEMBER_WORDS[String(collection)] ?? "property"
@@ -129,14 +115,14 @@ export const locateDbApiContainer: ContainerLocator = createContainerLocator([
   {
     at: [isCollection, "*", "constraints", "primaryKey"],
     name: ([collection, key], root, path) =>
-      isSinglePrimaryKey(valueAt(root, path))
+      isSinglePrimaryKey(valueAtPath(root, path))
         ? `primary key of ${declarationName(String(collection), key, root)}`
         : undefined,
   },
   {
     at: [isCollection, "*", "constraints", (key) => key in CONSTRAINT_WORDS, "*"],
     name: ([collection, key, group, name], root, path) =>
-      group === "primaryKey" && isSinglePrimaryKey(valueAt(root, path.slice(0, -1)))
+      group === "primaryKey" && isSinglePrimaryKey(valueAtPath(root, path.slice(0, -1)))
         ? undefined
         : `${CONSTRAINT_WORDS[String(group)]} \`${String(name)}\` of ${declarationName(String(collection), key, root)}`,
   },
@@ -224,7 +210,7 @@ const renameDescription = (diff: Diff, ctx: CompareContext): string | undefined 
     kind = declarationKind(map, root)
   } else if (path.length === 2 && path[0] === "extensions") {
     kind = `extension of kind \`${map}\``
-  } else if (map === "properties" || map === "systemFields") {
+  } else if (isColumnMap(map)) {
     kind = MEMBER_WORDS[String(path[0])] ?? "property"
   } else {
     kind = MAP_MEMBER_WORDS[map] ?? "member"
@@ -262,14 +248,8 @@ const onColumns = (names: unknown): string => {
 }
 
 // the source columns of a foreign key declared on `owner`
-const foreignKeySources = (owner: string, fk: unknown): string[] => {
-  const references = isPlainObject(fk) ? fk.references : fk
-  if (typeof references === "string") {
-    return [owner]
-  }
-  const items = Array.isArray(references) ? references : [references]
-  return items.flatMap((item) => (isPlainObject(item) ? Object.keys(item) : []))
-}
+const foreignKeySources = (owner: string, fk: unknown): string[] =>
+  foreignKeyPairs(owner, fk)?.map(([source]) => source) ?? []
 
 /**
  * A change inside an expression object (`$default`, `$check`, `$query`, `$body`, … expanded to `{language,
@@ -277,14 +257,192 @@ const foreignKeySources = (owner: string, fk: unknown): string[] => {
  */
 const expressionDiff = (diff: Diff): Diff => {
   const { path } = diff
-  const n = path.length
-  return n > 1 && path[n - 1] === "expression" && String(path[n - 2]).startsWith("$")
-    ? { ...diff, path: path.slice(0, -1) }
-    : diff
+  let stripped: JsonPath | undefined
+  // the `expression` key that expansion adds below `$x` keys (`$ext`, `$keys`, …) is not in the written document (N2)
+  for (let i = 1; i < path.length; i++) {
+    if (path[i] === "expression" && String(path[i - 1]).startsWith("$")) {
+      stripped ??= path.slice(0, i)
+    } else if (stripped) {
+      stripped.push(path[i])
+    }
+  }
+  return stripped ? { ...diff, path: stripped } : diff
 }
 
 const DEFAULT_SLOT: ReadonlySet<string | number> = new Set(["default", "$default", "defaultSequence"])
-const isColumnMapKey = (key: string | number | undefined) => key === "properties" || key === "systemFields"
+
+const NESTED_WORDS: Record<string, string> = {
+  items: "items",
+  keyType: "keys",
+  valueType: "values",
+  subtype: "subtype",
+}
+
+// a lifecycle rule as written in a description: `TTL rule \`Purge\` (delete at \`…\`)`, `lifecycle rule \`Archive\` (move
+// at \`…\` to volume \`cold\`)`, `TTL rule \`IdleTimeout\` (expire after 1800 seconds)`
+const ruleText = (key: string | number, rule: unknown): string => {
+  if (!isPlainObject(rule)) {
+    return `lifecycle rule \`${String(key)}\``
+  }
+  const action = typeof rule.action === "string" ? rule.action : undefined
+  const ttl = action === "delete" || action === "expire"
+  const details: string[] = []
+  if (action) {
+    details.push(action)
+  }
+  if (rule.$at !== undefined) {
+    details.push(`at ${formatValue(textOf(rule.$at))}`)
+  }
+  if (rule.duration !== undefined) {
+    details.push(`after ${durationText(rule.duration)}`)
+  }
+  const destination = rule.destination
+  if (isPlainObject(destination) && typeof destination.name === "string") {
+    details.push(`to ${typeof destination.kind === "string" ? `${destination.kind} ` : ""}\`${destination.name}\``)
+  }
+  return `${ttl ? "TTL rule" : "lifecycle rule"} \`${String(key)}\`${details.length ? ` (${details.join(" ")})` : ""}`
+}
+
+// `1800 seconds`: a duration `{value, unit}`, else the value quoted
+const durationText = (value: unknown): string =>
+  isPlainObject(value) && typeof value.value === "number" && typeof value.unit === "string"
+    ? `${value.value} ${value.unit}`
+    : formatValue(textOf(value))
+
+// the words of a duration change (D-22): shorter or longer when both have fixed units
+const durationWord = (before: unknown, after: unknown): string => {
+  const b = durationMs(before)
+  const a = durationMs(after)
+  return b === undefined || a === undefined || a === b ? "" : a < b ? " (shorter)" : " (longer)"
+}
+
+// the location inside a MongoDB validator (`$ext/validator/$jsonSchema/…`, D-23): the nested property names, and the
+// keyword path that remains
+const validatorLocation = (inner: JsonPath): { property: string; rest: JsonPath } => {
+  const names: string[] = []
+  let rest = inner[0] === "$jsonSchema" ? inner.slice(1) : inner
+  while (rest.length >= 2 && (rest[0] === "properties" || rest[0] === "items")) {
+    if (rest[0] === "items") {
+      names.push("[items]")
+      rest = rest.slice(1)
+    } else {
+      names.push(String(rest[1]))
+      rest = rest.slice(2)
+    }
+  }
+  return { property: names.join(".").replace(/\.\[items\]/g, "[items]"), rest }
+}
+
+/**
+ * The provider rows of § Descriptions (D-31): ClickHouse layout terms (N1) and lifecycle rules, Redis expiry, MongoDB
+ * TTL indexes and the validator (D-23; described by property, never by the expansion keys, N2). `undefined` for any
+ * other change.
+ */
+const providerDescription = (diff: Diff, ctx: CompareContext): string | undefined => {
+  const { action, path } = expressionDiff(diff)
+  const n = path.length
+  if (!isCollection(path[0]) || n < 3) {
+    return
+  }
+  const name = (sub: JsonPath): string | undefined => locateDbApiContainer({ ...diff, path: sub }, ctx)?.name
+  const decl = name(path.slice(0, 2))
+  if (!decl) {
+    return
+  }
+  const tag = action === "add" ? "[Added]" : action === "remove" ? "[Removed]" : "[Replaced]"
+  const key = path[n - 1]
+
+  // layout terms: `orderBy`, `primaryKey`, … (N1)
+  const layout = path.indexOf("layout", 2)
+  if (layout > 0 && typeof path[layout + 1] === "string" && typeof path[layout + 2] === "number" && n <= layout + 4) {
+    const list = `layout.${String(path[layout + 1])}`
+    const owner = decl
+    const term = (value: unknown): string =>
+      termName(value) !== undefined ? `column \`${termName(value)}\`` : `term ${formatValue(textOf(value))}`
+    if (action === "replace") {
+      const b = n === layout + 4 ? diff.before : (termName(diff.before) ?? textOf(diff.before))
+      const a = n === layout + 4 ? diff.after : (termName(diff.after) ?? textOf(diff.after))
+      return `[Replaced] term of ${list} of ${owner} from ${formatValue(b)} to ${formatValue(a)}`
+    }
+    return action === "add"
+      ? `[Added] ${term(diff.after)} to ${list} of ${owner}`
+      : `[Removed] ${term(diff.before)} from ${list} of ${owner}`
+  }
+
+  // lifecycle rules (ClickHouse TTL and move rules, Redis expiry)
+  if (path[2] === "lifecycle" && n >= 4) {
+    if (n === 4 && action !== "replace") {
+      const text = ruleText(key, action === "add" ? diff.after : diff.before)
+      return action === "add" ? `[Added] ${text} to ${decl}` : `[Removed] ${text} from ${decl}`
+    }
+    if (n === 5 && key === "duration" && action === "replace") {
+      const rule = name(path.slice(0, 4))
+      return (
+        rule &&
+        `[Replaced] expiry of ${rule} from ${durationText(diff.before)} to ${durationText(diff.after)}${durationWord(diff.before, diff.after)}`
+      )
+    }
+    return
+  }
+
+  // the native options of a MongoDB collection or index (D-20, D-23)
+  if (providerGroup(ctx.before.root) !== "mongodb") {
+    return
+  }
+  const ext = path.indexOf("$ext", 2)
+  if (ext < 0) {
+    return
+  }
+  const inner = path.slice(ext + 1)
+  const quote = (value: unknown) => formatValue(compactExpressions(value))
+  if (path[2] === "indexes" && ext === 4 && inner[0] === "expireAfterSeconds" && inner.length === 1) {
+    const index = name(path.slice(0, 4))
+    const seconds = (value: unknown) => `${String(value)} s`
+    const word =
+      typeof diff.before === "number" && typeof diff.after === "number" && diff.before !== diff.after
+        ? diff.after < diff.before
+          ? " (shorter)"
+          : " (longer)"
+        : ""
+    return (
+      index &&
+      (action === "replace"
+        ? `[Replaced] TTL of ${index} from ${seconds(diff.before)} to ${seconds(diff.after)}${word}`
+        : action === "add"
+          ? `[Added] TTL ${seconds(diff.after)} to ${index}`
+          : `[Removed] TTL ${seconds(diff.before)} from ${index}`)
+    )
+  }
+  if (ext !== 2 || path[0] !== "collections" || !inner.length) {
+    return
+  }
+  if (inner[0] !== "validator") {
+    return inner.length === 1
+      ? action === "replace"
+        ? `[Replaced] \`${String(key)}\` of ${decl} from ${quote(diff.before)} to ${quote(diff.after)}`
+        : `${tag} \`${String(key)}\` ${quote(action === "add" ? diff.after : diff.before)} ${action === "add" ? "to" : "from"} ${decl}`
+      : undefined
+  }
+  const { property, rest } = validatorLocation(inner.slice(1))
+  const subject = property ? `property \`${property}\` in the validator of ${decl}` : `the validator of ${decl}`
+  if (!rest.length) {
+    if (!property) {
+      return action === "replace"
+        ? `[Replaced] validator of ${decl} from ${quote(diff.before)} to ${quote(diff.after)}`
+        : `${tag} validator ${action === "add" ? "to" : "from"} ${decl}`
+    }
+    return `${tag} property \`${property}\` ${action === "add" ? "to" : action === "remove" ? "from" : "in"} the validator of ${decl}`
+  }
+  const keyword = rest.filter((item) => typeof item === "string").join(".")
+  const item = typeof key === "number"
+  if (action === "replace") {
+    return `[Replaced] ${item ? "item of " : ""}\`${keyword}\` of ${subject} from ${quote(diff.before)} to ${quote(diff.after)}`
+  }
+  const value = quote(action === "add" ? diff.after : diff.before)
+  return item
+    ? `${tag} ${value} ${action === "add" ? "to" : "from"} \`${keyword}\` of ${subject}`
+    : `${tag} \`${keyword}\` ${value} ${action === "add" ? "to" : "from"} ${subject}`
+}
 
 /**
  * The templates of § Descriptions (D-31): columns, types with their relation word, nullability, defaults, column
@@ -309,14 +467,22 @@ const templateDescription = (diff: Diff, ctx: CompareContext): string | undefine
   const before = textOf(diff.before)
   const after = textOf(diff.after)
   // the descriptor that holds a facet: a column (`properties/<name>`) or a domain
-  const descriptorAt = isColumnMapKey(path[2]) && n === 5 ? 4 : collection === "domains" && n === 3 ? 2 : -1
+  const descriptorAt = isColumnMap(path[2]) && n === 5 ? 4 : collection === "domains" && n === 3 ? 2 : -1
   const descriptor = descriptorAt > 0 ? name(path.slice(0, descriptorAt)) : undefined
 
   // a column, field or hash field added or removed
-  if (n === 4 && isColumnMapKey(path[2]) && action !== "replace") {
+  if (n === 4 && isColumnMap(path[2]) && action !== "replace") {
     const value = action === "add" ? diff.after : diff.before
     const column = `${memberWord(collection)} \`${isPlainObject(value) && typeof value.name === "string" ? value.name : String(key)}\``
     return action === "add" ? `[Added] ${column} to ${decl}` : `[Removed] ${column} from ${decl}`
+  }
+  // the type of a nested descriptor (`items`, `keyType`, `valueType`, `subtype`) of a column or field (N3)
+  if (key === "type" && action === "replace" && n === 6 && isColumnMap(path[2]) && typeof path[4] === "string") {
+    const word = typeChangeWord(ctx)
+    const column = name(path.slice(0, 4))
+    if (word && column && NESTED_WORDS[path[4]]) {
+      return `[Replaced] type of ${NESTED_WORDS[path[4]]} of ${column} from ${formatValue(before)} to ${formatValue(after)} (${word})`
+    }
   }
   if (descriptor) {
     if (key === "type" && action === "replace") {
@@ -339,7 +505,7 @@ const templateDescription = (diff: Diff, ctx: CompareContext): string | undefine
     return `[Replaced] ${memberWord(collection)} order of ${decl} from ${formatList(before)} to ${formatList(after)}`
   }
   // a foreign key added or removed (or moved between columns, D-29), and its referential actions
-  if (isColumnMapKey(path[2]) && path[4] === "foreignKeys") {
+  if (isColumnMap(path[2]) && path[4] === "foreignKeys") {
     if (n === 6 && action !== "replace") {
       const value = action === "add" ? diff.after : diff.before
       const fk = `foreign key \`${String(key)}\`${onColumns(foreignKeySources(String(path[3]), value))}`
@@ -374,9 +540,9 @@ const templateDescription = (diff: Diff, ctx: CompareContext): string | undefine
       return action === "add" ? `[Added] ${text} to ${decl}` : `[Removed] ${text} from ${decl}`
     }
   }
-  if (typeof key === "number" && (path[n - 2] === "fields" || path[n - 2] === "keys")) {
+  if (typeof key === "number" && (path[n - 2] === "fields" || path[n - 2] === "keys" || path[n - 2] === "$keys")) {
     const owner = name(path.slice(0, n - 2))
-    const word = path[n - 2] === "keys" ? "key" : "column"
+    const word = path[n - 2] === "fields" ? "column" : "key"
     if (owner && owner !== decl) {
       return action === "replace"
         ? `[Replaced] ${word} of ${owner} from ${formatValue(termName(before) ?? before)} to ${formatValue(termName(after) ?? after)}`
@@ -396,7 +562,12 @@ const templateDescription = (diff: Diff, ctx: CompareContext): string | undefine
     if (n === 4 && action !== "replace") {
       const value = action === "add" ? diff.after : diff.before
       const unique = isPlainObject(value) && value.unique === true ? "unique " : ""
-      const text = `${unique}index \`${String(key)}\`${onColumns(isPlainObject(value) ? value.keys : undefined)}`
+      const ext = isPlainObject(value) ? compactExpressions(value.$ext) : undefined
+      const ttl =
+        isPlainObject(ext) && ext.expireAfterSeconds !== undefined
+          ? ` with TTL ${formatValue(ext.expireAfterSeconds)} s`
+          : ""
+      const text = `${unique}index \`${String(key)}\`${onColumns(isPlainObject(value) ? value.keys : undefined)}${ttl}`
       return action === "add" ? `[Added] ${text} to ${decl}` : `[Removed] ${text} from ${decl}`
     }
     const index = name(path.slice(0, 4))
@@ -438,8 +609,10 @@ const templateDescription = (diff: Diff, ctx: CompareContext): string | undefine
 export const dbApiAnnotateHook: AnnotateHook = (diff, ctx) =>
   (diff.action === "rename"
     ? renameDescription(diff, ctx)
-    : (directiveDescription(diff, ctx) ?? identityDescription(diff, ctx) ?? templateDescription(diff, ctx))) ??
-  facetDescription(diff, ctx)
+    : (directiveDescription(diff, ctx) ??
+      identityDescription(diff, ctx) ??
+      providerDescription(diff, ctx) ??
+      templateDescription(diff, ctx))) ?? facetDescription(diff, ctx)
 
 const isScalarValue = (value: unknown): boolean => value === null || typeof value !== "object"
 
@@ -451,8 +624,8 @@ const compactExpressions = (value: unknown): unknown => {
   if (!isPlainObject(value)) {
     return value
   }
-  if (typeof value.expression === "string" && Object.keys(value).every((k) => k === "expression" || k === "language")) {
-    return value.expression
+  if ("expression" in value && Object.keys(value).every((k) => k === "expression" || k === "language")) {
+    return compactExpressions(value.expression)
   }
   const result: Record<string, unknown> = {}
   for (const key of Object.keys(value)) {
@@ -508,7 +681,11 @@ const facetDescription = (diff: Diff, ctx: CompareContext): string => {
     !(isScalarValue(diff.before) && isScalarValue(diff.after)) &&
     !text.includes(" from ")
   ) {
-    return `${text} from ${formatValue(before)} to ${formatValue(after)}`
+    // when only the expression language differs, the compact texts are equal: quote the values as compared
+    const [b, a] = [formatValue(before), formatValue(after)]
+    return b === a
+      ? `${text} from ${formatValue(diff.before)} to ${formatValue(diff.after)}`
+      : `${text} from ${b} to ${a}`
   }
   return text
 }

@@ -21,6 +21,7 @@ import {
   documentEntryRenames,
   lastPointerKey,
   mergedValue,
+  mostSevere,
   pointerOfPath,
   repointedStringResolver,
 } from "../core"
@@ -29,6 +30,7 @@ import { providerOf } from "./dbapi.annotate"
 import { DBAPI_COLLECTIONS, NAMED_MAPS } from "./dbapi.const"
 import { expandCached } from "./dbapi.expand"
 import { equalItemsMapping } from "./dbapi.mapping"
+import { COLUMN_MAPS, valueAtPath } from "./dbapi.names"
 import {
   opaqueType,
   type ParsedType,
@@ -124,7 +126,7 @@ export const repointedPointerResolver: CompareResolver = repointedStringResolver
 // `fields`, FK `deleteFields`, primary key lists, layout and partitioning terms, `temporal.period`, a lifecycle rule's
 // `groupBy` (columns); a routine's or key pattern's `parameterOrder` (parameters); a term written as `{field: x}` holds
 // the column name under `field`
-const COLUMN_GROUPS = ["properties", "systemFields"] as const
+const COLUMN_GROUPS = COLUMN_MAPS
 const LOCAL_NAME_LISTS: ReadonlyMap<string | number, readonly string[]> = new Map<string, readonly string[]>([
   ...[
     "keys",
@@ -193,6 +195,132 @@ export const localNameResolver: CompareResolver = (ctx) => {
     return
   }
   return { diffs: [], merged: mergedValue(ctx, ctx.after, a) }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Redis key pattern addresses (the classification table, Redis rows)
+
+const PLACEHOLDER = /\{([^{}]*)\}/g
+
+/** Whether a path is the address template of a key pattern (`address` written as a string, or `address.template`). */
+const isAddressTemplate = (path: JsonPath): boolean =>
+  path[0] === "keyPatterns" &&
+  path[2] === "address" &&
+  (path.length === 3 || (path.length === 4 && path[3] === "template"))
+
+/** The address template of a key pattern as written (`address` as a string or `{template}`). */
+const addressTemplate = (keyPattern: unknown): string | undefined => {
+  const address = isPlainObject(keyPattern) ? keyPattern.address : undefined
+  const template = isPlainObject(address) ? address.template : address
+  return typeof template === "string" ? template : undefined
+}
+
+/**
+ * An address template with its placeholder names normalized: trimmed and, for a before template (`owner` given), each
+ * one renamed with its parameter (`cart:{buyer}` is `cart:{user}` when the parameter `buyer` of the key pattern at
+ * `owner` was renamed to `user`).
+ */
+const normalizedAddress = (ctx: CompareContext, template: string, owner?: JsonPath): string => {
+  const renames = owner ? documentEntryRenames(ctx) : undefined
+  return template.replace(PLACEHOLDER, (_text, name: string) => {
+    const trimmed = name.trim()
+    return `{${owner && renames?.size ? renamedMemberName(renames, owner, ["parameters"], trimmed) : trimmed}}`
+  })
+}
+
+/**
+ * Whether the address of the key pattern that owns a node changed, once placeholders renamed with their parameters are
+ * normalized (the Redis rows: a parameter added or removed is rated by the address).
+ */
+export const addressChanged = (ctx: CompareContext): boolean => {
+  const bOwner = ownerOf(ctx.before.path)
+  const b = addressTemplate(valueAtPath(ctx.before.root, bOwner))
+  const a = addressTemplate(valueAtPath(ctx.after.root, ownerOf(ctx.after.path)))
+  if (b === undefined || a === undefined) {
+    return b !== a
+  }
+  return normalizedAddress(ctx, b, bOwner) !== normalizedAddress(ctx, a)
+}
+
+/**
+ * A key pattern address template (Redis rows): when it differs only by placeholders renamed together with their
+ * parameters, it is unchanged (the parameter rename is reported); any other pair is compared by the node's rules.
+ */
+export const addressResolver: CompareResolver = (ctx) => {
+  const b = ctx.before.value
+  const a = ctx.after.value
+  if (typeof b !== "string" || typeof a !== "string" || b === a || !isAddressTemplate(ctx.before.path)) {
+    return
+  }
+  if (normalizedAddress(ctx, b, ownerOf(ctx.before.path)) !== normalizedAddress(ctx, a)) {
+    return
+  }
+  return { diffs: [], merged: mergedValue(ctx, ctx.after, a) }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// durations of lifecycle rules (D-22)
+
+// unit → milliseconds; a Map, so a unit named like an `Object.prototype` member (`constructor`) is unknown
+const DURATION_UNITS: ReadonlyMap<string, number> = new Map([
+  ["ms", 1],
+  ["millisecond", 1],
+  ["milliseconds", 1],
+  ["s", 1000],
+  ["second", 1000],
+  ["seconds", 1000],
+  ["m", 60_000],
+  ["minute", 60_000],
+  ["minutes", 60_000],
+  ["h", 3_600_000],
+  ["hour", 3_600_000],
+  ["hours", 3_600_000],
+  ["d", 86_400_000],
+  ["day", 86_400_000],
+  ["days", 86_400_000],
+  ["w", 604_800_000],
+  ["week", 604_800_000],
+  ["weeks", 604_800_000],
+])
+
+/**
+ * A duration `{value, unit}` in milliseconds (D-22), or `undefined` when it is not comparable: a calendar or unknown
+ * unit (`months`), a value that is not a finite non-negative number, or another shape.
+ */
+export const durationMs = (value: unknown): number | undefined => {
+  if (!isPlainObject(value) || typeof value.value !== "number" || typeof value.unit !== "string") {
+    return
+  }
+  const factor = DURATION_UNITS.get(value.unit.trim().toLowerCase())
+  return factor === undefined || !Number.isFinite(value.value) || value.value < 0 ? undefined : value.value * factor
+}
+
+/** Whether a path is the `duration` of a lifecycle rule (`…/lifecycle/<rule>/duration`). */
+const isRuleDuration = (path: JsonPath): boolean => path.length >= 5 && path[path.length - 3] === "lifecycle"
+
+/**
+ * The `duration` of a lifecycle rule (D-22): durations with fixed units are compared in milliseconds (equal ones give no
+ * diff, whatever their units); any other change is one `replace` of the duration, classified by the node rule (shorter
+ * or calendar units risky, longer non-breaking).
+ */
+export const durationResolver: CompareResolver = (ctx) => {
+  const b = ctx.before.value
+  const a = ctx.after.value
+  if (!isPlainObject(b) || !isPlainObject(a) || !isRuleDuration(ctx.before.path)) {
+    return dbApiGenericResolver(ctx)
+  }
+  const bMs = durationMs(b)
+  const aMs = durationMs(a)
+  if (bMs !== undefined && bMs === aMs) {
+    return { diffs: [], merged: mergedValue(ctx, ctx.after, a) }
+  }
+  const diff = diffFactory.replaced(ctx.before.path, written(ctx.before), written(ctx.after), ctx)
+  return {
+    diffs: [diff],
+    merged: mergedValue(ctx, ctx.after, a),
+    rootMergeMeta: convertDiffToMeta(diff),
+    contexts: [ctx],
+  } as CompareResult
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -630,7 +758,7 @@ const sideType = (
 }
 
 // classes of the relations (§ Type model, D-17): widen non-breaking; narrow, shift, unknown risky; cross breaking
-const RELATION_CLASS: Record<Exclude<TypeRelation, "equal">, DiffType> = {
+export const RELATION_CLASS: Record<Exclude<TypeRelation, "equal">, DiffType> = {
   widen: nonBreaking,
   narrow: risky,
   shift: risky,
@@ -671,9 +799,8 @@ const nullableFlag = (node: NodeContext): boolean => {
   return isPlainObject(owner) && owner.nullable === true
 }
 
-const CLASS_RANK: Record<string, number> = { annotation: 0, "non-breaking": 1, risky: 2, breaking: 3 }
 const stricter = (a: DiffType | undefined, b: DiffType | undefined): DiffType | undefined =>
-  a === undefined ? b : b === undefined ? a : (CLASS_RANK[b] ?? 2) > (CLASS_RANK[a] ?? 2) ? b : a
+  a === undefined ? b : b === undefined ? a : mostSevere([a, b])
 
 /**
  * ClickHouse wrappers (D-21) at every nesting level: `LowCardinality` added or removed is non-breaking (storage
@@ -746,11 +873,14 @@ export const typeCompareResolver: CompareResolver = (ctx) => {
 // ---------------------------------------------------------------------------------------------------------------
 // composed `compare` slots (a rule has one)
 
-/** Every generic node: pointers and local names follow renames (strings), alternatives (objects). */
+/**
+ * Every generic node: pointers, local names and key pattern address placeholders follow renames (strings),
+ * alternatives (objects).
+ */
 export const dbApiGenericResolver: CompareResolver = (ctx) => {
   const b = ctx.before.value
   if (typeof b === "string") {
-    return repointedPointerResolver(ctx) ?? localNameResolver(ctx)
+    return repointedPointerResolver(ctx) ?? localNameResolver(ctx) ?? addressResolver(ctx)
   }
   return isPlainObject(b) ? alternativesResolver(ctx) : undefined
 }

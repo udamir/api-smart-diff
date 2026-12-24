@@ -896,7 +896,7 @@ describe("dbapi native clauses $ext (D-20, classification table)", () => {
     })
   })
 
-  // Phase 6 rates MongoDB index options (TTL, partial filter); until then they keep the risky fallback
+  // MongoDB index options are rated by their own rows (Phase 6): a TTL shortened is risky (test/dbapi/mongodb.test.ts)
   it("T-63 $ext of a MongoDB index is not rated by the PostgreSQL index rule", () => {
     const before = extDoc({ index: { expireAfterSeconds: 3600 } }, "mongodb")
     const after = extDoc({ index: { expireAfterSeconds: 60 } }, "mongodb")
