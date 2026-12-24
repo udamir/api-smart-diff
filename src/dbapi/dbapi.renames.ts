@@ -2,9 +2,11 @@ import type { JsonPath } from "json-crawl"
 import type { CompareContext, CompareSession } from "../types"
 import { deepEqual, findRenames, pointerOfPath, type RenameableMap, rewriteRenamedPointer } from "../core"
 import { isPlainObject } from "../utils"
+import { providerOf } from "./dbapi.annotate"
 import { DBAPI_COLLECTIONS, NAMED_MAPS } from "./dbapi.const"
 import { expandCached } from "./dbapi.expand"
 import { isDirectiveAt } from "./dbapi.resolver"
+import { type TypeModel, typeModelOf } from "./dbapi.typemodel"
 
 /** How a renamed member was paired (SPEC "Comparison and preservation" item 2, D-14). */
 export type RenameMethod = "id" | "key-only" | "inferred"
@@ -48,14 +50,19 @@ interface TopMapPair extends MapPair {
 
 /**
  * The fingerprint of an expanded member (G4): its definition without `name`, `id`, `description` and `comment` (free
- * text anywhere below), object keys in a fixed order, and local pointers rewritten through the pairs found so far, so a
+ * text anywhere below), object keys in a fixed order, types in the canonical spelling of the provider's type model, and
+ * local pointers rewritten through the pairs found so far, so a
  * member that points into a renamed declaration still matches. Two members are an identical match when their
  * fingerprints are equal.
  */
-const fingerprint = (value: unknown, pairs: ReadonlyMap<string, string>): string => {
-  const write = (node: unknown, top: boolean, names: boolean): string => {
+const fingerprint = (value: unknown, pairs: ReadonlyMap<string, string>, model: TypeModel): string => {
+  const write = (node: unknown, top: boolean, names: boolean, type = false): string => {
     if (typeof node === "string") {
-      return JSON.stringify(pairs.size && node.startsWith("#/") ? rewriteRenamedPointer(node, pairs) : node)
+      if (node.startsWith("#/")) {
+        return JSON.stringify(pairs.size ? rewriteRenamedPointer(node, pairs) : node)
+      }
+      // a type in its canonical spelling (`int8` and `bigint` match, D-14 step 4)
+      return JSON.stringify(type ? model.canonical(node) : node)
     }
     if (Array.isArray(node)) {
       let text = "["
@@ -72,7 +79,9 @@ const fingerprint = (value: unknown, pairs: ReadonlyMap<string, string>): string
         if (skip?.has(key)) {
           continue
         }
-        text += `${first ? "" : ","}${JSON.stringify(key)}:${write(node[key], false, !names && NAMED_KEYS.has(key))}`
+        const child = node[key]
+        const named = !names && NAMED_KEYS.has(key)
+        text += `${first ? "" : ","}${JSON.stringify(key)}:${write(child, false, named, !names && key === "type")}`
         first = false
       }
       return `${text}}`
@@ -112,6 +121,8 @@ class RenameFinder {
   readonly pairs = new Map<string, string>()
   readonly info = new Map<string, RenameInfo>()
 
+  constructor(private readonly model: TypeModel) {}
+
   private record(map: MapPair, bKey: string, aKey: string, info: RenameInfo) {
     const from = pointerOfPath([...map.bPath, bKey])
     this.pairs.set(from, pointerOfPath([...map.aPath, aKey]))
@@ -141,8 +152,8 @@ class RenameFinder {
       const renameable: RenameableMap[] = candidates.map(({ map, removed, added }) => ({
         path: map.bPath,
         afterPath: map.aPath,
-        before: Object.fromEntries(removed.map((key) => [key, fingerprint(map.before[key], this.pairs)])),
-        after: Object.fromEntries(added.map((key) => [key, fingerprint(map.after[key], this.pairs)])),
+        before: Object.fromEntries(removed.map((key) => [key, fingerprint(map.before[key], this.pairs, this.model)])),
+        after: Object.fromEntries(added.map((key) => [key, fingerprint(map.after[key], this.pairs, this.model)])),
       }))
       const found = findRenames(renameable, [], [])
       let added = 0
@@ -277,7 +288,7 @@ const topMap = (
 }
 
 const findDbApiRenames = (session: CompareSession, bRoot: unknown, aRoot: unknown): DbApiRenames => {
-  const finder = new RenameFinder()
+  const finder = new RenameFinder(typeModelOf(providerOf(bRoot)))
   if (!isPlainObject(bRoot) || !isPlainObject(aRoot)) {
     return finder
   }

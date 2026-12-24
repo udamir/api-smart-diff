@@ -20,6 +20,7 @@ import {
   physicalNameTransform,
   propertyOrderResolver,
   orderListTransform,
+  typeCompareResolver,
 } from "./dbapi.resolver"
 
 /**
@@ -87,6 +88,8 @@ const buildRules = (): CompareRules => {
   generic["/checks"] = { $: dbApiFallback, mapping: checkListMapping }
   generic["/propertyOrder"] = { $: propertyOrderClassify, compare: propertyOrderResolver }
   generic["/lifecycleOrder"] = { $: lifecycleOrderClassify, compare: lifecycleOrderResolver }
+  // descriptor types: the provider's type model (D-16); any other `type` key keeps the generic resolver
+  generic["/type"] = { $: dbApiFallback, compare: typeCompareResolver }
   generic["/*"] = generic
 
   // the exact keys of `generic`, each mapped to `child`: a map of names puts them under its member rule

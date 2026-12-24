@@ -12,6 +12,8 @@ import type {
 import {
   allRisky,
   breaking,
+  nonBreaking,
+  risky,
   compareNested,
   convertDiffToMeta,
   createChildContext,
@@ -23,8 +25,18 @@ import {
   repointedStringResolver,
 } from "../core"
 import { deepCopy, isPlainObject } from "../utils"
+import { providerOf } from "./dbapi.annotate"
 import { DBAPI_COLLECTIONS, NAMED_MAPS } from "./dbapi.const"
+import { expandCached } from "./dbapi.expand"
 import { equalItemsMapping } from "./dbapi.mapping"
+import {
+  opaqueType,
+  type ParsedType,
+  type TypeModel,
+  type TypeRelation,
+  typeModelOf,
+  wrapperChanges,
+} from "./dbapi.typemodel"
 
 const COLLECTIONS: ReadonlySet<string | number> = new Set(DBAPI_COLLECTIONS)
 
@@ -479,6 +491,189 @@ export const orderListTransform = (before: unknown, after: unknown): [unknown, u
     }
   }
   return [b, a]
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// types (D-16, D-21): the type model of the provider, local type pointers resolved first
+
+// descriptor positions of a `type` key: a member of `properties` / `systemFields` / `parameters`, a nested descriptor
+// (`items`, `subtype`, `keyType`, `valueType`), a routine's `returns` or aggregate `inputs` item, a domain, sequence or
+// type declaration; never `database.type`, `components` (JSON Schema) or a vendor payload (`$ext`, `$definition`, …)
+const DESCRIPTOR_MAPS: ReadonlySet<string | number> = new Set(["properties", "systemFields", "parameters"])
+const NESTED_DESCRIPTORS: ReadonlySet<string | number> = new Set([
+  "items",
+  "subtype",
+  "keyType",
+  "valueType",
+  "returns",
+])
+const TYPE_DECLARATIONS: ReadonlySet<string | number> = new Set(["domains", "sequences", "types"])
+
+/** Whether a path is the `type` of a type descriptor (D-16). */
+export const isTypePosition = (path: JsonPath): boolean => {
+  const n = path.length
+  if (n < 3 || path[n - 1] !== "type" || path[0] === "components" || path[0] === "database") {
+    return false
+  }
+  for (let i = 1; i < n - 1; i++) {
+    const key = path[i]
+    if (typeof key === "string" && key.startsWith("$") && !DESCRIPTOR_MAPS.has(path[i - 1])) {
+      return false
+    }
+  }
+  const owner = path[n - 2]
+  const holder = path[n - 3]
+  return (
+    (n >= 4 && DESCRIPTOR_MAPS.has(holder)) ||
+    NESTED_DESCRIPTORS.has(owner) ||
+    holder === "inputs" ||
+    (n === 3 && TYPE_DECLARATIONS.has(path[0]))
+  )
+}
+
+// a domain whose base is another domain: at most this many hops (D-18 recursion guard)
+const MAX_POINTER_DEPTH = 8
+const REF_ERRORS = "dbapi.typeRefErrors"
+
+// one `ref` error per unresolvable pointer and document (D-16, § Error handling)
+const reportMissingPointer = (ctx: CompareContext, side: "before" | "after", pointer: string) => {
+  const { session } = ctx
+  let reported = session.caches.get(REF_ERRORS) as Set<string> | undefined
+  if (!reported) {
+    reported = new Set()
+    session.caches.set(REF_ERRORS, reported)
+  }
+  const key = `${side}\u0000${pointer}`
+  if (reported.has(key)) {
+    return
+  }
+  reported.add(key)
+  session.report({
+    kind: "ref",
+    message: `Cannot resolve type pointer: ${pointer}`,
+    path: ctx[side].path,
+    scope: ctx.scope,
+  })
+}
+
+/**
+ * The parsed type of one side: a local pointer (`#/…`) is resolved first, to the label set of an enum, the base type
+ * of a domain (through chains of domains), or an opaque type for any other declaration (a composite type, compared by
+ * pointer); an unresolvable local pointer is reported once and compared as text. An external pointer (with a file
+ * part) is text (D-36, D-41).
+ */
+const sideType = (
+  ctx: CompareContext,
+  side: "before" | "after",
+  model: TypeModel,
+  text: string,
+  depth = 0,
+): ParsedType | undefined => {
+  if (!text.startsWith("#/")) {
+    return model.parse(text)
+  }
+  const { root } = ctx[side]
+  const target = ctx.session.resolveRef(side, root, text)
+  if (!target) {
+    reportMissingPointer(ctx, side, text)
+    return
+  }
+  const [collection] = target.path
+  if (target.path.length !== 2 || (collection !== "enums" && collection !== "domains")) {
+    return opaqueType(text)
+  }
+  let expanded: unknown
+  try {
+    expanded = expandCached(ctx.session, root, target.path, target.value)
+  } catch {
+    return opaqueType(text)
+  }
+  if (collection === "enums") {
+    return model.parse(expanded) ?? opaqueType(text)
+  }
+  const base = isPlainObject(expanded) ? expanded.type : undefined
+  return typeof base === "string" && depth < MAX_POINTER_DEPTH
+    ? sideType(ctx, side, model, base, depth + 1)
+    : opaqueType(text)
+}
+
+// classes of the relations (§ Type model, D-17): widen non-breaking; narrow, shift, unknown risky; cross breaking
+const RELATION_CLASS: Record<Exclude<TypeRelation, "equal">, DiffType> = {
+  widen: nonBreaking,
+  narrow: risky,
+  shift: risky,
+  unknown: risky,
+  cross: breaking,
+}
+
+// the `nullable` flag of the descriptor that holds a `type`
+const nullableFlag = (node: NodeContext): boolean => {
+  const owner = node.up?.value
+  return isPlainObject(owner) && owner.nullable === true
+}
+
+const CLASS_RANK: Record<string, number> = { annotation: 0, "non-breaking": 1, risky: 2, breaking: 3 }
+const stricter = (a: DiffType | undefined, b: DiffType | undefined): DiffType | undefined =>
+  a === undefined ? b : b === undefined ? a : (CLASS_RANK[b] ?? 2) > (CLASS_RANK[a] ?? 2) ? b : a
+
+/**
+ * ClickHouse wrappers (D-21) at every nesting level: `LowCardinality` added or removed is non-breaking (storage
+ * encoding only); `Nullable` added is non-breaking (D-34), removed is risky (stored NULLs become default values, D-09).
+ * A top-level `Nullable` change whose descriptor `nullable` flag changes with it is reported by the flag (no class
+ * here). `undefined` when no wrapper changed.
+ */
+const wrapperClass = (ctx: CompareContext, b: ParsedType, a: ParsedType): DiffType | undefined => {
+  const changes = wrapperChanges(b, a)
+  const byFlag = nullableFlag(ctx.before) !== nullableFlag(ctx.after)
+  let type: DiffType | undefined
+  if (changes.lowCardinality || changes.nestedNullableAdded || (changes.topNullableAdded && !byFlag)) {
+    type = nonBreaking
+  }
+  if (changes.nestedNullableRemoved || (changes.topNullableRemoved && !byFlag)) {
+    type = risky
+  }
+  return type
+}
+
+// both texts are written types (no pointer): the model's cached relation of the texts (D-33)
+const isTypeText = (text: string): boolean => !text.includes("#/")
+
+/**
+ * The `type` of a descriptor (D-16): a pointer that follows a rename is unchanged (D-07); otherwise both texts are
+ * parsed by the provider's type model (pointers resolved first) and related: `equal` gives no diff, any other relation
+ * one `replace` classified by the relation. No fan-out (Phase 7). Any other node keeps the generic resolver.
+ */
+export const typeCompareResolver: CompareResolver = (ctx) => {
+  const b = ctx.before.value
+  const a = ctx.after.value
+  if (typeof b !== "string" || typeof a !== "string" || b === a || !isTypePosition(ctx.before.path)) {
+    return dbApiGenericResolver(ctx)
+  }
+  const repointed = repointedPointerResolver(ctx)
+  if (repointed) {
+    return repointed
+  }
+  const model = typeModelOf(providerOf(ctx.before.root))
+  const bType = sideType(ctx, "before", model, b)
+  const aType = sideType(ctx, "after", model, a)
+  const relation =
+    isTypeText(b) && isTypeText(a) ? model.relateText(b, a) : bType && aType ? model.relate(bType, aType) : "unknown"
+  // the class of the relation, raised by a wrapper change (D-09: data loss never lowers a class)
+  const type = stricter(
+    relation === "equal" ? undefined : RELATION_CLASS[relation],
+    bType && aType ? wrapperClass(ctx, bType, aType) : undefined,
+  )
+  if (!type) {
+    return { diffs: [], merged: mergedValue(ctx, ctx.after, a) }
+  }
+  const scoped: CompareContext = { ...ctx, rules: { ...ctx.rules, $: [nonBreaking, breaking, type] } }
+  const diff = diffFactory.replaced(ctx.before.path, b, a, scoped)
+  return {
+    diffs: [diff],
+    merged: mergedValue(ctx, ctx.after, a),
+    rootMergeMeta: convertDiffToMeta(diff),
+    contexts: [scoped],
+  } as CompareResult
 }
 
 // ---------------------------------------------------------------------------------------------------------------
