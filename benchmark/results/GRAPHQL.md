@@ -1,22 +1,20 @@
 # GraphQL benchmark: api-smart-diff vs the Netcracker fork vs graphql-inspector and graphql-js
 
-Part of the api-smart-diff benchmark; the [overview](README.md) holds the shared methodology, the feature matrix, bundle sizes and the fork build validation. This report covers the GitHub public GraphQL schema with a scripted change set, the repository's schema pair and an identical schema. Run with `npm run bench:graphql` and render with `npm run report` ([README](../README.md)).
-
-> **Provenance.** Full run of 2026-11-21 (Node.js 26.13, Intel Core i9-9880H, 16 GB, macOS, laptop not idle). "asd 1.0.6" is 1.0.6 built from its source (commit aaed6b3), not the published package; "asd 2.0.0" is the pre-release build of 2026-11-21 on GraphApi 1.0 input (gqlapi 0.6.0). The harvested-corpus table also contains the corpus variants in the GraphApi 0.1.2 encoding that existed at the time. See the [overview](README.md) for details.
+Part of the api-smart-diff benchmark; the [overview](README.md) holds the shared methodology, the feature matrix, bundle sizes and the fork build validation. This report covers the GitHub public GraphQL schema with a scripted change set, the repository's schema pair and an identical schema. Run with `pnpm run bench:graphql` and render with `pnpm run report` ([README](../README.md)).
 
 ## 1. Environment
 
 |  |  |
 | --- | --- |
-| Date | 2026-11-21 |
-| Node | v26.13.0, run as `node --expose-gc --max-old-space-size=8192 --stack-size=4000` |
-| CPU / RAM | Intel(R) Core(TM) i9-9880H CPU @ 2.30GHz, 16 logical cores, 16 GB |
-| OS | Darwin 24.6.0 x64 |
+| Date | 2026-12-24 |
+| Node | v26.13.1, run as `node --expose-gc --max-old-space-size=8192 --stack-size=4000` |
+| CPU / RAM | Apple M5 Pro, 15 logical cores, 24 GB |
+| OS | Darwin 25.3.0 arm64 |
 | Builder | esbuild 0.28.2 (`scripts/build.js`) |
-| asd 1.0.6 | api-smart-diff 1.0.6 built from its source (git commit aaed6b3), not the published package; allof-merge 0.6.6, json-crawl 0.5.3 |
-| asd 2.0.0 | api-smart-diff 2.0.0 pre-release build of 2026-11-21; allof-merge 1.0.1, json-crawl 1.2.0 |
-| fork | 4.0.1 at ce76b66 (develop); api-unifier 2.9.3 (source 7d58769), json-crawl 1.2.3 (source 43d5730), graphapi 1.0.14 (source 1089f0c), ddlapi stubbed (stubs/ddlapi.js), fast-equals 6.0.2, object-hash 3.0.0, flatted 3.4.4 |
-| GraphQL converters | gqlapi 0.5.1 (GraphApi 0.1.2, for 1.0.6; graphql 16.9.0); gqlapi 0.6.0 (GraphApi 1.0, for 2.0.0); fork graphapi 1.0.14 (graphql 16.12.0) |
+| asd 1.0.6 | npm api-smart-diff@1.0.6 (dist/index.cjs, dependencies bundled) |
+| asd 2.0.0 | repository build (../dist); version 2.1.0; feature/003-dbapi-engine at bbb619e; allof-merge 1.2.0, json-crawl 1.2.0 |
+| fork | 4.0.1 at ce76b66 (HEAD); api-unifier 2.9.3 (source 7d58769), json-crawl 1.2.3 (source 43d5730), graphapi 1.0.14 (source 1089f0c), ddlapi stubbed (stubs/ddlapi.js), fast-equals 6.0.2, object-hash 3.0.0, flatted 3.4.4 |
+| GraphQL converters | gqlapi 0.5.1 (GraphApi 0.1.2, for 1.0.6; graphql 16.12.0); gqlapi 0.6.0 (GraphApi 1.0, for 2.0.0); fork graphapi 1.0.14 (graphql 16.12.0) |
 | npm peers | graphql-inspector-core 8.0.3, graphql-js 16.12.0, microdiff 1.6.0, jsondiffpatch 0.7.7, deep-diff 1.0.2, fast-json-patch 3.1.1 |
 
 ## 2. Variants and peers
@@ -54,12 +52,12 @@ Headline timings: min ms of the in-process call; `†` = that cell's correctness
 
 | Tool | Change-set fixtures run | Detected | Precision | Class agreement | Breaking agreement | Risky | Described | `gql-repo-pair` (min ms) | `gql-github` (min ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| asd 1.0.6 | 1 (+1 error) | 7/7 (100%) | 84% | 6/7 (86%) | 6/7 (86%) | — | 10% | 120 | timeout |
-| asd 2.0.0 | 2 | 24/24 (100%) | 100% | 25/25 (100%) | 25/25 (100%) | 1/1 (1 risky) | 100% | 0.72 | 69.5 |
-| fork 4.0.1 | 2 | 24/24 (100%) | 100% | 25/25 (100%) | 25/25 (100%) | 1/1 (1 risky) | 100% | 47.7 | 8.20 s |
-| graphql-inspector | 2 | 24/24 (100%) | 100% | 25/25 (100%) | 25/25 (100%) | 1/1 (1 risky) | 100% | 0.19 | 17.2 |
-| graphql-js | 2 | 17/24 (71%) | 100% | 15/17 (88%) | 15/17 (88%) | 1/1 (3 risky) | 100% | 0.44 † | 24.4 † |
-| fast-json-patch (floor) | — | no classification | — | — | — | — | — | 0.08 | 8.86 |
+| asd 1.0.6 | 1 (+1 error) | 7/7 (100%) | 84% | 6/7 (86%) | 6/7 (86%) | — | 10% | 45.8 | timeout |
+| asd 2.0.0 | 2 | 24/24 (100%) | 100% | 25/25 (100%) | 25/25 (100%) | 1/1 (1 risky) | 100% | 0.25 | 27.4 |
+| fork 4.0.1 | 2 | 24/24 (100%) | 100% | 25/25 (100%) | 25/25 (100%) | 1/1 (1 risky) | 100% | 17.4 | 3.29 s |
+| graphql-inspector | 2 | 24/24 (100%) | 100% | 25/25 (100%) | 25/25 (100%) | 1/1 (1 risky) | 100% | 0.12 | 7.41 |
+| graphql-js | 2 | 17/24 (71%) | 100% | 15/17 (88%) | 15/17 (88%) | 1/1 (3 risky) | 100% | 0.17 † | 10.6 † |
+| fast-json-patch (floor) | — | no classification | — | — | — | — | — | 0.03 | 2.48 |
 
 ### 4.2 Change sets
 
@@ -135,18 +133,27 @@ Per-change verdicts, `gql-repo-pair` (the repository's schema pair):
 
 The GraphQL cases of the repository's compatibility corpus, scored per variant as described in the [overview](README.md) §3: asd 2.0.0 and the structural diffs read the variant's GraphApi documents, graphql-inspector and graphql-js its SDL, asd 1.0.6 and the fork the SDL converted with their own GraphApi builders. graphql-js reports breaking and dangerous changes only, so a non-breaking change is not detected by it.
 
-700 variants of 350 cases, exported 2026-11-21; run 2026-11-21. **Partial run** (tools asd-2.0.0).
+870 variants of 870 cases, exported 2026-12-24; run 2026-12-24.
 
 | Tool | Variants run | Errors / timeouts | Detected | Classified | Breaking agreement | Risky | Described | All three | Strict D / C / A / all (asd) | Variants where it beats asd 2.0.0 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| asd 2.0.0 | 700 | 0 | 700/700 (100%) | 700/700 (100%) | 700/700 (100%) | 58/58 (58 risky) | 668/668 (100%) | 700/700 (100%) | 100% / 100% / 100% / **100%** | — |
+| asd 1.0.6 | 870 | 0 / 1 | 835/870 (96%) | 427/870 (49%) | 476/870 (55%) | 0/88 | 154/820 (19%) | 138/870 (16%) | 52% / 62% / 49% / **9%** | 0 |
+| asd 2.0.0 | 870 | 0 | 870/870 (100%) | 870/870 (100%) | 870/870 (100%) | 88/88 (88 risky) | 819/819 (100%) | 870/870 (100%) | 100% / 100% / 100% / **100%** | — |
+| fork 4.0.1 | 870 | 0 | 831/870 (96%) | 623/870 (72%) | 683/870 (79%) | 6/88 (6 risky) | 276/819 (34%) | 243/870 (28%) | — | 0 |
+| graphql-inspector | 870 | 0 | 866/870 (100%) | 734/870 (84%) | 744/870 (86%) | 83/88 (204 risky) | 796/819 (97%) | 721/870 (83%) | — | 0 |
+| graphql-js | 870 | 0 | 441/870 (51%) | 406/870 (47%) | 408/870 (47%) | 55/88 (84 risky) | 390/819 (48%) | 406/870 (47%) | — | 0 |
+| microdiff | 870 | 0 | 867/870 (100%) | — | — | — | — | — | — | 0 |
+| jsondiffpatch | 870 | 0 | 867/870 (100%) | — | — | — | — | — | — | 0 |
+| deep-diff | 870 | 0 | 867/870 (100%) | — | — | — | — | — | — | 0 |
+| fast-json-patch | 870 | 0 | 867/870 (100%) | — | — | — | — | — | — | 0 |
 
 Per compat family:
 
-| Family | Variants | asd 1.0.6 strict all | asd 2.0.0 strict D / C / A / all | asd 2.0.0 classified |
-| --- | --- | --- | --- | --- |
-| core | 2 | — | 100% / 100% / 100% / **100%** | 100% |
-| graphql | 698 | — | 100% / 100% / 100% / **100%** | 100% |
+| Family | Variants | asd 1.0.6 strict all | asd 2.0.0 strict D / C / A / all | asd 1.0.6 classified | asd 2.0.0 classified | fork 4.0.1 classified | graphql-inspector classified | graphql-js classified |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| adopted | 520 | 10% | 100% / 100% / 100% / **100%** | 54% | 100% | 68% | 83% | 43% |
+| core | 1 | 0% | 100% / 100% / 100% / **100%** | 0% | 100% | 100% | 100% | 100% |
+| graphql | 349 | 7% | 100% / 100% / 100% / **100%** | 42% | 100% | 76% | 86% | 53% |
 
 Variants where another tool does better than asd 2.0.0:
 
@@ -160,9 +167,9 @@ Cells are `median / min` in ms (s where marked) of the timed calls; `n/a` = the 
 
 | Fixture | asd 1.0.6 | asd 2.0.0 | fork 4.0.1 | graphql-inspector | graphql-js | microdiff | jsondiffpatch | deep-diff | fast-json-patch |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gql-github` | timeout | 78.3 / 69.5 | 8.38 s / 8.20 s | 18.1 / 17.2 | 25.3 / 24.4 † | 21.9 / 20.9 | 39.5 / 37.7 | 23.1 / 22.3 | 9.25 / 8.86 |
-| `gql-github-identical` | timeout | 31.2 / 30.1 | 8.35 s / 8.25 s | 17.7 / 17.2 | 24.5 / 23.8 | 22.9 / 21.9 | 36.1 / 35.1 | 22.5 / 21.8 | 9.04 / 8.83 |
-| `gql-repo-pair` | 123 / 120 | 0.82 / 0.72 | 50.3 / 47.7 | 0.21 / 0.19 | 0.47 / 0.44 † | 0.20 / 0.16 | 0.63 / 0.60 | 0.23 / 0.18 | 0.08 / 0.08 |
+| `gql-github` | timeout | 28.4 / 27.4 | 3.37 s / 3.29 s | 7.87 / 7.41 | 11.5 / 10.6 † | 5.27 / 5.01 | 9.85 / 9.32 | 5.17 / 4.87 | 2.59 / 2.48 |
+| `gql-github-identical` | timeout | 8.97 / 8.71 | 3.04 s / 2.89 s | 7.68 / 7.25 | 11.2 / 9.91 | 5.01 / 4.77 | 8.42 / 7.82 | 4.93 / 4.80 | 2.52 / 2.47 |
+| `gql-repo-pair` | 47.0 / 45.8 | 0.34 / 0.25 | 19.1 / 17.4 | 0.12 / 0.12 | 0.18 / 0.17 † | 0.05 / 0.04 | 0.18 / 0.17 | 0.06 / 0.05 | 0.03 / 0.03 |
 
 ### 5.2 Scaling
 
@@ -170,18 +177,18 @@ There is no controlled size series for GraphQL; the table compares the small rep
 
 | Series (min ms) | asd 1.0.6 | asd 2.0.0 | fork 4.0.1 | graphql-inspector | graphql-js | microdiff | jsondiffpatch |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gql-repo-pair` → `gql-github` (545× SDL input) | 120 → timeout (—) | 0.72 → 69.5 (96.28×) | 47.7 → 8.20 s (171.86×) | 0.19 → 17.2 (90.11×) | 0.44 → 24.4 (55.06×) | 0.16 → 20.9 (130.07×) | 0.60 → 37.7 (62.90×) |
+| `gql-repo-pair` → `gql-github` (545× SDL input) | 45.8 → timeout (—) | 0.25 → 27.4 (110.56×) | 17.4 → 3.29 s (189.33×) | 0.12 → 7.41 (64.18×) | 0.17 → 10.6 (63.36×) | 0.04 → 5.01 (118.29×) | 0.17 → 9.32 (54.94×) |
 
 ### 5.3 Merged-document and option cost (median / min ms)
 
 | Fixture | asd 2.0.0 | asd 2.0.0 merged:normalized | fork 4.0.1 | fork 4.0.1 normalizedResult | fork 4.0.1 plain options |
 | --- | --- | --- | --- | --- | --- |
-| `gql-github` | 78.3 / 69.5 | 154 / 150 | 8.38 s / 8.20 s | 7.12 s / 7.00 s | 4.32 s / 4.24 s |
+| `gql-github` | 28.4 / 27.4 | 22.8 / 22.2 | 3.37 s / 3.29 s | 2.80 s / 2.58 s | 1.84 s / 1.79 s |
 
 ### 5.4 Heap (peak / added by the call / retained MB, one call in a fresh process)
 
 | Fixture | asd 1.0.6 | asd 2.0.0 | fork 4.0.1 | graphql-inspector | graphql-js | microdiff | jsondiffpatch | deep-diff | fast-json-patch |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gql-github` | timeout | 59.8 / 34.7 / 4.5 | 521.1 / 494.8 / 17.1 | 82.3 / 32.1 / -0.1 | 81.6 / 32.0 / -0.0 | 28.2 / 6.1 / 0.0 | 40.6 / 18.3 / 0.2 | 54.3 / 32.2 / 0.0 | 29.9 / 7.8 / 0.0 |
-| `gql-github-identical` | timeout | 40.4 / 16.0 / 4.7 | 437.8 / 411.6 / 17.0 | 82.2 / 32.0 / -0.1 | 80.9 / 31.5 / -0.0 | 28.1 / 6.0 / 0.0 | 40.6 / 18.2 / 0.0 | 54.2 / 32.1 / 0.0 | 29.9 / 7.8 / 0.0 |
-| `gql-repo-pair` | 16.3 / 8.8 / 0.1 | 9.3 / 0.6 / 0.3 | 28.3 / 17.0 / 0.1 | 8.5 / 0.3 / 0.0 | 8.1 / 0.7 / 0.0 | 6.8 / 0.1 / 0.1 | 7.2 / 0.1 / 0.0 | 7.0 / 0.3 / 0.0 | 6.8 / 0.1 / 0.0 |
+| `gql-github` | timeout | 54.6 / 34.1 / 3.3 | 503.0 / 478.3 / 18.5 | 81.1 / 30.8 / -0.1 | 81.6 / 32.1 / -0.0 | 20.7 / 2.7 / 0.0 | 29.3 / 11.1 / 0.1 | 39.4 / 21.5 / 0.0 | 21.7 / 3.8 / 0.0 |
+| `gql-github-identical` | timeout | 30.4 / 10.7 / 3.6 | 445.4 / 420.7 / 18.5 | 82.2 / 32.0 / -0.1 | 80.7 / 31.4 / -0.0 | 20.7 / 2.8 / 0.0 | 29.2 / 11.0 / 0.0 | 39.3 / 21.5 / 0.0 | 21.6 / 3.7 / 0.3 |
+| `gql-repo-pair` | 16.0 / 8.7 / 0.1 | 8.4 / 0.3 / 0.1 | 28.2 / 17.0 / 0.1 | 8.5 / 0.3 / 0.0 | 8.0 / 0.7 / 0.0 | 6.6 / 0.0 / 0.0 | 7.0 / 0.1 / 0.0 | 6.7 / 0.1 / 0.0 | 6.6 / 0.0 / 0.2 |

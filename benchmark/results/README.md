@@ -1,22 +1,22 @@
 # api-smart-diff benchmark: overview
 
-This benchmark compares api-smart-diff 2.0.0 (the build of this repository) with the published api-smart-diff 1.0.6, the Netcracker fork `@netcracker/qubership-apihub-api-diff` 4.0.1 and open-source API diff tools on identical inputs. Correctness and classification quality are given the same weight as speed and memory. There is one report per API type: **[OpenAPI](OPENAPI.md)** (OpenAPI 3.0 / 3.1 / 3.2 and JSON Schema), **[GraphQL](GRAPHQL.md)**, **[AsyncAPI](ASYNCAPI.md)** (2.6 and 3.0) and **[gRPC / Protocol Buffers](GRPC.md)**. This page holds what the first three share: the environment, the methodology, a summary per type, the feature matrix, bundle sizes and the validation of the fork build. Every table is rendered by `scripts/report.js` from the result files; how to run everything is in the [benchmark README](../README.md).
+This benchmark compares api-smart-diff 2.0.0 (the build of this repository) with the published api-smart-diff 1.0.6, the Netcracker fork `@netcracker/qubership-apihub-api-diff` 4.0.1 and open-source API diff tools on identical inputs. Correctness and classification quality are given the same weight as speed and memory. There is one report per API type: **[OpenAPI](OPENAPI.md)** (OpenAPI 3.0 / 3.1 / 3.2 and JSON Schema), **[GraphQL](GRAPHQL.md)**, **[AsyncAPI](ASYNCAPI.md)** (2.6 and 3.0), **[gRPC / Protocol Buffers](GRPC.md)** and **[DBAPI](DBAPI.md)** (database schemas). This page holds what the first three share: the environment, the methodology, a summary per type, the feature matrix, bundle sizes and the validation of the fork build. Every table is rendered by `scripts/report.js` from the result files; how to run everything is in the [benchmark README](../README.md).
 
-> **Provenance of these reports.** The OpenAPI, GraphQL and AsyncAPI reports are rendered from the full run of 2026-11-21 (Node.js 26.13, Intel Core i9-9880H, 16 GB, macOS; the laptop was not idle: an IDE and other sessions ran during the run), the gRPC report from the run of 2026-11-25/26. In the 2026-11-21 run the **"asd 1.0.6" column is api-smart-diff 1.0.6 built from its source** (commit aaed6b3 with allof-merge 0.6.6 and json-crawl 0.5.3), **not the published npm package**, and "asd 2.0.0" is the pre-release build of that day; the harness now measures the published `api-smart-diff@1.0.6` and the repository build instead. The published 1.0.6 package is slower than that source build (for example the GitHub REST change set takes 10.2 s with the package against 6.9 s with the source build), so the 1.0.6 numbers of the Performance section of the documentation and of the CHANGELOG, which were re-measured against the published package, differ from the 1.0.6 column here; [HEADLINE.md](HEADLINE.md) repeats that re-measure with this harness. The GraphQL rows of "asd 2.0.0" are its GraphApi 1.0 runs (the run also measured GraphApi 0.1.2 input, which is not shown). The bundle-size table is computed from the current builds (the published 1.0.6 package and the repository's 2.0.0 build).
+> **Provenance of these reports.** The DBAPI, GraphQL and AsyncAPI reports, their summaries in section 4 and the environment in section 1 come from the run of 2026-12-24 (Node.js 26.13.1, Apple M5 Pro, 24 GB, macOS, commit bbb619e). The OpenAPI report, its summary in 4.1, its rows in 4.4 and 4.5 and the fork test table in section 7 are kept from the full run of 2026-11-21 (Node.js 26.13, Intel Core i9-9880H, 16 GB, macOS; the laptop was not idle); the OpenAPI timings of the 2026-12-24 run were taken under heavy machine load and are not used, and the OpenAPI re-run is pending an idle machine. In the 2026-11-21 run the **"asd 1.0.6" column is api-smart-diff 1.0.6 built from its source** (commit aaed6b3 with allof-merge 0.6.6 and json-crawl 0.5.3), **not the published npm package**, and "asd 2.0.0" is the pre-release build of that day; the published 1.0.6 package is slower than that source build, and [HEADLINE.md](HEADLINE.md) repeats the measurement against the package. The gRPC report comes from the run of 2026-11-25/26. The bundle-size table is computed from the current builds.
 
 ## 1. Environment
 
 |  |  |
 | --- | --- |
-| Date | 2026-11-21 |
-| Node | v26.13.0, run as `node --expose-gc --max-old-space-size=8192 --stack-size=4000` |
-| CPU / RAM | Intel(R) Core(TM) i9-9880H CPU @ 2.30GHz, 16 logical cores, 16 GB |
-| OS | Darwin 24.6.0 x64 |
+| Date | 2026-12-24 |
+| Node | v26.13.1, run as `node --expose-gc --max-old-space-size=8192 --stack-size=4000` |
+| CPU / RAM | Apple M5 Pro, 15 logical cores, 24 GB |
+| OS | Darwin 25.3.0 arm64 |
 | Builder | esbuild 0.28.2 (`scripts/build.js`) |
-| asd 1.0.6 | api-smart-diff 1.0.6 built from its source (git commit aaed6b3), not the published package; allof-merge 0.6.6, json-crawl 0.5.3 |
-| asd 2.0.0 | api-smart-diff 2.0.0 pre-release build of 2026-11-21; allof-merge 1.0.1, json-crawl 1.2.0 |
-| fork | 4.0.1 at ce76b66 (develop); api-unifier 2.9.3 (source 7d58769), json-crawl 1.2.3 (source 43d5730), graphapi 1.0.14 (source 1089f0c), ddlapi stubbed (stubs/ddlapi.js), fast-equals 6.0.2, object-hash 3.0.0, flatted 3.4.4 |
-| GraphQL converters | gqlapi 0.5.1 (GraphApi 0.1.2, for 1.0.6; graphql 16.9.0); gqlapi 0.6.0 (GraphApi 1.0, for 2.0.0); fork graphapi 1.0.14 (graphql 16.12.0) |
+| asd 1.0.6 | npm api-smart-diff@1.0.6 (dist/index.cjs, dependencies bundled) |
+| asd 2.0.0 | repository build (../dist); version 2.1.0; feature/003-dbapi-engine at bbb619e; allof-merge 1.2.0, json-crawl 1.2.0 |
+| fork | 4.0.1 at ce76b66 (HEAD); api-unifier 2.9.3 (source 7d58769), json-crawl 1.2.3 (source 43d5730), graphapi 1.0.14 (source 1089f0c), ddlapi stubbed (stubs/ddlapi.js), fast-equals 6.0.2, object-hash 3.0.0, flatted 3.4.4 |
+| GraphQL converters | gqlapi 0.5.1 (GraphApi 0.1.2, for 1.0.6; graphql 16.12.0); gqlapi 0.6.0 (GraphApi 1.0, for 2.0.0); fork graphapi 1.0.14 (graphql 16.12.0) |
 | Go CLIs | oasdiff 1.38.0, openapi-changes 0.4.3 (GitHub release binaries) |
 | npm peers | openapi-diff 0.24.1, json-schema-diff 1.0.0, asyncapi-diff 0.6.1, graphql-inspector-core 8.0.3, graphql-js 16.12.0, microdiff 1.6.0, jsondiffpatch 0.7.7, deep-diff 1.0.2, fast-json-patch 3.1.1 |
 
@@ -30,6 +30,7 @@ Every timing cell runs in its own process and `min` is the headline number becau
 | [GraphQL](GRAPHQL.md) | GitHub GraphQL schema, repository pair, identical schema | asd 1.0.6 (GraphApi 0.1.2 input), asd 2.0.0 (GraphApi 1.0 input), fork 4.0.1 (fork graphapi input) | graphql-inspector, graphql-js, structural diffs |
 | [AsyncAPI](ASYNCAPI.md) | event API in 2.6 and 3.0, synthetic wide documents, identical documents | asd 1.0.6, asd 2.0.0, fork 4.0.1 | @asyncapi/diff, openapi-changes (AsyncAPI 3.0 only), structural diffs |
 | [gRPC / Protocol Buffers](GRPC.md) | hand-written order service, synthetic 170 / 1 700 / 10 200 messages, identical tree | asd 2.0.0 per compatibility level, and end to end from `.proto` sources | buf breaking (per category), structural diffs |
+| [DBAPI](DBAPI.md) | synthetic PostgreSQL schema of 500 tables, identical schema | asd 2.0.0 | structural diffs (no other tool reads DBAPI) |
 
 The structural JSON diffs are `microdiff`, `jsondiffpatch`, `deep-diff` and `fast-json-patch` (`compare`): no classification and no API semantics, the lower bound of "find what changed".
 
@@ -76,23 +77,23 @@ json-schema-diff gives a document-level verdict only and is therefore not part o
 
 | Tool | Change-set fixtures run | Detected | Precision | Class agreement | Breaking agreement | Risky | Described | `gql-repo-pair` (min ms) | `gql-github` (min ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| asd 1.0.6 | 1 (+1 error) | 7/7 (100%) | 84% | 6/7 (86%) | 6/7 (86%) | — | 10% | 120 | timeout |
-| asd 2.0.0 | 2 | 24/24 (100%) | 100% | 25/25 (100%) | 25/25 (100%) | 1/1 (1 risky) | 100% | 0.72 | 69.5 |
-| fork 4.0.1 | 2 | 24/24 (100%) | 100% | 25/25 (100%) | 25/25 (100%) | 1/1 (1 risky) | 100% | 47.7 | 8.20 s |
-| graphql-inspector | 2 | 24/24 (100%) | 100% | 25/25 (100%) | 25/25 (100%) | 1/1 (1 risky) | 100% | 0.19 | 17.2 |
-| graphql-js | 2 | 17/24 (71%) | 100% | 15/17 (88%) | 15/17 (88%) | 1/1 (3 risky) | 100% | 0.44 † | 24.4 † |
-| fast-json-patch (floor) | — | no classification | — | — | — | — | — | 0.08 | 8.86 |
+| asd 1.0.6 | 1 (+1 error) | 7/7 (100%) | 84% | 6/7 (86%) | 6/7 (86%) | — | 10% | 45.8 | timeout |
+| asd 2.0.0 | 2 | 24/24 (100%) | 100% | 25/25 (100%) | 25/25 (100%) | 1/1 (1 risky) | 100% | 0.25 | 27.4 |
+| fork 4.0.1 | 2 | 24/24 (100%) | 100% | 25/25 (100%) | 25/25 (100%) | 1/1 (1 risky) | 100% | 17.4 | 3.29 s |
+| graphql-inspector | 2 | 24/24 (100%) | 100% | 25/25 (100%) | 25/25 (100%) | 1/1 (1 risky) | 100% | 0.12 | 7.41 |
+| graphql-js | 2 | 17/24 (71%) | 100% | 15/17 (88%) | 15/17 (88%) | 1/1 (3 risky) | 100% | 0.17 † | 10.6 † |
+| fast-json-patch (floor) | — | no classification | — | — | — | — | — | 0.03 | 2.48 |
 
 ### 4.3 AsyncAPI (2.6 and 3.0 change sets): [report](ASYNCAPI.md)
 
 | Tool | Change-set fixtures run | Detected | Precision | Class agreement | Breaking agreement | Risky | Described | `aa2-events` (min ms) | `aa3-events` (min ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| asd 1.0.6 | 1 | 12/12 (100%) | 94% | 3/12 (25%) | 3/12 (25%) | — | 0% | 1.12 | n/a |
-| asd 2.0.0 | 2 | 24/24 (100%) | 100% | 24/24 (100%) | 24/24 (100%) | — | 100% | 0.98 | 1.21 |
-| fork 4.0.1 | 1 | 12/12 (100%) | 100% | 10/12 (83%) | 10/12 (83%) | 0/0 (1 risky) | 100% | n/a | 79.6 |
-| @asyncapi/diff | 2 | 24/24 (100%) | 94% | 6/24 (25%) | 6/24 (25%) | — | 0% | 0.53 | 0.49 |
-| openapi-changes (CLI) | 1 | 12/12 (100%) | 100% | 10/12 (83%) | 10/12 (83%) | — | 0% | n/a | 9.09 (CLI −no-op) |
-| fast-json-patch (floor) | — | no classification | — | — | — | — | — | 0.06 | 0.06 |
+| asd 1.0.6 | 1 | 12/12 (100%) | 94% | 3/12 (25%) | 3/12 (25%) | — | 0% | 0.45 | n/a |
+| asd 2.0.0 | 2 | 24/24 (100%) | 100% | 24/24 (100%) | 24/24 (100%) | — | 100% | 0.52 | 0.60 |
+| fork 4.0.1 | 1 | 12/12 (100%) | 100% | 10/12 (83%) | 10/12 (83%) | 0/0 (1 risky) | 100% | n/a | 27.2 |
+| @asyncapi/diff | 2 | 24/24 (100%) | 94% | 6/24 (25%) | 6/24 (25%) | — | 0% | 0.22 | 0.19 |
+| openapi-changes (CLI) | 1 | 12/12 (100%) | 100% | 10/12 (83%) | 10/12 (83%) | — | 0% | n/a | 2.84 (CLI −no-op) |
+| fast-json-patch (floor) | — | no classification | — | — | — | — | — | 0.02 | 0.03 |
 
 ### 4.4 All three types combined
 
@@ -130,8 +131,8 @@ Input mutation and merged document over every non-synthetic fixture:
 | Type | Variants | asd 1.0.6 strict all | asd 2.0.0 strict D / C / A / all | Classified (case level): asd 2.0.0 / fork / peers | Variants where a classifying tool beats asd 2.0.0 |
 | --- | --- | --- | --- | --- | --- |
 | openapi | 1994 (partial) | — | 100% / 100% / 100% / **100%** | asd 2.0.0 100% | 0 |
-| graphql | 700 (partial) | — | 100% / 100% / 100% / **100%** | asd 2.0.0 100% | 0 |
-| asyncapi | 2518 (partial) | — | 100% / 100% / 100% / **100%** | asd 2.0.0 100% | 0 |
+| graphql | 870 | 9% | 100% / 100% / 100% / **100%** | asd 2.0.0 100%, fork 4.0.1 72%, graphql-inspector 84%, graphql-js 47% | 0 |
+| asyncapi | 2732 | 3% | 100% / 100% / 100% / **100%** | asd 2.0.0 100%, fork 4.0.1 45%, @asyncapi/diff 13%, openapi-changes (CLI) 53% | 0 |
 
 ## 5. Feature matrix
 
@@ -160,13 +161,13 @@ The api-smart-diff rows are the packages' own browser builds (`dist/api-smart-di
 | Variant | Version | min (kB) | min+gzip (kB) | Notes |
 | --- | --- | --- | --- | --- |
 | asd-1.0.6 | 1.0.6 | 62.9 | 18.1 | allof-merge + json-crawl bundled; the package's own browser build (dist/api-smart-diff.min.js) |
-| asd-2.0.0 | 2.0.0 | 380.7 | 116.2 | allof-merge + json-crawl bundled; the package's own browser build (dist/api-smart-diff.min.js) |
-| fork-4.0.1 | 4.0.1 | 256.1 | 76.4 | graphql external; api-unifier, fork json-crawl, fork graphapi, fast-equals, flatted, object-hash bundled; ddlapi stubbed |
-| openapi-diff | 0.24.1 | 915.6 | 262.2 |  |
-| json-schema-diff | 1.0.0 | 347.5 | 111.4 |  |
-| asyncapi-diff | 0.6.1 | 90.8 | 23.5 |  |
+| asd-2.0.0 | 2.1.0 | 498.0 | 155.5 | allof-merge + json-crawl bundled; the package's own browser build (dist/api-smart-diff.min.js) |
+| fork-4.0.1 | 4.0.1 | 256.1 | 76.0 | graphql external; api-unifier, fork json-crawl, fork graphapi, fast-equals, flatted, object-hash bundled; ddlapi stubbed |
+| openapi-diff | 0.24.1 | 945.9 | 270.3 |  |
+| json-schema-diff | 1.0.0 | 347.5 | 110.8 |  |
+| asyncapi-diff | 0.6.1 | 90.8 | 23.4 |  |
 | graphql-inspector-core | 8.0.3 | 156.6 | 33.3 | graphql external |
-| graphql-js | 16.12.0 | 256.5 | 57.4 |  |
+| graphql-js | 16.12.0 | 256.5 | 57.3 |  |
 | microdiff | 1.6.0 | 1.1 | 0.6 |  |
 | jsondiffpatch | 0.7.7 | 18.0 | 5.7 |  |
 | deep-diff | 1.0.2 | 6.0 | 2.0 |  |
