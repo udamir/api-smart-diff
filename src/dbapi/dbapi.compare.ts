@@ -2,7 +2,7 @@ import type { CompareResult, CompareRule, CompareRules, SourceContext } from "..
 import { compare, deepEqual, keepOriginalMerged, UnsupportedSpecError, withDefaults } from "../core"
 import { isPlainObject } from "../utils"
 import { dbApiAnnotateHook, providerGroup, providerOf } from "./dbapi.annotate"
-import { DBAPI_VERSION_PATTERN } from "./dbapi.const"
+import { DBAPI_VERSION_PATTERN } from "./dbapi.detect"
 import { expandDatabase } from "./dbapi.expand"
 import { recompactMerged } from "./dbapi.merge"
 import { dbApiRules } from "./dbapi.rules"

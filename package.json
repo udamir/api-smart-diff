@@ -72,6 +72,7 @@
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "5.1.0",
     "codemirror": "^6.0.2",
+    "esbuild": "0.28.2",
     "fast-json-patch": "^3.1.1",
     "github-buttons": "2.33.1",
     "gqlapi": "^0.6.0",

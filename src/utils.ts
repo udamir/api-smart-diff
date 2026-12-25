@@ -268,3 +268,7 @@ const deepCopyGraph = <T>(value: T, copies: WeakMap<object, unknown>): T => {
   }
   return result as T
 }
+
+/** The version written in a specification marker (`openapi`, `asyncapi`, …): a string, or a number as a string. */
+export const markerVersion = (value: unknown): string | undefined =>
+  typeof value === "string" || typeof value === "number" ? String(value) : undefined

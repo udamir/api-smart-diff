@@ -1,6 +1,3 @@
-/** Format versions the engine compares: DBAPI 0.1 (`0.1`, the YAML number, or `0.1.<patch>`). */
-export const DBAPI_VERSION_PATTERN = /^0\.1(\.\d+)?$/
-
 /**
  * Top-level declaration collections of a DBAPI document (the `roots` that `normalize` expands). `operations` is not one:
  * the final 0.1 spec removed it, so a document that still has it is compared as an unknown key (D-08, D-26).
