@@ -1,0 +1,48 @@
+dbapi: 0.1.0
+info:
+  title: Amazon DynamoDB
+  version: 1.0.0
+  description: On-demand order table with a tenant partition key, numeric order sort key, sparse buyer
+    index and a change stream with old and new item images.
+database:
+  type: dynamodb
+  language: json
+collections:
+  orders:
+    additionalProperties: true
+    properties:
+      tenant:
+        type: S
+        required: true
+      order_no:
+        type: N
+        required: true
+      buyer: S
+      memo:
+        nullable: true
+    indexes:
+      by_buyer:
+        method: GlobalSecondaryIndex
+        keys:
+          - buyer
+          - order_no
+        $ext:
+          Projection:
+            ProjectionType: ALL
+    $ext:
+      BillingMode: PAY_PER_REQUEST
+      KeySchema:
+        - AttributeName: tenant
+          KeyType: HASH
+        - AttributeName: order_no
+          KeyType: RANGE
+streams:
+  orders:
+    description: DynamoDB Streams change log of the orders table. AWS assigns the stream label and ARN.
+    target: "#/collections/orders"
+    retention:
+      value: 24
+      unit: hours
+    delivery: exactlyOnce
+    $ext:
+      StreamViewType: NEW_AND_OLD_IMAGES

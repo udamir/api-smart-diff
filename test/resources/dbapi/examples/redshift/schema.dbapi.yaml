@@ -1,0 +1,184 @@
+dbapi: 0.1.0
+info:
+  title: Amazon Redshift
+  version: 1.0.0
+  description: Distributed order ledger with an auto-refreshed materialized summary, a scalar function, a
+    procedure, grants and default privileges. The primary key is informational and upstream ingestion
+    must guarantee uniqueness.
+database:
+  type: redshift
+  language: sql
+tables:
+  customers:
+    properties:
+      tenant_id: BIGINT
+      customer_id: BIGINT
+      display_name: VARCHAR(80)
+      email:
+        type: VARCHAR(80)
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - display_name
+      - email
+    constraints:
+      primaryKey:
+        customers_pk:
+          - tenant_id
+          - customer_id
+  orders:
+    properties:
+      tenant_id: BIGINT
+      order_id: BIGINT
+      customer_id: BIGINT
+      status_code: VARCHAR(80)
+      amount: DECIMAL(14,2)
+      memo:
+        type: VARCHAR(80)
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - customer_id
+      - status_code
+      - amount
+      - memo
+    constraints:
+      primaryKey:
+        orders_pk:
+          - tenant_id
+          - order_id
+    $ext: DISTSTYLE KEY DISTKEY (customer_id) SORTKEY (tenant_id, order_id)
+views:
+  paid_orders:
+    properties:
+      tenant_id: BIGINT
+      order_id: BIGINT
+      amount: DECIMAL(14,2)
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - amount
+    dependsOn:
+      - "#/tables/orders"
+    $query: SELECT tenant_id, order_id, amount FROM orders WHERE status_code = 'paid'
+namespaces:
+  public: {}
+  reporting: {}
+materializedViews:
+  mv_status_totals:
+    namespace: reporting
+    properties:
+      tenant_id: BIGINT
+      status_code: VARCHAR(80)
+      order_count: BIGINT
+      total_amount:
+        type: DECIMAL(38,2)
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - status_code
+      - order_count
+      - total_amount
+    dependsOn:
+      - "#/tables/orders"
+    $query: SELECT tenant_id, status_code, COUNT(*) AS order_count, SUM(amount) AS total_amount FROM
+      public.orders GROUP BY tenant_id, status_code
+    refresh: automatic
+    storage:
+      mode: owned
+      $ext: DISTSTYLE KEY DISTKEY (tenant_id) SORTKEY (tenant_id, status_code)
+functions:
+  f_cents:
+    namespace: reporting
+    parameters:
+      arg1:
+        type: DECIMAL(14,2)
+        mode: in
+        unnamed: true
+    returns: BIGINT
+    volatility: immutable
+    $body: SELECT CAST($1 * 100 AS BIGINT)
+procedures:
+  sp_close_order:
+    parameters:
+      p_tenant_id: BIGINT
+      p_order_id: BIGINT
+      p_rows:
+        type: INTEGER
+        mode: out
+    parameterOrder:
+      - p_tenant_id
+      - p_order_id
+      - p_rows
+    security: definer
+    $body:
+      language: plpgsql
+      expression: |
+        BEGIN
+          UPDATE public.orders SET status_code = 'closed'
+          WHERE tenant_id = p_tenant_id AND order_id = p_order_id AND status_code = 'paid';
+          GET DIAGNOSTICS p_rows := ROW_COUNT;
+        END;
+roles:
+  reporting_reader: {}
+  order_operator:
+    memberships:
+      - "#/roles/reporting_reader"
+grants:
+  reader_reporting_schema:
+    target: "#/namespaces/reporting"
+    grantee: "#/roles/reporting_reader"
+    privileges:
+      - USAGE
+  reader_status_totals:
+    target: "#/materializedViews/mv_status_totals"
+    grantee: "#/roles/reporting_reader"
+    privileges:
+      - SELECT
+  reader_paid_orders:
+    target: "#/views/paid_orders"
+    grantee: "#/roles/reporting_reader"
+    privileges:
+      - SELECT
+  reader_customers:
+    target: "#/tables/customers"
+    grantee: "#/roles/reporting_reader"
+    privileges:
+      - SELECT
+    columns:
+      - "#/tables/customers/properties/tenant_id"
+      - "#/tables/customers/properties/customer_id"
+      - "#/tables/customers/properties/display_name"
+  public_cents:
+    target: "#/functions/f_cents"
+    grantee:
+      principal: PUBLIC
+    privileges:
+      - EXECUTE
+    effect: revoke
+  reader_cents:
+    target: "#/functions/f_cents"
+    grantee: "#/roles/reporting_reader"
+    privileges:
+      - EXECUTE
+  operator_close_order:
+    target: "#/procedures/sp_close_order"
+    grantee: "#/roles/order_operator"
+    privileges:
+      - EXECUTE
+defaultPrivileges:
+  reader_reporting_tables:
+    scope: "#/namespaces/reporting"
+    objectKind: table
+    grantee: "#/roles/reporting_reader"
+    privileges:
+      - SELECT
+  public_functions:
+    objectKind: function
+    grantee:
+      principal: PUBLIC
+    privileges:
+      - EXECUTE
+    effect: revoke

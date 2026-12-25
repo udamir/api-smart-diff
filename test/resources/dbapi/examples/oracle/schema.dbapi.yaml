@@ -1,0 +1,286 @@
+dbapi: 0.1.0
+info:
+  title: Oracle Database 21c
+  version: 1.0.0
+  description: Sales tables, a read view with a synonym, object and nested table types, routines with a
+    package, a scheduled materialized summary, a scheduler job and role grants.
+database:
+  type: oracle
+  language: sql
+  defaultNamespace: SALES
+tables:
+  CUSTOMERS:
+    properties:
+      TENANT_ID: NUMBER(18)
+      CUSTOMER_ID: NUMBER(18)
+      DISPLAY_NAME: VARCHAR2(80 CHAR)
+      EMAIL:
+        type: VARCHAR2(80 CHAR)
+        nullable: true
+    propertyOrder:
+      - TENANT_ID
+      - CUSTOMER_ID
+      - DISPLAY_NAME
+      - EMAIL
+    constraints:
+      primaryKey:
+        CUSTOMERS_PK:
+          - TENANT_ID
+          - CUSTOMER_ID
+      unique:
+        CUSTOMER_EMAIL:
+          - TENANT_ID
+          - EMAIL
+  ORDERS:
+    properties:
+      TENANT_ID:
+        type: NUMBER(18)
+        foreignKeys:
+          ORDERS_CUSTOMER:
+            references:
+              - TENANT_ID: "#/tables/CUSTOMERS/properties/TENANT_ID"
+              - CUSTOMER_ID: "#/tables/CUSTOMERS/properties/CUSTOMER_ID"
+      ORDER_ID:
+        type: NUMBER(18)
+        defaultSequence: "#/sequences/ORDER_IDS"
+      CUSTOMER_ID: NUMBER(18)
+      STATUS_CODE: VARCHAR2(80 CHAR)
+      AMOUNT: NUMBER(14,2)
+      MEMO:
+        type: VARCHAR2(80 CHAR)
+        nullable: true
+    propertyOrder:
+      - TENANT_ID
+      - ORDER_ID
+      - CUSTOMER_ID
+      - STATUS_CODE
+      - AMOUNT
+      - MEMO
+    constraints:
+      primaryKey:
+        ORDERS_PK:
+          - TENANT_ID
+          - ORDER_ID
+      checks:
+        AMOUNT_NONNEGATIVE:
+          $check: amount >= 0
+    indexes:
+      ORDERS_CUSTOMER_IDX:
+        - TENANT_ID
+        - CUSTOMER_ID
+    triggers:
+      ORDERS_PAID_AMOUNT_GUARD:
+        timing: before
+        events:
+          - update
+        level: row
+        fields:
+          - AMOUNT
+        $when: old.status_code = 'paid'
+        $body:
+          language: plsql
+          expression: |-
+            BEGIN
+              raise_application_error(-20001, 'Paid order amounts are immutable');
+            END;
+views:
+  PAID_ORDERS:
+    properties:
+      TENANT_ID: NUMBER(18)
+      ORDER_ID: NUMBER(18)
+      AMOUNT: NUMBER(14,2)
+    propertyOrder:
+      - TENANT_ID
+      - ORDER_ID
+      - AMOUNT
+    dependsOn:
+      - "#/tables/ORDERS"
+    $query: SELECT tenant_id, order_id, amount FROM orders WHERE status_code = 'paid'
+namespaces:
+  SALES: {}
+  REPORTING: {}
+sequences:
+  ORDER_IDS:
+    start: 1000
+    increment: 1
+    cache: 50
+types:
+  ORDER_REF:
+    kind: composite
+    properties:
+      TENANT_ID: NUMBER(18)
+      ORDER_ID: NUMBER(18)
+    propertyOrder:
+      - TENANT_ID
+      - ORDER_ID
+  ORDER_REF_LIST:
+    kind: multiset
+    items:
+      type: "#/types/ORDER_REF"
+functions:
+  CUSTOMER_PAID_TOTAL:
+    parameters:
+      P_TENANT_ID: NUMBER
+      P_CUSTOMER_ID: NUMBER
+      P_STATUS:
+        type: VARCHAR2
+        mode: in
+        default: paid
+    parameterOrder:
+      - P_TENANT_ID
+      - P_CUSTOMER_ID
+      - P_STATUS
+    returns: NUMBER
+    security: definer
+    dependsOn:
+      - "#/tables/ORDERS"
+    $body:
+      language: plsql
+      expression: |-
+        v_total NUMBER;
+        BEGIN
+          SELECT NVL(SUM(amount), 0) INTO v_total FROM orders
+          WHERE tenant_id = p_tenant_id AND customer_id = p_customer_id AND status_code = p_status;
+          RETURN v_total;
+        END;
+procedures:
+  SET_ORDER_STATUS:
+    parameters:
+      P_ORDERS: "#/types/ORDER_REF_LIST"
+      P_STATUS: VARCHAR2
+      P_ROWS:
+        type: NUMBER
+        mode: out
+    parameterOrder:
+      - P_ORDERS
+      - P_STATUS
+      - P_ROWS
+    security: definer
+    dependsOn:
+      - "#/tables/ORDERS"
+    $body:
+      language: plsql
+      expression: |-
+        BEGIN
+          UPDATE orders o SET o.status_code = p_status
+          WHERE (o.tenant_id, o.order_id) IN (SELECT r.tenant_id, r.order_id FROM TABLE(p_orders) r);
+          p_rows := SQL%ROWCOUNT;
+        END;
+materializedViews:
+  CUSTOMER_TOTALS:
+    namespace: REPORTING
+    properties:
+      TENANT_ID: NUMBER(18)
+      CUSTOMER_ID: NUMBER(18)
+      PAID_TOTAL: NUMBER
+      ORDER_COUNT: NUMBER
+    propertyOrder:
+      - TENANT_ID
+      - CUSTOMER_ID
+      - PAID_TOTAL
+      - ORDER_COUNT
+    dependsOn:
+      - "#/tables/ORDERS"
+      - "#/grants/REPORTING_ORDERS"
+    $query: |-
+      SELECT tenant_id, customer_id, SUM(amount) AS paid_total, COUNT(*) AS order_count
+      FROM sales.orders WHERE status_code = 'paid'
+      GROUP BY tenant_id, customer_id
+    refresh:
+      mode: scheduled
+      $schedule: START WITH SYSDATE NEXT SYSDATE + 1/24
+      $ext: COMPLETE
+jobs:
+  PURGE_CANCELLED_ORDERS:
+    $schedule:
+      language: ical
+      expression: FREQ=DAILY;BYHOUR=2;BYMINUTE=0
+    state: enabled
+    dependsOn:
+      - "#/extensions/packageBodies/ORDER_API"
+    $body:
+      language: plsql
+      expression: |-
+        BEGIN
+          order_api.purge_cancelled;
+        END;
+roles:
+  SALES_READER: {}
+  SALES_WRITER:
+    memberships:
+      - "#/roles/SALES_READER"
+grants:
+  REPORTING_ORDERS:
+    target: "#/tables/ORDERS"
+    grantee:
+      principal: REPORTING
+    privileges:
+      - SELECT
+  READER_CUSTOMERS:
+    target: "#/tables/CUSTOMERS"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - SELECT
+  READER_PAID_ORDERS:
+    target: "#/views/PAID_ORDERS"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - SELECT
+  READER_CUSTOMER_TOTALS:
+    target: "#/materializedViews/CUSTOMER_TOTALS"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - SELECT
+  READER_PAID_TOTAL:
+    target: "#/functions/CUSTOMER_PAID_TOTAL"
+    grantee: "#/roles/SALES_READER"
+    privileges:
+      - EXECUTE
+  WRITER_ORDERS:
+    target: "#/tables/ORDERS"
+    grantee: "#/roles/SALES_WRITER"
+    privileges:
+      - INSERT
+      - UPDATE
+  WRITER_ORDER_REF_LIST:
+    target: "#/types/ORDER_REF_LIST"
+    grantee: "#/roles/SALES_WRITER"
+    privileges:
+      - EXECUTE
+  WRITER_SET_STATUS:
+    target: "#/procedures/SET_ORDER_STATUS"
+    grantee: "#/roles/SALES_WRITER"
+    privileges:
+      - EXECUTE
+  WRITER_ORDER_API:
+    target: "#/extensions/packages/ORDER_API"
+    grantee: "#/roles/SALES_WRITER"
+    privileges:
+      - EXECUTE
+extensions:
+  packages:
+    ORDER_API:
+      dependsOn:
+        - "#/tables/ORDERS"
+      $definition: |-
+        CREATE OR REPLACE PACKAGE order_api AUTHID DEFINER AS
+          PROCEDURE purge_cancelled(p_tenant_id IN NUMBER DEFAULT NULL);
+        END order_api;
+  packageBodies:
+    ORDER_API:
+      dependsOn:
+        - "#/extensions/packages/ORDER_API"
+        - "#/tables/ORDERS"
+      $definition: |-
+        CREATE OR REPLACE PACKAGE BODY order_api AS
+          PROCEDURE purge_cancelled(p_tenant_id IN NUMBER DEFAULT NULL) IS
+          BEGIN
+            DELETE FROM orders
+            WHERE status_code = 'cancelled' AND (p_tenant_id IS NULL OR tenant_id = p_tenant_id);
+          END purge_cancelled;
+        END order_api;
+  synonyms:
+    RECEIPTS:
+      dependsOn:
+        - "#/views/PAID_ORDERS"
+      $definition: CREATE SYNONYM receipts FOR paid_orders

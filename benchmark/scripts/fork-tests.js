@@ -2,7 +2,7 @@
 // Runs the selected fork test files against build/fork-4.0.1 (see fork-tests/jest.config.js), one jest run per API
 // type, and writes the jest JSON report to results/<type>/fork-jest.json. The fork has no AsyncAPI test file in the
 // selection, so the AsyncAPI type is skipped.
-//   node scripts/fork-tests.js [--type=openapi|graphql|asyncapi|grpc] [--dry-run]
+//   node scripts/fork-tests.js [--type=openapi|graphql|asyncapi|grpc|dbapi] [--dry-run]
 const { spawnSync } = require("node:child_process")
 const fs = require("node:fs")
 const path = require("node:path")
@@ -25,6 +25,9 @@ const FILES = {
   asyncapi: [],
   // the fork has no Protocol Buffers support
   grpc: [],
+  // the fork's DDL tests need @netcracker/qubership-apihub-ddlapi (GitHub Packages only, stubbed here), and its DDL
+  // engine does not take DBAPI documents
+  dbapi: [],
 }
 
 for (const type of TY.parseTypes()) {

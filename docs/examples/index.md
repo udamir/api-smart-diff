@@ -380,6 +380,59 @@ Each editor holds two files: a `// file: <path>` line starts a new file. A `json
 | `WIRE` | 3 annotation |
 
 
+## Database schemas (DBAPI)
+
+Database schemas are compared in their [DBAPI](/guide/dbapi) 0.1 encoding: tables, columns, indexes, enums and the other declarations of one database, with the provider named in `database.type`. Every change is rated for the applications that read the data, and a change that can lose data is at least risky. Compact and expanded declarations compare as equal.
+
+### Column types widened, narrowed and respelled
+
+Types are compared with a model of the provider, so `int4` and `integer` are one type and give no diff. `integer` to `bigint` is widened: every stored value still fits, non-breaking. `varchar(100)` to `varchar(50)` is narrowed: longer values are truncated or rejected, risky. `timestamp` to `timestamp with time zone` is another type family, breaking for readers. Setting NOT NULL on `note` is risky (existing NULLs must be filled), and the table description is an annotation.
+
+<ClientOnly>
+  <DiffExample id="dbapi-postgresql-types" />
+</ClientOnly>
+
+### Table renamed by id, column renamed by its definition
+
+`orders` and `purchases` have the same `id`, so the table change is one breaking `rename` (reads by the old name fail), and its definition is still compared. The foreign key of `order_lines` follows the rename, so it is unchanged. The column `email` has no `id`, but `email_address` is the only identical definition among the added columns, so it is a rename too.
+
+<ClientOnly>
+  <DiffExample id="dbapi-renames" />
+</ClientOnly>
+
+### Enum label removed, reported at every column that uses it
+
+Removing the label `cancelled` is risky: rows that hold it must be changed before the change can be applied. The change is reported at the enum and again at each column that uses it, written in the compact form (`state`, `new_state`) or as a descriptor (`old_state`).
+
+<ClientOnly>
+  <DiffExample id="dbapi-enum-usages" />
+</ClientOnly>
+
+### ClickHouse: wrappers and a TTL delete rule
+
+`UInt32` to `UInt64` is widened, non-breaking. `LowCardinality(String)` only changes the storage encoding, and `Nullable(String)` with `nullable: true` is one nullability change: both non-breaking. The new lifecycle rule deletes rows after a year, so adding it is risky (data loss).
+
+<ClientOnly>
+  <DiffExample id="dbapi-clickhouse" />
+</ClientOnly>
+
+### MongoDB: field removed, validator tightened, TTL shortened
+
+A removed field is breaking: readers get nothing for it. `int` to `long` is widened in the integer family. A `required` item added to the validator is non-breaking: the validator applies to later writes, existing documents stay readable. The TTL index now deletes documents after an hour instead of a day, risky.
+
+<ClientOnly>
+  <DiffExample id="dbapi-mongodb" />
+</ClientOnly>
+
+### Redis: hash field removed, expiry shortened
+
+Durations are compared in one unit: `1 hours` to `60 minutes` on `Session` is the same expiry and gives no diff, while `1800 seconds` to `10 minutes` on `Cart` expires keys sooner, risky. The removed hash field `coupon` is breaking: reads of it get nil.
+
+<ClientOnly>
+  <DiffExample id="dbapi-redis" />
+</ClientOnly>
+
+
 ## Custom rules
 
 The built-in rule sets can be extended through the options; the options of these examples are shown under the editors.

@@ -1,0 +1,18 @@
+dbapi: 0.1.0
+info:
+  title: Datomic
+  version: 1.0.0
+  description: Native attribute schema transactions with an identity attribute.
+database:
+  type: datomic
+  language: edn
+extensions:
+  attributes:
+    :order/id:
+      $definition: "{:db/ident :order/id :db/valueType :db.type/string :db/cardinality :db.cardinality/one
+        :db/unique :db.unique/identity}"
+    :order/buyer:
+      $definition: "{:db/ident :order/buyer :db/valueType :db.type/string :db/cardinality :db.cardinality/one
+        :db/index true}"
+    :order/tags:
+      $definition: "{:db/ident :order/tags :db/valueType :db.type/keyword :db/cardinality :db.cardinality/many}"

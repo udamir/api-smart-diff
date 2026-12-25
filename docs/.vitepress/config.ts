@@ -12,6 +12,7 @@ const GUIDE = {
     { text: "Usage", link: "/guide/usage" },
     { text: "Specifications and engines", link: "/guide/engines" },
     { text: "Protocol Buffers (ProtoApi)", link: "/guide/protoapi" },
+    { text: "Database schemas (DBAPI)", link: "/guide/dbapi" },
     { text: "Options", link: "/guide/options" },
     { text: "Result", link: "/guide/result" },
   ],
@@ -63,7 +64,7 @@ const TOOLS = {
 export default defineConfig({
   title: "api-smart-diff",
   description:
-    "Compare OpenAPI, AsyncAPI, JSON Schema, GraphQL (GraphApi) and Protocol Buffers (ProtoApi) documents: diffs, a merged document with change metadata, breaking-change classification and human-readable descriptions.",
+    "Compare OpenAPI, AsyncAPI, JSON Schema, GraphQL (GraphApi), Protocol Buffers (ProtoApi) and database schema (DBAPI) documents: diffs, a merged document with change metadata, breaking-change classification and human-readable descriptions.",
   // served from https://udamir.github.io/api-smart-diff/
   base: "/api-smart-diff/",
   cleanUrls: true,

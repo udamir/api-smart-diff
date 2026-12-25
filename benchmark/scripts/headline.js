@@ -60,7 +60,7 @@ if (process.argv.includes("--publish")) {
   const doc = [
     "# api-smart-diff benchmark: 1.0.6 vs 2.0.0 headline",
     "",
-    "The table of the Performance section of the documentation, re-measured by `npm run headline` ([README](../README.md)): the published api-smart-diff 1.0.6 package against the repository build, one fresh process per cell, 20 warm-up calls (fewer when they would exceed 60 s), minimum of 7 to 11 timed calls, documents parsed outside the timing. The full comparison with the other tools is in the [overview](README.md).",
+    "The table of the Performance section of the documentation, re-measured by `pnpm run headline` ([README](../README.md)): the published api-smart-diff 1.0.6 package against the repository build, one fresh process per cell, 20 warm-up calls (fewer when they would exceed 60 s), minimum of 7 to 11 timed calls, documents parsed outside the timing. The full comparison with the other tools is in the [overview](README.md).",
     "",
     ...lines,
   ]

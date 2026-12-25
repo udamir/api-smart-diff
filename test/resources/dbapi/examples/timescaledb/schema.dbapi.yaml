@@ -1,0 +1,169 @@
+dbapi: 0.1.0
+info:
+  title: TimescaleDB
+  version: 1.0.0
+  description: Sensor series with a descending timestamp index, a one-day range dimension, an interval
+    rollup, routines and a scheduled job. Requires installed TimescaleDB with by_range support.
+database:
+  type: timescaledb
+  language: sql
+  defaultNamespace: public
+tables:
+  readings:
+    properties:
+      sensor: text
+      observed: timestamptz
+      reading: double precision
+    propertyOrder:
+      - sensor
+      - observed
+      - reading
+    constraints:
+      primaryKey:
+        - sensor
+        - observed
+    indexes:
+      latest:
+        keys:
+          - sensor
+          - field: observed
+            direction: desc
+  sensor_status:
+    properties:
+      sensor:
+        type: text
+        primaryKey: true
+      last_seen:
+        type: timestamptz
+        nullable: true
+      silent:
+        type: boolean
+        default: false
+    propertyOrder:
+      - sensor
+      - last_seen
+      - silent
+extensions:
+  hypertables:
+    Series:
+      target: "#/tables/readings"
+      $definition: SELECT create_hypertable('public.readings', by_range('observed', INTERVAL '1 day'),
+        create_default_indexes => FALSE)
+views:
+  hourly:
+    properties:
+      sensor: text
+      bucket: timestamptz
+      mean:
+        type: double precision
+        nullable: true
+    propertyOrder:
+      - sensor
+      - bucket
+      - mean
+    $query: SELECT sensor, time_bucket(INTERVAL '1 hour', observed) AS bucket, avg(reading) AS mean FROM
+      public.readings GROUP BY sensor, bucket
+    dependsOn:
+      - "#/tables/readings"
+      - "#/extensions/hypertables/Series"
+materializedViews:
+  daily:
+    namespace: analytics
+    properties:
+      sensor: text
+      bucket: timestamptz
+      mean:
+        type: double precision
+        nullable: true
+      low:
+        type: double precision
+        nullable: true
+      high:
+        type: double precision
+        nullable: true
+      samples: bigint
+    propertyOrder:
+      - sensor
+      - bucket
+      - mean
+      - low
+      - high
+      - samples
+    $query: SELECT sensor, time_bucket(INTERVAL '1 day', observed) AS bucket, avg(reading) AS mean,
+      min(reading) AS low, max(reading) AS high, count(*) AS samples FROM public.readings GROUP BY
+      sensor, bucket
+    dependsOn:
+      - "#/tables/readings"
+      - "#/extensions/hypertables/Series"
+    refresh:
+      mode: scheduled
+      schedule:
+        value: 1
+        unit: hours
+      $ext: start_offset => INTERVAL '3 days', end_offset => INTERVAL '1 hour'
+    withData: false
+    $ext: WITH (timescaledb.continuous, timescaledb.materialized_only = false)
+functions:
+  last_reading:
+    namespace: analytics
+    parameters:
+      p_sensor: text
+    returns:
+      type: double precision
+      nullable: true
+      cardinality: one
+    volatility: stable
+    security: invoker
+    $body: SELECT last(reading, observed) FROM public.readings WHERE sensor = p_sensor
+  is_silent:
+    namespace: analytics
+    parameters:
+      p_last_seen: timestamptz
+      p_threshold:
+        type: interval
+        mode: in
+        $default: INTERVAL '15 minutes'
+    parameterOrder:
+      - p_last_seen
+      - p_threshold
+    returns: boolean
+    volatility: stable
+    security: invoker
+    $body: SELECT p_last_seen IS NULL OR p_last_seen < now() - p_threshold
+procedures:
+  mark_silent_sensors:
+    namespace: analytics
+    parameters:
+      job_id: integer
+      config: jsonb
+    parameterOrder:
+      - job_id
+      - config
+    security: invoker
+    $body:
+      language: plpgsql
+      expression: |
+        BEGIN
+          INSERT INTO public.sensor_status (sensor, last_seen, silent)
+          SELECT sensor, max(observed), FALSE
+          FROM public.readings
+          WHERE observed > now() - INTERVAL '1 day'
+          GROUP BY sensor
+          ON CONFLICT (sensor) DO UPDATE SET last_seen = EXCLUDED.last_seen;
+          UPDATE public.sensor_status
+          SET silent = analytics.is_silent(last_seen, COALESCE((config->>'threshold')::interval, INTERVAL '15 minutes'));
+        END;
+jobs:
+  silent_sensor_scan:
+    dependsOn:
+      - "#/tables/sensor_status"
+    schedule:
+      value: 5
+      unit: minutes
+    state: enabled
+    routine: "#/procedures/mark_silent_sensors"
+    config:
+      threshold: 15 minutes
+namespaces:
+  public: {}
+  analytics: {}

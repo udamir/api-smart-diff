@@ -4,7 +4,7 @@
 // equivalent" = median(run) - median(no-op). The cost of writing the inputs (JSON.stringify + writeFileSync of both
 // documents) is measured separately per fixture. Peak RSS comes from one extra run under /usr/bin/time -l.
 // Written to results/<type>/cli.json (with that type's own no-op baseline); types no CLI accepts (GraphQL) are skipped.
-//   node scripts/cli.js [--type=openapi|graphql|asyncapi|grpc] [--fixtures a,b] [--tools oasdiff] [--quick]
+//   node scripts/cli.js [--type=openapi|graphql|asyncapi|grpc|dbapi] [--fixtures a,b] [--tools oasdiff] [--quick]
 // grpc: buf breaking per category on the `.proto` trees; its no-op baseline compares a one-message tree with itself.
 //   (--quick = 2 warm-up runs; --dry-run: list the cells, run and write nothing)
 const fs = require("node:fs")

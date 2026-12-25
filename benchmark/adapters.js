@@ -416,6 +416,18 @@ for (const a of all) {
   a.supports = (fx) => (fx.family === "protoapi" ? "no ProtoApi support" : supports(fx))
 }
 
+// DBAPI (type dbapi): only the repository build has a DBAPI engine. api-smart-diff 1.0.6 would compare a DBAPI
+// document as a JSON Schema; the fork's DDL engine compares `ddlapi-1.0` documents built from SQL DDL by
+// @netcracker/qubership-apihub-ddlapi (GitHub Packages only, stubbed here, stubs/ddlapi.js), not DBAPI documents, so
+// it has no input in common with this type. The structural floors diff the DBAPI documents.
+const DBAPI_ROWS = new Set(["asd-2.0.0", "asd-2.0.0-normalized"])
+for (const a of all) {
+  if (DBAPI_ROWS.has(a.id) || a.family === "floor") continue
+  const supports = a.supports
+  const reason = a.family === "fork" ? "no DBAPI support (the fork's DDL engine takes ddlapi documents built from SQL by a non-public parser)" : "no DBAPI support"
+  a.supports = (fx) => (fx.family === "dbapi" ? reason : supports(fx))
+}
+
 const get = (id) => {
   const a = all.find((x) => x.id === id)
   if (!a) throw new Error(`unknown adapter ${id}`)

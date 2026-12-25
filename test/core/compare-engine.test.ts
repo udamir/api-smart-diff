@@ -455,3 +455,185 @@ describe("A1.16 unchanged `$ref` targets compared once (P10)", () => {
     ])
   })
 })
+
+// D-18: a root rule `stringReference(key, value)` names a string that points at a declaration. An equal string pair
+// whose pointer targets changed is not an unchanged subtree, so the walk reaches it (the same check as for `$ref`)
+describe("T-83 stringReference hook (D-18)", () => {
+  const walked: string[] = []
+  const record: CompareRules = {
+    $: allBreaking,
+    compare: (ctx) => {
+      walked.push(ctx.before.path.join("/"))
+      return undefined
+    },
+  }
+  const calls: Array<[string | number, unknown]> = []
+  // spread, not a literal property: the rule field is added to `CompareRule` by this phase
+  const hook = {
+    stringReference: (key: string | number, value: string) => {
+      calls.push([key, value])
+      return value.startsWith("#/enums/") ? value : undefined
+    },
+  }
+  const rulesOf = (withHook: boolean): CompareRules => ({
+    ...(withHook ? hook : {}),
+    $: allBreaking,
+    "/enums": { "/*": { $: allBreaking, "/**": { $: allBreaking } } },
+    "/tables": { "/*": record },
+  })
+  const doc = (labels: string[]) => ({
+    enums: { e: labels, other: ["x"] },
+    tables: {
+      // the pointer is held under keys other than `type`: a compact column, a nested `items`
+      compact: { state: "#/enums/e", n: 1 },
+      nested: { columns: { c: { items: "#/enums/e" } } },
+      // pointers to an unchanged target and a string that is no pointer
+      unrelated: { state: "#/enums/other" },
+      plain: { state: "paid", note: "see #/enums/e" },
+    },
+  })
+  const before = doc(["new", "paid"])
+  const after = doc(["new", "paid", "refunded"])
+
+  beforeEach(() => {
+    walked.length = 0
+    calls.length = 0
+  })
+
+  it("T-83 with the hook, an equal subtree pointing at a changed target is walked, under any key", () => {
+    const { diffs } = compare(before, after, { rules: rulesOf(true) })
+    expect(diffs.map((d) => d.path.join("/"))).toEqual(["enums/e/2"])
+    expect(walked.sort()).toEqual(["tables/compact", "tables/nested"])
+  })
+
+  it("T-83 with the hook, a pointer to an unchanged target and a string that is no pointer stay skipped", () => {
+    compare(before, after, { rules: rulesOf(true) })
+    expect(walked).not.toContain("tables/unrelated")
+    expect(walked).not.toContain("tables/plain")
+  })
+
+  it("T-83 without the hook the same pair is skipped", () => {
+    const { diffs } = compare(before, after, { rules: rulesOf(false) })
+    expect(diffs.map((d) => d.path.join("/"))).toEqual(["enums/e/2"])
+    expect(walked).toEqual([])
+  })
+
+  it("T-83 the hook is asked with the key and a string value, never a non-string", () => {
+    compare(before, after, { rules: rulesOf(true) })
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.every(([, value]) => typeof value === "string")).toBe(true)
+    expect(calls.some(([key, value]) => key === "state" && value === "#/enums/e")).toBe(true)
+    expect(calls.some(([key, value]) => key === "items" && value === "#/enums/e")).toBe(true)
+  })
+
+  it("T-83 an OpenAPI pair (no hook) is compared as before: a pointer-like string does not trigger a walk", () => {
+    const oas = (description: string) => ({
+      openapi: "3.1.0",
+      info: { title: "t", version: "1" },
+      paths: {
+        "/a": { get: { description: "#/enums/e", responses: { "200": { description: "ok" } } } },
+        "/b": { get: { responses: { "200": { description } } } },
+      },
+    })
+    const result = apiCompare(oas("one"), oas("two"), { metaKey })
+    expect(result.diffs.map((d) => `${d.action} ${d.path.join("/")}`)).toEqual([
+      "replace paths//b/get/responses/200/description",
+    ])
+    const walkedAll = apiCompare(oas("one"), oas("two"), { metaKey, compareUnchanged: true })
+    expect(JSON.parse(JSON.stringify(result.diffs))).toEqual(JSON.parse(JSON.stringify(walkedAll.diffs)))
+  })
+})
+
+// D-18 edge cases: pointers that end at a pointer string (a compact domain `d: "#/enums/e"`), cycles, missing targets
+// and lists holding pointers
+describe("T-83 stringReference hook: chains, cycles, missing targets, lists (D-18)", () => {
+  const walked: string[] = []
+  const prefixes = ["#/enums/", "#/domains/"]
+  const rules = {
+    stringReference: (_key: string | number, value: string) =>
+      prefixes.some((prefix) => value.startsWith(prefix)) ? value : undefined,
+    $: allBreaking,
+    "/enums": { "/**": { $: allBreaking } },
+    "/domains": { "/**": { $: allBreaking } },
+    "/tables": {
+      "/*": {
+        $: allBreaking,
+        compare: (ctx) => {
+          walked.push(ctx.before.path.join("/"))
+          return undefined
+        },
+      },
+    },
+  } as CompareRules
+  const run = (before: unknown, after: unknown) => {
+    walked.length = 0
+    const { diffs } = compare(before, after, { rules })
+    return { diffs: diffs.map((d) => `${d.action} ${d.path.join("/")}`), walked: [...walked].sort() }
+  }
+
+  it("T-83 a pointer to a compact domain whose own pointer target changed is walked", () => {
+    const doc = (labels: string[]) => ({
+      enums: { e: labels, f: ["x"] },
+      domains: { d: "#/enums/e", other: "#/enums/f" },
+      tables: { t: { c: "#/domains/d" }, u: { c: "#/domains/other" } },
+    })
+    expect(run(doc(["a"]), doc(["a", "b"]))).toEqual({ diffs: ["add enums/e/1"], walked: ["tables/t"] })
+  })
+
+  it("T-83 a chain of compact domains ending at a changed enum is walked; an unchanged chain is skipped", () => {
+    const doc = (labels: string[]) => ({
+      enums: { e: labels },
+      domains: { a: "#/domains/b", b: "#/domains/c", c: "#/enums/e" },
+      tables: { t: { c: "#/domains/a" } },
+    })
+    expect(run(doc(["a"]), doc(["a", "b"]))).toEqual({ diffs: ["add enums/e/1"], walked: ["tables/t"] })
+    expect(run(doc(["a"]), doc(["a"]))).toEqual({ diffs: [], walked: [] })
+  })
+
+  it("T-83 a cycle of compact domains ends and is skipped when unchanged", () => {
+    const doc = () => ({
+      domains: { a: "#/domains/b", b: "#/domains/a", self: "#/domains/self" },
+      tables: { t: { c: "#/domains/a" }, s: { c: "#/domains/self" } },
+    })
+    expect(run(doc(), doc())).toEqual({ diffs: [], walked: [] })
+  })
+
+  it("T-83 a cycle through object domains is skipped when unchanged and walked when one member changed", () => {
+    const doc = (extra: object = {}) => ({
+      domains: { a: { type: "#/domains/b" }, b: { type: "#/domains/a", ...extra } },
+      tables: { t: { c: "#/domains/a" } },
+    })
+    expect(run(doc(), doc())).toEqual({ diffs: [], walked: [] })
+    expect(run(doc(), doc({ nullable: true }))).toEqual({ diffs: ["add domains/b/nullable"], walked: ["tables/t"] })
+  })
+
+  it("T-83 a pointer whose target is missing is walked without an error, also when the target is a compact domain", () => {
+    const missing = { tables: { t: { c: "#/enums/gone" } } }
+    expect(run(missing, structuredClone(missing))).toEqual({ diffs: [], walked: ["tables/t"] })
+    const missingAtEnd = { domains: { d: "#/enums/gone" }, tables: { t: { c: "#/domains/d" } } }
+    expect(run(missingAtEnd, structuredClone(missingAtEnd))).toEqual({ diffs: [], walked: ["tables/t"] })
+    const added = (enums: object) => ({ enums, tables: { t: { c: "#/enums/e" } } })
+    expect(run(added({}), added({ e: ["a"] }))).toEqual({ diffs: ["add enums/e"], walked: ["tables/t"] })
+  })
+
+  it("T-83 a list holding the pointer on one side only is walked", () => {
+    const enums = { e: ["a"] }
+    expect(run({ enums, tables: { t: { c: ["#/enums/e"] } } }, { enums, tables: { t: { c: "#/enums/e" } } })).toEqual({
+      diffs: ["replace tables/t/c"],
+      walked: ["tables/t"],
+    })
+  })
+
+  it("T-83 lists of pointers of differing length are walked", () => {
+    const enums = { e: ["a"] }
+    expect(
+      run({ enums, tables: { t: { c: ["#/enums/e"] } } }, { enums, tables: { t: { c: ["#/enums/e", "#/enums/e"] } } }),
+    ).toEqual({ diffs: ["add tables/t/c/1"], walked: ["tables/t"] })
+  })
+
+  it("T-83 an equal list of pointers is walked when a target changed and skipped when none did", () => {
+    const doc = (labels: string[]) => ({ enums: { e: labels }, tables: { t: { c: ["#/enums/e", "k"] } } })
+    expect(run(doc(["a"]), doc(["a", "b"]))).toEqual({ diffs: ["add enums/e/1"], walked: ["tables/t"] })
+    expect(run(doc(["a"]), doc(["a"]))).toEqual({ diffs: [], walked: [] })
+  })
+})

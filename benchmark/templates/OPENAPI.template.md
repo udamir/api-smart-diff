@@ -1,6 +1,6 @@
 # OpenAPI benchmark: api-smart-diff vs the Netcracker fork vs OpenAPI and JSON Schema diff tools
 
-Part of the api-smart-diff benchmark; the [overview](README.md) holds the shared methodology (timing, heap, quality metrics, classification vocabularies), the feature matrix, bundle sizes and the fork build validation. This report covers the OpenAPI fixtures (petstore 3.0 / 3.1 / 3.2, the GitHub REST description, synthetic scaling and direction fixtures, identical documents) and the JSON Schema fixtures (OpenAPI schemas are JSON Schema, so json-schema-diff and the stand-alone JSON Schema sets belong here). Run with `npm run bench:openapi` and render with `npm run report` ([README](../README.md)).
+Part of the api-smart-diff benchmark; the [overview](README.md) holds the shared methodology (timing, heap, quality metrics, classification vocabularies), the feature matrix, bundle sizes and the fork build validation. This report covers the OpenAPI fixtures (petstore 3.0 / 3.1 / 3.2, the GitHub REST description, synthetic scaling and direction fixtures, identical documents) and the JSON Schema fixtures (OpenAPI schemas are JSON Schema, so json-schema-diff and the stand-alone JSON Schema sets belong here). Run with `pnpm run bench:openapi` and render with `pnpm run report` ([README](../README.md)).
 
 {{note_openapi}}
 

@@ -1,0 +1,32 @@
+dbapi: 0.1.0
+info:
+  title: PocketBase
+  version: 1.0.0
+  description: Base collection with text and number fields, authenticated read access and a unique SKU index.
+database:
+  type: pocketbase
+  language: json
+collections:
+  products:
+    systemFields:
+      id: {}
+    properties:
+      sku:
+        type: text
+        required: true
+      price:
+        type: number
+        $ext:
+          min: 0
+    indexes:
+      sku_unique:
+        keys:
+          - sku
+        unique: true
+    $ext:
+      type: base
+      listRule: '@request.auth.id != ""'
+      viewRule: '@request.auth.id != ""'
+      createRule: null
+      updateRule: null
+      deleteRule: null

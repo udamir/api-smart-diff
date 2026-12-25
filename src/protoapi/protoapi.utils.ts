@@ -14,8 +14,9 @@ const asObject = (value: unknown): Obj | undefined => (isObject(value) && !Array
 
 // ---- scalar positions
 
-/** The protobuf integer scalar types. */
-export const PROTO_INTEGER_TYPES: ReadonlySet<string> = new Set([
+// the type lists are plain arrays and the sets are built by calls marked pure (no spread of a set at module level), so
+// bundles without ProtoApi drop them
+const INTEGER_NAMES = [
   "int32",
   "int64",
   "uint32",
@@ -26,19 +27,24 @@ export const PROTO_INTEGER_TYPES: ReadonlySet<string> = new Set([
   "fixed64",
   "sfixed32",
   "sfixed64",
-])
+]
+const FLOAT_NAMES = ["float", "double"]
+
+/** The protobuf integer scalar types. */
+export const PROTO_INTEGER_TYPES: ReadonlySet<string> = /*#__PURE__*/ new Set(INTEGER_NAMES)
 
 /** The protobuf floating-point scalar types. */
-export const PROTO_FLOAT_TYPES: ReadonlySet<string> = new Set(["float", "double"])
+export const PROTO_FLOAT_TYPES: ReadonlySet<string> = /*#__PURE__*/ new Set(FLOAT_NAMES)
+
+/** The protobuf numeric scalar types: the integer and the floating-point types. */
+export const PROTO_NUMBER_TYPES: ReadonlySet<string> = /*#__PURE__*/ new Set(
+  /*#__PURE__*/ INTEGER_NAMES.concat(FLOAT_NAMES),
+)
 
 /** Every protobuf scalar type. */
-export const PROTO_SCALAR_TYPES: ReadonlySet<string> = new Set([
-  ...PROTO_INTEGER_TYPES,
-  ...PROTO_FLOAT_TYPES,
-  "bool",
-  "string",
-  "bytes",
-])
+export const PROTO_SCALAR_TYPES: ReadonlySet<string> = /*#__PURE__*/ new Set(
+  /*#__PURE__*/ INTEGER_NAMES.concat(FLOAT_NAMES, ["bool", "string", "bytes"]),
+)
 
 /**
  * The protobuf scalar type of a scalar position (a field, `items`, `propertyNames`, `additionalProperties`): ProtoApi

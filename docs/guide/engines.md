@@ -9,6 +9,7 @@
 | [JSON Schema](https://json-schema.org/) | draft-04, draft-06, draft-07, 2020-12 | `compareJsonSchema` |
 | GraphQL via [GraphApi](https://github.com/udamir/graphapi) | `graphapi: "1.0"`, converted from SDL with gqlapi 0.6 or later | `compareGraphApi` |
 | gRPC / Protocol Buffers via [ProtoApi](https://github.com/udamir/protoapi) | `protoapi: "0.1"`, built from `.proto` sources with protoapi | `compareProtoApi` |
+| Database schemas via DBAPI | `dbapi: "0.1.x"` | `compareDbApi` |
 | Swagger 2.0 | not supported | `UnsupportedSpecError` — convert to OpenAPI 3 first |
 
 ## Detection
@@ -21,6 +22,7 @@
 | `asyncapi: 2.x` or `3.x` | `compareAsyncApi` |
 | `graphapi: 1.x` (`0.x` throws `UnsupportedSpecError`) | `compareGraphApi` |
 | `protoapi: 0.x` | `compareProtoApi` |
+| `dbapi: 0.1.x` (another version throws `UnsupportedSpecError`) | `compareDbApi` |
 | none of them | `compareJsonSchema` |
 
 ```ts
@@ -30,11 +32,11 @@ detectSpec({ openapi: "3.1.0" }) // { engine: "openapi", version: "3.1.0" }
 detectSpec({ type: "object" }) // { engine: "jsonschema" }
 ```
 
-`options.engine` (`"openapi"`, `"asyncapi"`, `"graphapi"`, `"protoapi"` or `"jsonschema"`) skips the detection, for example to compare a recognized document as a plain JSON value tree with the JSON Schema engine.
+`options.engine` (`"openapi"`, `"asyncapi"`, `"graphapi"`, `"protoapi"`, `"dbapi"` or `"jsonschema"`) skips the detection, for example to compare a recognized document as a plain JSON value tree with the JSON Schema engine.
 
 ### Unsupported documents
 
-A recognized but unsupported document throws `UnsupportedSpecError` instead of being compared as plain JSON: Swagger 2, OpenAPI 4 or later, AsyncAPI 1.x or 4+, GraphApi 0.1.2 (or any GraphApi version other than 1.x), an unknown ProtoApi version, two documents of different specifications, and AsyncAPI 2.x against 3.0. The error carries the versions it found:
+A recognized but unsupported document throws `UnsupportedSpecError` instead of being compared as plain JSON: Swagger 2, OpenAPI 4 or later, AsyncAPI 1.x or 4+, GraphApi 0.1.2 (or any GraphApi version other than 1.x), an unknown ProtoApi version, a DBAPI version other than 0.1.x, two databases of different providers (a PostgreSQL document against a MongoDB one), two documents of different specifications, and AsyncAPI 2.x against 3.0. The error carries the versions it found:
 
 ```ts
 import { apiCompare, UnsupportedSpecError } from "api-smart-diff"
@@ -104,6 +106,14 @@ compareProtoApi(before, after, options?: ProtoApiCompareOptions)
 ```
 
 Protocol Buffers APIs are compared in their [ProtoApi](https://github.com/udamir/protoapi) encoding: build both sides from `.proto` sources with the separate package protoapi — `buildFromProto(files, { imports: "user" })`, the same protoapi version and options for both — and compare the documents. Four compatibility levels named after buf's breaking categories (`options.compatibility`: `FILE`, `PACKAGE`, `WIRE_JSON`, `WIRE`) decide which clients a change is judged for. rpc requests are classified like requests (`request` scope), responses like responses (`response`), messages and enums by the rpcs that use them (`components`). Fields and enum values are paired by number, files by the declarations they hold; validation rules (protovalidate, `google.api.field_behavior`) are compared as JSON Schema keywords; descriptions read in protobuf terms with `.proto` literals. Extra options: `compatibility`, `files`, `optionRules`. See [Protocol Buffers](./protoapi).
+
+## Database schemas (DBAPI 0.1)
+
+```ts
+compareDbApi(before, after, options?: DbApiCompareOptions)
+```
+
+Database schemas are compared in their DBAPI 0.1 encoding: tables, columns, indexes, constraints, enums, domains, views and the other declarations of one database, with the provider named in `database.type`. Compact and expanded writings of a declaration compare as equal, and `merged` keeps each declaration as it is written (`merged: "normalized"` gives the expanded form). Types are compared with a model of the provider (PostgreSQL, ClickHouse, MongoDB, Redis; a generic model for the others), declarations are paired by `id`, key or physical name, and every change is rated for the applications that read the data, with any change that can lose data at least risky. Extra option: `merged`. See [Database schemas (DBAPI)](./dbapi).
 
 ## Calling an engine directly
 

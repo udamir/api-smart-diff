@@ -2,7 +2,7 @@
 // Quick mode: a smoke run of every step of every type on a few small fixtures (2 warm-ups, the first variants of each
 // compat family of the corpus), written to .work/quick/ so that the committed reports in results/ stay untouched.
 // Takes a few minutes; the numbers are not comparable with a full run.
-//   node scripts/quick.js [--type=openapi,graphql,asyncapi,grpc] [--no-fork-tests]
+//   node scripts/quick.js [--type=openapi,graphql,asyncapi,grpc,dbapi] [--no-fork-tests]
 // Results: .work/quick/results/<type>/*.json, reports: .work/quick/reports/*.md
 const { spawnSync } = require("node:child_process")
 const path = require("node:path")
@@ -19,6 +19,7 @@ const FIXTURES = {
   graphql: ["gql-repo-pair"],
   asyncapi: ["aa2-events", "aa3-events", "aa2-identical", "aa3-identical"],
   grpc: ["grpc-shop", "grpc-shop-identical", "grpc-poc-170"],
+  dbapi: ["dbapi-pg-500", "dbapi-pg-500-identical"],
 }
 const steps = (type) => {
   const fx = ["--fixtures", FIXTURES[type].join(",")]
@@ -29,7 +30,8 @@ const steps = (type) => {
     ["corpus", ["scripts/corpus.js", t, "--limit", "2"]],
     ["bench", ["scripts/bench.js", t, ...fx, "--quick"]],
     ["heap", ["scripts/heap.js", t, "--fixtures", FIXTURES[type][0]]],
-    ...(type !== "graphql" ? [["cli", ["scripts/cli.js", t, ...fx, "--quick"]]] : []),
+    // no CLI accepts GraphQL or DBAPI documents
+    ...(type !== "graphql" && type !== "dbapi" ? [["cli", ["scripts/cli.js", t, ...fx, "--quick"]]] : []),
   ]
 }
 

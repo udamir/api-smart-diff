@@ -1,0 +1,18 @@
+dbapi: 0.1.0
+info:
+  title: Orders (sqlite)
+  version: 1.0.0
+database:
+  type: sqlite
+  version: "3.45"
+  name: main
+  defaultNamespace: main
+  language: sql
+tables:
+  customers:
+    $ref: ./tables/customers.yaml
+  orders:
+    $ref: ./tables/orders.json
+views:
+  paid_orders:
+    $ref: ./views.json#/paid_orders

@@ -20,7 +20,7 @@ type CompareOptions = {
   components?: "usage" | "unclassified"     // classification of components.* (default "usage")
   compareUnchanged?: boolean                // walk structurally equal subtrees too (default false)
   sourcePaths?: boolean                     // add beforePath / afterPath to every diff (default false)
-  engine?: "openapi" | "asyncapi" | "graphapi" | "protoapi" | "jsonschema" // force an engine in apiCompare
+  engine?: "openapi" | "asyncapi" | "graphapi" | "protoapi" | "dbapi" | "jsonschema" // force an engine in apiCompare
 }
 ```
 

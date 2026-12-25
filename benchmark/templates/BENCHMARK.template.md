@@ -1,6 +1,6 @@
 # api-smart-diff benchmark: overview
 
-This benchmark compares api-smart-diff 2.0.0 (the build of this repository) with the published api-smart-diff 1.0.6, the Netcracker fork `@netcracker/qubership-apihub-api-diff` 4.0.1 and open-source API diff tools on identical inputs. Correctness and classification quality are given the same weight as speed and memory. There is one report per API type: **[OpenAPI](OPENAPI.md)** (OpenAPI 3.0 / 3.1 / 3.2 and JSON Schema), **[GraphQL](GRAPHQL.md)**, **[AsyncAPI](ASYNCAPI.md)** (2.6 and 3.0) and **[gRPC / Protocol Buffers](GRPC.md)**. This page holds what the first three share: the environment, the methodology, a summary per type, the feature matrix, bundle sizes and the validation of the fork build. Every table is rendered by `scripts/report.js` from the result files; how to run everything is in the [benchmark README](../README.md).
+This benchmark compares api-smart-diff 2.0.0 (the build of this repository) with the published api-smart-diff 1.0.6, the Netcracker fork `@netcracker/qubership-apihub-api-diff` 4.0.1 and open-source API diff tools on identical inputs. Correctness and classification quality are given the same weight as speed and memory. There is one report per API type: **[OpenAPI](OPENAPI.md)** (OpenAPI 3.0 / 3.1 / 3.2 and JSON Schema), **[GraphQL](GRAPHQL.md)**, **[AsyncAPI](ASYNCAPI.md)** (2.6 and 3.0), **[gRPC / Protocol Buffers](GRPC.md)** and **[DBAPI](DBAPI.md)** (database schemas). This page holds what the first three share: the environment, the methodology, a summary per type, the feature matrix, bundle sizes and the validation of the fork build. Every table is rendered by `scripts/report.js` from the result files; how to run everything is in the [benchmark README](../README.md).
 
 {{note}}
 
@@ -18,6 +18,7 @@ Every timing cell runs in its own process and `min` is the headline number becau
 | [GraphQL](GRAPHQL.md) | GitHub GraphQL schema, repository pair, identical schema | asd 1.0.6 (GraphApi 0.1.2 input), asd 2.0.0 (GraphApi 1.0 input), fork 4.0.1 (fork graphapi input) | graphql-inspector, graphql-js, structural diffs |
 | [AsyncAPI](ASYNCAPI.md) | event API in 2.6 and 3.0, synthetic wide documents, identical documents | asd 1.0.6, asd 2.0.0, fork 4.0.1 | @asyncapi/diff, openapi-changes (AsyncAPI 3.0 only), structural diffs |
 | [gRPC / Protocol Buffers](GRPC.md) | hand-written order service, synthetic 170 / 1 700 / 10 200 messages, identical tree | asd 2.0.0 per compatibility level, and end to end from `.proto` sources | buf breaking (per category), structural diffs |
+| [DBAPI](DBAPI.md) | synthetic PostgreSQL schema of 500 tables, identical schema | asd 2.0.0 | structural diffs (no other tool reads DBAPI) |
 
 The structural JSON diffs are `microdiff`, `jsondiffpatch`, `deep-diff` and `fast-json-patch` (`compare`): no classification and no API semantics, the lower bound of "find what changed".
 

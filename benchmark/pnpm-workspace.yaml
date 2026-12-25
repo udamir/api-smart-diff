@@ -1,0 +1,4 @@
+# benchmark/ is its own pnpm project (not part of the root workspace); install scripts are allowed per package
+allowBuilds:
+  '@parcel/watcher@2.6.0': true
+  esbuild@0.28.2: true

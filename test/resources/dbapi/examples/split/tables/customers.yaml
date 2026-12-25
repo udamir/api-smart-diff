@@ -1,0 +1,11 @@
+properties:
+  customer_id: TEXT
+  display_name: TEXT
+propertyOrder:
+  - customer_id
+  - display_name
+constraints:
+  primaryKey:
+    customers_pk:
+      - customer_id
+$ext: STRICT

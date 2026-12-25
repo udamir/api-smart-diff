@@ -865,6 +865,83 @@ components:
           number: 3
 `,
   },
+  {
+    id: "dbapi",
+    title: "DBAPI 0.1 — PostgreSQL sales schema",
+    before: `dbapi: 0.1.0
+info: {title: Sales, version: "1.0.0"}
+database: {type: postgresql, version: "17", defaultNamespace: sales}
+namespaces:
+  sales: {}
+enums:
+  order_state: [new, paid, cancelled]
+tables:
+  customers:
+    description: Registered customers
+    properties:
+      id: bigint
+      email: {type: varchar(200), unique: true}
+      phone: text
+    constraints:
+      primaryKey:
+        customers_pk: [id]
+    propertyOrder: [id, email, phone]
+  orders:
+    id: sales-orders
+    properties:
+      id: integer
+      customer_id:
+        type: bigint
+        foreignKeys:
+          customer_fk:
+            references: "#/tables/customers/properties/id"
+            onDelete: RESTRICT
+      state: {type: "#/enums/order_state", default: new}
+      total: numeric(12,2)
+      note: {type: text, nullable: true}
+    propertyOrder: [id, customer_id, state, total, note]
+    indexes:
+      by_customer:
+        keys: [customer_id]
+`,
+    after: `dbapi: 0.1.0
+info: {title: Sales, version: "1.1.0"}
+database: {type: postgresql, version: "17", defaultNamespace: sales}
+namespaces:
+  sales: {}
+enums:
+  order_state: [new, paid, shipped]
+tables:
+  customers:
+    description: Customers with an account
+    properties:
+      id: bigint
+      email: {type: varchar(100), unique: true}
+      country: {type: char(2), nullable: true}
+    constraints:
+      primaryKey:
+        customers_pk: [id]
+    propertyOrder: [id, email, country]
+  purchases:
+    id: sales-orders
+    properties:
+      id: bigint
+      customer_id:
+        type: bigint
+        foreignKeys:
+          customer_fk:
+            references: "#/tables/customers/properties/id"
+            onDelete: CASCADE
+      state: {type: "#/enums/order_state", default: new}
+      total: numeric(14,2)
+      note: {type: text, nullable: true}
+      created_at: {type: timestamp with time zone, $default: CURRENT_TIMESTAMP}
+    propertyOrder: [id, customer_id, state, total, note, created_at]
+    indexes:
+      by_customer:
+        keys: [customer_id, created_at]
+`,
+  },
 ]
 
 /**

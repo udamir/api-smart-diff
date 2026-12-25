@@ -2,7 +2,11 @@ import fs from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 
-import type { Diff } from "../../../src"
+import { compareDbApi, type Diff } from "../../../src"
+import { cases as adoptedDdlCases } from "../adopted/dbapi-ddl.cases"
+import { cases as edgeCases } from "../dbapi/edge.cases"
+import { cases as reviewCases } from "../dbapi/review.cases"
+import { exampleDocuments } from "../../dbapi/helpers"
 import { namesItselfAsContainer, weakDescription } from "../../helpers/compat"
 
 // POLICY-90 decided: the weak-description check flags a name used both as the changed key and as its own container,
@@ -93,5 +97,82 @@ describe("compat core / weak descriptions (POLICY-90)", () => {
         weakDescription(diff).length > 0,
       )
     }
+  })
+})
+
+// T-76: every diff of the DBAPI compat cases and of single changes at sampled positions of the 38 example documents has a
+// strong description and no bare `#/` pointer outside quoted values
+const leaves = (value: unknown, path: (string | number)[] = [], out: (string | number)[][] = []) => {
+  if (value && typeof value === "object") {
+    for (const [key, child] of Object.entries(value))
+      leaves(child, [...path, Array.isArray(value) ? Number(key) : key], out)
+  } else {
+    out.push(path)
+  }
+  return out
+}
+
+const at = (doc: any, path: (string | number)[]) => path.reduce((node, key) => node[key], doc)
+
+const mutated = (document: any, path: (string | number)[], mode: "change" | "remove") => {
+  const copy = structuredClone(document)
+  const parent = at(copy, path.slice(0, -1))
+  const key = path[path.length - 1]
+  if (mode === "remove") {
+    if (Array.isArray(parent)) parent.splice(Number(key), 1)
+    else delete parent[key]
+    return copy
+  }
+  const value = parent[key]
+  parent[key] =
+    typeof value === "string"
+      ? `${value}_changed`
+      : typeof value === "number"
+        ? value + 1
+        : value === null
+          ? "x"
+          : !value
+  return copy
+}
+
+const bareFindings = (diff: Diff): string[] => {
+  const reasons = weakDescription(diff).map((reason) => `${reason}: ${diff.description}`)
+  const unquoted = String(diff.description)
+    .replace(/`[^`]*`/g, "")
+    .replace(/"[^"]*"/g, "")
+  if (unquoted.includes("#/")) reasons.push(`bare pointer: ${diff.description}`)
+  return reasons
+}
+
+describe("compat core / weak descriptions of DBAPI diffs (T-76)", () => {
+  it("X-WEAK-004 T-76 every diff of the review, edge and adopted DBAPI cases has a strong description", () => {
+    const findings: string[] = []
+    const pairs = [...reviewCases, ...edgeCases].flatMap((c) =>
+      c.kind === "doc" && Array.isArray(c.docs) ? [c.docs] : [],
+    )
+    pairs.push(...adoptedDdlCases.flatMap((c) => (c.docs ? [c.docs] : [])))
+    for (const [before, after] of pairs) {
+      for (const diff of compareDbApi(before, after).diffs) findings.push(...bareFindings(diff))
+    }
+    expect(findings).toEqual([])
+  })
+
+  it("X-WEAK-005 T-76 every diff of a single change at sampled positions of the 38 examples has a strong description", () => {
+    const findings: string[] = []
+    for (const { name, document } of exampleDocuments()) {
+      const positions = leaves(document).filter(
+        (path) => path.length > 1 && path[0] !== "dbapi" && !(path[0] === "database" && path[1] === "type"),
+      )
+      const step = Math.max(1, Math.floor(positions.length / 30))
+      for (let i = 0; i < positions.length; i += step) {
+        for (const mode of ["change", "remove"] as const) {
+          const after = mutated(document, positions[i], mode)
+          const diffs = compareDbApi(document, after).diffs
+          for (const diff of diffs)
+            findings.push(...bareFindings(diff).map((text) => `${name} ${mode} /${positions[i].join("/")}: ${text}`))
+        }
+      }
+    }
+    expect([...new Set(findings)].slice(0, 20)).toEqual([])
   })
 })

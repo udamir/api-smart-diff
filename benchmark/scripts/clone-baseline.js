@@ -3,14 +3,14 @@
 // structuredClone of the before and after documents of the given fixtures, 20 warm-ups, 11 timed runs, in one process.
 // Each fixture is written to results/<type>/clone.json (merged with the fixtures already there); a run only touches the
 // types it selects. Default fixtures per type: see DEFAULTS (AsyncAPI has none).
-//   node --expose-gc scripts/clone-baseline.js [--type=openapi|graphql|asyncapi|grpc] [--fixtures a,b] [--dry-run]
+//   node --expose-gc scripts/clone-baseline.js [--type=openapi|graphql|asyncapi|grpc|dbapi] [--fixtures a,b] [--dry-run]
 const fs = require("node:fs")
 const path = require("node:path")
 const P = require("./paths")
 const F = require("../fixtures")
 const TY = require("../lib/types")
 
-const DEFAULTS = { openapi: ["oas-petstore", "oas-github", "oas-refs-2000", "oas-wide-10000"], graphql: ["gql-github"], asyncapi: [], grpc: ["grpc-poc-1700", "grpc-poc-10200"] }
+const DEFAULTS = { openapi: ["oas-petstore", "oas-github", "oas-refs-2000", "oas-wide-10000"], graphql: ["gql-github"], asyncapi: [], grpc: ["grpc-poc-1700", "grpc-poc-10200"], dbapi: ["dbapi-pg-500"] }
 const argv = process.argv.slice(2)
 const types = TY.parseTypes(argv)
 // a bare positional list (the old calling convention) is accepted as --fixtures

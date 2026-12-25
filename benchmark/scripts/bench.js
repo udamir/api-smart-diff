@@ -3,7 +3,7 @@
 // timeout. Results are merged into results/<type>/bench.json (re-running a subset keeps the other cells; a run only
 // touches the types it selects; the file is re-read before every write and env.date is kept by partial runs, see
 // lib/results.js; BENCH_RUN_DATE ties the chunks of one full run together).
-//   node scripts/bench.js [--type=openapi|graphql|asyncapi|grpc] [--fixtures a,b] [--adapters x,y] [--quick] [--out file]
+//   node scripts/bench.js [--type=openapi|graphql|asyncapi|grpc|dbapi] [--fixtures a,b] [--adapters x,y] [--quick] [--out file]
 //   (--quick = 2 warm-ups; --out only with a single type; --dry-run: list the cells, run and write nothing)
 const fs = require("node:fs")
 const path = require("node:path")

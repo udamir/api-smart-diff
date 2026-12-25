@@ -1,0 +1,195 @@
+dbapi: 0.1.0
+info:
+  title: BigQuery
+  version: 1.0.0
+  description: Clustered orders in the sales dataset with routines, a materialized customer summary, row access
+    policies and IAM grants. BigQuery primary keys are informational.
+database:
+  type: bigquery
+  language: sql
+  defaultNamespace: sales
+namespaces:
+  sales:
+    $ext: OPTIONS (location = 'US')
+tables:
+  customers:
+    properties:
+      tenant_id: INT64
+      customer_id: INT64
+      display_name: STRING
+      email:
+        type: STRING
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - display_name
+      - email
+    constraints:
+      primaryKey:
+        - tenant_id
+        - customer_id
+  orders:
+    properties:
+      tenant_id: INT64
+      order_id: INT64
+      customer_id: INT64
+      status_code: STRING
+      amount: NUMERIC
+      memo:
+        type: STRING
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - customer_id
+      - status_code
+      - amount
+      - memo
+    constraints:
+      primaryKey:
+        - tenant_id
+        - order_id
+    layout:
+      clusterBy:
+        - tenant_id
+        - customer_id
+    policies:
+      analysts_all_tenants:
+        command: select
+        roles:
+          - principal: group:sales-analysts@example.com
+        mode: permissive
+        $using: "TRUE"
+      tenant_1_finance:
+        command: select
+        roles:
+          - principal: group:tenant-1-finance@example.com
+        mode: permissive
+        $using: tenant_id = 1
+views:
+  paid_orders:
+    properties:
+      tenant_id: INT64
+      order_id: INT64
+      amount: NUMERIC
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - amount
+    dependsOn:
+      - "#/tables/orders"
+    $query: SELECT tenant_id, order_id, amount FROM `sales.orders` WHERE status_code = 'paid'
+materializedViews:
+  customer_totals:
+    properties:
+      tenant_id: INT64
+      customer_id: INT64
+      total: NUMERIC
+      order_count: INT64
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - total
+      - order_count
+    dependsOn:
+      - "#/tables/orders"
+    $query: |
+      SELECT tenant_id, customer_id, SUM(amount) AS total, COUNT(*) AS order_count
+      FROM `sales.orders`
+      GROUP BY tenant_id, customer_id
+    refresh:
+      mode: scheduled
+      schedule:
+        value: 60
+        unit: minute
+    storage:
+      mode: owned
+      layout:
+        clusterBy:
+          - tenant_id
+          - customer_id
+functions:
+  net_amount:
+    parameters:
+      amount: NUMERIC
+      discount_rate: NUMERIC
+    parameterOrder:
+      - amount
+      - discount_rate
+    returns: NUMERIC
+    $body: amount * (1 - discount_rate)
+  normalize_email:
+    parameters:
+      email: STRING
+    returns: STRING
+    volatility: deterministic
+    $body:
+      language: js
+      expression: "return email === null ? null : email.trim().toLowerCase();"
+  customer_orders:
+    parameters:
+      p_tenant_id: INT64
+      p_customer_id: INT64
+    parameterOrder:
+      - p_tenant_id
+      - p_customer_id
+    returns:
+      cardinality: many
+      properties:
+        order_id: INT64
+        status_code: STRING
+        amount: NUMERIC
+      propertyOrder:
+        - order_id
+        - status_code
+        - amount
+    dependsOn:
+      - "#/tables/orders"
+    $body: |
+      SELECT order_id, status_code, amount
+      FROM `sales.orders`
+      WHERE tenant_id = p_tenant_id AND customer_id = p_customer_id
+procedures:
+  apply_discount:
+    parameters:
+      p_tenant_id: INT64
+      p_customer_id: INT64
+      p_rate: NUMERIC
+      updated_count:
+        type: INT64
+        mode: out
+    parameterOrder:
+      - p_tenant_id
+      - p_customer_id
+      - p_rate
+      - updated_count
+    dependsOn:
+      - "#/tables/orders"
+      - "#/functions/net_amount"
+    $body: |
+      BEGIN
+        UPDATE `sales.orders`
+        SET amount = sales.net_amount(amount, p_rate)
+        WHERE tenant_id = p_tenant_id AND customer_id = p_customer_id AND status_code = 'open';
+        SET updated_count = @@row_count;
+      END
+grants:
+  analysts_read_sales:
+    target: "#/namespaces/sales"
+    grantee:
+      principal: group:sales-analysts@example.com
+    privileges:
+      - roles/bigquery.dataViewer
+  finance_read_paid_orders:
+    target: "#/views/paid_orders"
+    grantee:
+      principal: group:tenant-1-finance@example.com
+    privileges:
+      - roles/bigquery.dataViewer
+  loader_edit_orders:
+    target: "#/tables/orders"
+    grantee:
+      principal: serviceAccount:orders-loader@example-project.iam.gserviceaccount.com
+    privileges:
+      - roles/bigquery.dataEditor

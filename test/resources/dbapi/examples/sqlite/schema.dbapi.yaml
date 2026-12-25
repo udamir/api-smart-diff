@@ -1,0 +1,110 @@
+dbapi: 0.1.0
+info:
+  title: SQLite
+  version: 1.0.0
+  description: STRICT storage and a partial index for unpaid orders.
+database:
+  type: sqlite
+  language: sql
+tables:
+  customers:
+    properties:
+      tenant_id: INTEGER
+      customer_id: INTEGER
+      display_name: TEXT
+      email:
+        type: TEXT
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - display_name
+      - email
+    constraints:
+      primaryKey:
+        customers_pk:
+          - tenant_id
+          - customer_id
+      unique:
+        customer_email:
+          - tenant_id
+          - email
+    $ext: STRICT
+  orders:
+    properties:
+      tenant_id:
+        type: INTEGER
+        foreignKeys:
+          orders_customer:
+            references:
+              - tenant_id: "#/tables/customers/properties/tenant_id"
+              - customer_id: "#/tables/customers/properties/customer_id"
+      order_id: INTEGER
+      customer_id: INTEGER
+      status_code: TEXT
+      amount: INTEGER
+      memo:
+        type: TEXT
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - customer_id
+      - status_code
+      - amount
+      - memo
+    constraints:
+      primaryKey:
+        orders_pk:
+          - tenant_id
+          - order_id
+      checks:
+        amount_nonnegative:
+          $check: amount >= 0
+    indexes:
+      orders_customer_idx:
+        - tenant_id
+        - customer_id
+      unpaid:
+        keys:
+          - tenant_id
+          - order_id
+        $where: status_code <> 'paid'
+    triggers:
+      orders_status_lowercase:
+        timing: after
+        events:
+          - insert
+        level: row
+        $when: NEW.status_code <> lower(NEW.status_code)
+        $body: |-
+          BEGIN
+            UPDATE orders SET status_code = lower(NEW.status_code)
+            WHERE tenant_id = NEW.tenant_id AND order_id = NEW.order_id;
+          END
+      orders_paid_amount_guard:
+        timing: before
+        events:
+          - update
+        level: row
+        fields:
+          - amount
+        $when: OLD.status_code = 'paid' AND NEW.amount <> OLD.amount
+        $body: |-
+          BEGIN
+            SELECT RAISE(ABORT, 'Paid order amounts are immutable');
+          END
+    $ext: STRICT
+views:
+  paid_orders:
+    properties:
+      tenant_id: INTEGER
+      order_id: INTEGER
+      amount: INTEGER
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - amount
+    dependsOn:
+      - "#/tables/orders"
+    $query: SELECT tenant_id, order_id, amount FROM orders WHERE status_code = 'paid'

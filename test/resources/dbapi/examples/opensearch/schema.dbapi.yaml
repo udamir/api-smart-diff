@@ -1,0 +1,126 @@
+dbapi: 0.1.0
+info:
+  title: OpenSearch
+  version: 1.0.0
+  description: Strict product mapping, settings and a search alias, with the composable templates, normalizing ingest
+    pipeline, stored script and ISM policy that product index versions are created from.
+database:
+  type: opensearch
+  language: json
+collections:
+  products-v1:
+    dependsOn:
+      - "#/extensions/ingestPipelines/products-normalize"
+      - "#/extensions/ismPolicies/products"
+    systemFields:
+      _id: {}
+    properties:
+      sku:
+        type: keyword
+        nullable: true
+      title:
+        type: text
+        nullable: true
+      category:
+        type: keyword
+        nullable: true
+      price_cents:
+        type: long
+        nullable: true
+    $ext:
+      mappings:
+        dynamic: strict
+      settings:
+        number_of_shards: 1
+        number_of_replicas: 1
+        default_pipeline: products-normalize
+extensions:
+  aliases:
+    products:
+      target: "#/collections/products-v1"
+      $definition:
+        add:
+          index: products-v1
+          alias: products
+  componentTemplates:
+    products-mappings:
+      $definition:
+        template:
+          mappings:
+            dynamic: strict
+            properties:
+              sku:
+                type: keyword
+              title:
+                type: text
+              category:
+                type: keyword
+              price_cents:
+                type: long
+    products-settings:
+      dependsOn:
+        - "#/extensions/ingestPipelines/products-normalize"
+      $definition:
+        template:
+          settings:
+            number_of_shards: 1
+            number_of_replicas: 1
+            default_pipeline: products-normalize
+  indexTemplates:
+    products:
+      dependsOn:
+        - "#/extensions/componentTemplates/products-mappings"
+        - "#/extensions/componentTemplates/products-settings"
+      $definition:
+        index_patterns:
+          - products-v*
+        composed_of:
+          - products-mappings
+          - products-settings
+        priority: 200
+  storedScripts:
+    products-price-cents:
+      $definition:
+        script:
+          lang: painless
+          source: ctx.price_cents = (long) Math.round(ctx.price * 100); ctx.remove('price');
+  ingestPipelines:
+    products-normalize:
+      dependsOn:
+        - "#/extensions/storedScripts/products-price-cents"
+      $definition:
+        description: Normalizes product documents before indexing.
+        processors:
+          - trim:
+              field: title
+              ignore_missing: true
+          - uppercase:
+              field: sku
+              ignore_missing: true
+          - script:
+              id: products-price-cents
+              if: ctx.price != null
+  ismPolicies:
+    products:
+      $definition:
+        policy:
+          description: Lowers recovery priority of product index versions after 30 days.
+          default_state: hot
+          states:
+            - name: hot
+              actions:
+                - index_priority:
+                    priority: 100
+              transitions:
+                - state_name: warm
+                  conditions:
+                    min_index_age: 30d
+            - name: warm
+              actions:
+                - index_priority:
+                    priority: 50
+              transitions: []
+          ism_template:
+            - index_patterns:
+                - products-v*
+              priority: 100

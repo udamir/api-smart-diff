@@ -144,6 +144,8 @@ export const specLabel = (document: unknown): string => {
         return `GraphApi ${version}`
       case "protoapi":
         return `ProtoApi ${version}`
+      case "dbapi":
+        return `DBAPI ${version}`
       default: {
         const $schema =
           document && typeof document === "object" ? (document as Record<string, unknown>).$schema : undefined
@@ -333,7 +335,7 @@ const fromBase64 = (text: string): Uint8Array => {
 }
 
 const DEMO_OPTION_VALUES: { [K in keyof DemoOptions]-?: readonly string[] } = {
-  engine: ["openapi", "asyncapi", "graphapi", "protoapi", "jsonschema"],
+  engine: ["openapi", "asyncapi", "graphapi", "protoapi", "dbapi", "jsonschema"],
   components: ["usage", "unclassified"],
   compatibility: PROTO_LEVELS,
 }

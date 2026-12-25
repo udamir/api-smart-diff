@@ -5,21 +5,24 @@
 //   templates/GRAPHQL.template.md   -> results/GRAPHQL.md
 //   templates/ASYNCAPI.template.md  -> results/ASYNCAPI.md
 //   templates/GRPC.template.md      -> results/GRPC.md        (Protocol Buffers; tables in scripts/report-grpc.js)
+//   templates/DBAPI.template.md     -> results/DBAPI.md       (database schemas; tables in scripts/report-dbapi.js)
 // (BENCH_DOCS redirects the reports, BENCH_RESULTS the result files they are rendered from.) It also writes
 // results/<type>/tables.md with the tables of each type report. Fixture names are unique across types, so the per-type
 // result files are merged into one lookup per kind (quality, bench, heap, cli) for the cell lookups; the per-type files
 // are kept for what is per run (environment, CLI no-op baseline). Cells of fixtures this checkout does not define are
 // ignored.
-//   node scripts/report.js [--only index,openapi,graphql,asyncapi,grpc]
+//   node scripts/report.js [--only index,openapi,graphql,asyncapi,grpc,dbapi]
 const fs = require("node:fs")
 const path = require("node:path")
 const P = require("./paths")
 const FX = require("../fixtures")
 const TY = require("../lib/types")
-// the tables of this file cover the OpenAPI, GraphQL and AsyncAPI types; the type grpc (Protocol Buffers) has its own
-// tables in scripts/report-grpc.js and only its report, GRPC.md
-const LEGACY_TYPES = TY.TYPES.filter((t) => t !== "grpc")
-const F = { ...FX, all: FX.all.filter((f) => f.family !== "protoapi") }
+// the tables of this file cover the OpenAPI, GraphQL and AsyncAPI types; the types grpc (Protocol Buffers) and dbapi
+// (DBAPI) have their own tables in scripts/report-grpc.js and scripts/report-dbapi.js and only their reports, GRPC.md
+// and DBAPI.md
+const OWN_REPORT = new Set(["grpc", "dbapi"])
+const LEGACY_TYPES = TY.TYPES.filter((t) => !OWN_REPORT.has(t))
+const F = { ...FX, all: FX.all.filter((f) => !OWN_REPORT.has(TY.typeOf(f))) }
 const KNOWN = new Set(FX.all.map((f) => f.name))
 const ofType = (type) => F.all.filter((f) => TY.typeOf(f) === type)
 
@@ -610,6 +613,8 @@ for (const t of TY.TYPES) T[`note_${t}`] = readNote(TY.resultFile(t, "note.md"))
 
 // ---- grpc (scripts/report-grpc.js) ----
 Object.assign(T, require("./report-grpc").placeholders())
+// ---- dbapi (scripts/report-dbapi.js) ----
+Object.assign(T, require("./report-dbapi").placeholders())
 
 // ---- render ----
 // `--only grpc,index` renders a subset of the documents (e.g. after a `bench:grpc` run, without re-rendering the
@@ -621,6 +626,7 @@ const DOCS = [
   { id: "graphql", template: "GRAPHQL.template.md", out: path.join(P.DOCS, "GRAPHQL.md") },
   { id: "asyncapi", template: "ASYNCAPI.template.md", out: path.join(P.DOCS, "ASYNCAPI.md") },
   { id: "grpc", template: "GRPC.template.md", out: path.join(P.DOCS, "GRPC.md") },
+  { id: "dbapi", template: "DBAPI.template.md", out: path.join(P.DOCS, "DBAPI.md") },
 ]
 let missing = 0
 for (const d of DOCS) {

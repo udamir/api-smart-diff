@@ -4,7 +4,7 @@ layout: home
 hero:
   name: api-smart-diff
   text: Know what your API change breaks
-  tagline: Compare two versions of an OpenAPI, AsyncAPI, JSON Schema, GraphQL (GraphApi) or Protocol Buffers (ProtoApi) document and get every change, classified from the client's point of view and described in plain words — plus a merged document annotated with the changes.
+  tagline: Compare two versions of an OpenAPI, AsyncAPI, JSON Schema, GraphQL (GraphApi), Protocol Buffers (ProtoApi) or database schema (DBAPI) document and get every change, classified from the client's point of view and described in plain words — plus a merged document annotated with the changes.
   image:
     src: /logo.svg
     alt: api-smart-diff
@@ -21,8 +21,8 @@ hero:
 
 features:
   - icon: 📚
-    title: Five specifications
-    details: OpenAPI 3.0, 3.1 and 3.2, AsyncAPI 2.x and 3.0, JSON Schema draft-04 to 2020-12, GraphQL in its GraphApi 1.0 encoding, and gRPC / Protocol Buffers in its ProtoApi encoding at four compatibility levels — detected automatically.
+    title: Six specifications
+    details: OpenAPI 3.0, 3.1 and 3.2, AsyncAPI 2.x and 3.0, JSON Schema draft-04 to 2020-12, GraphQL in its GraphApi 1.0 encoding, and gRPC / Protocol Buffers in its ProtoApi encoding at four compatibility levels, and database schemas in their DBAPI 0.1 encoding — detected automatically.
     link: /guide/engines
     linkText: Specifications and engines
   - icon: 🚦

@@ -1,0 +1,97 @@
+dbapi: 0.1.0
+info:
+  title: MongoDB
+  version: 1.0.0
+  description: Product documents with a BSON validator, unique SKU index, a text index and an active products view,
+    with reader and editor roles.
+database:
+  type: mongodb
+  language: mongo
+  name: catalog
+collections:
+  products:
+    additionalProperties: true
+    properties:
+      sku:
+        type: string
+        required: true
+      title:
+        type: string
+        required: true
+      active:
+        type: bool
+        required: true
+      tags:
+        type: array
+        items: string
+    indexes:
+      sku_unique:
+        keys:
+          - sku
+        unique: true
+      title_search:
+        keys:
+          - title
+        method: text
+    $ext:
+      validator:
+        $jsonSchema:
+          bsonType: object
+          required:
+            - sku
+            - title
+            - active
+          properties:
+            sku:
+              bsonType: string
+            title:
+              bsonType: string
+            active:
+              bsonType: bool
+            tags:
+              bsonType: array
+              items:
+                bsonType: string
+      validationLevel: strict
+      validationAction: error
+views:
+  active_products:
+    dependsOn:
+      - "#/collections/products"
+    $ext:
+      viewOn: products
+    $query:
+      - $match:
+          active: true
+      - $project:
+          _id: 0
+          sku: 1
+          title: 1
+    properties:
+      sku: string
+      title: string
+roles:
+  catalogReader:
+    description: User-defined role in the catalog database.
+  catalogEditor:
+    description: User-defined role in the catalog database that inherits catalogReader.
+    memberships:
+      - "#/roles/catalogReader"
+grants:
+  catalogReader_products:
+    grantee: "#/roles/catalogReader"
+    target: "#/collections/products"
+    privileges:
+      - find
+  catalogReader_active_products:
+    grantee: "#/roles/catalogReader"
+    target: "#/views/active_products"
+    privileges:
+      - find
+  catalogEditor_products:
+    grantee: "#/roles/catalogEditor"
+    target: "#/collections/products"
+    privileges:
+      - insert
+      - update
+      - remove

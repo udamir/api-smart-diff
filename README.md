@@ -24,6 +24,7 @@ Compare two versions of an API document and get every change as a list of diffs 
 | [JSON Schema](https://json-schema.org/) | draft-04, draft-06, draft-07, 2020-12 |
 | GraphQL via [GraphApi](https://github.com/udamir/graphapi) | GraphApi 1.0 (convert SDL with [gqlapi](https://github.com/udamir/graphapi) 0.6 or later) |
 | gRPC / Protocol Buffers via [ProtoApi](https://github.com/udamir/protoapi) | ProtoApi 0.1 (build it from `.proto` sources with [protoapi](https://github.com/udamir/protoapi)) |
+| Database schemas via DBAPI | DBAPI 0.1 (PostgreSQL, ClickHouse, MongoDB, Redis and other providers) |
 
 The specification is detected from the documents; see [Specifications and engines](https://udamir.github.io/api-smart-diff/guide/engines).
 

@@ -67,6 +67,7 @@ const PUBLIC_RUNTIME_EXPORTS = [
   // comparison
   "apiCompare",
   "compareAsyncApi",
+  "compareDbApi",
   "compareGraphApi",
   "compareJsonSchema",
   "compareOpenApi",
@@ -87,11 +88,13 @@ const PUBLIC_RUNTIME_EXPORTS = [
   "openApiSchemaRules",
   "openapi3Rules",
   "protoApiRules",
+  "dbApiRules",
   "asyncApiAnnotateHook",
   "graphApiAnnotateHook",
   "jsonSchemaAnnotationHook",
   "openApi3AnnotateHook",
   "protoApiAnnotateHook",
+  "dbApiAnnotateHook",
   // classifier shorthands
   "addNonBreaking",
   "allAnnotation",
@@ -155,6 +158,12 @@ describe("public API of the package entry", () => {
       "locateProtoApiContainer",
       "mergeElementDiffs",
       "protoApiMatrix",
+      "getDbApiVersion",
+      "DBAPI_VERSION_PATTERN",
+      "expandMember",
+      "typeModelOf",
+      "readerClass",
+      "recompactMerged",
     ]) {
       expect(name in api).toBe(false)
     }

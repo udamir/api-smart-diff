@@ -1,0 +1,32 @@
+dbapi: 0.1.0
+info:
+  title: Apache HBase
+  version: 1.0.0
+  description: Order row keys and two versioned column families in the sales namespace.
+database:
+  type: hbase
+  language: hbase-shell
+  defaultNamespace: sales
+namespaces:
+  sales:
+    $ext: "{'hbase.namespace.quota.maxtables' => '20'}"
+tables:
+  orders:
+    additionalProperties: true
+    systemFields:
+      rowkey: bytes
+    properties:
+      info:note:
+        type: bytes
+        serialization:
+          encoding: utf8
+      stats:count: bytes
+    description: Declared qualifiers are known fields. Other cells may be present.
+extensions:
+  columnFamilies:
+    info:
+      target: "#/tables/orders"
+      $definition: "{NAME => 'info', VERSIONS => 3}"
+    stats:
+      target: "#/tables/orders"
+      $definition: "{NAME => 'stats', VERSIONS => 1, TTL => 86400}"

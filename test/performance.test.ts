@@ -1,8 +1,26 @@
 import { spawnSync } from "node:child_process"
 
-import { type CompareResult, compareJsonSchema, compareOpenApi, compareProtoApi } from "../src"
+import { type CompareResult, compareDbApi, compareJsonSchema, compareOpenApi, compareProtoApi } from "../src"
+import { normalize } from "../src/dbapi/dbapi.normalize"
 import { buildProto } from "./helpers"
+import {
+  DBAPI_ADDED,
+  DBAPI_CHANGED_ENUM,
+  DBAPI_DROPPED,
+  DBAPI_ENUMS,
+  DBAPI_NARROWED,
+  DBAPI_RENAMED,
+  DBAPI_WIDENED,
+  dbApiCorpus,
+} from "./helpers/dbapi-corpus"
 import { onePercent, protoCorpus, type ProtoCorpusOptions } from "./helpers/proto-corpus"
+
+// T-85: every expansion of a DBAPI declaration (`expandMember`) is one `normalize` call of a document holding that
+// declaration; `expandDatabase` (the effective language, read once per side) calls it with `dbapi` and `database` only
+vi.mock("../src/dbapi/dbapi.normalize", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/dbapi/dbapi.normalize")>()
+  return { ...original, normalize: vi.fn(original.normalize) }
+})
 
 const wide = (n: number, firstType: string) => ({
   type: "object",
@@ -352,5 +370,96 @@ describe("Block F — ProtoApi performance characteristics", () => {
     }
     expectRecords(result, 17)
     expect(wire / file).toBeLessThan(1.2)
+  })
+})
+
+// T-85 (R-10, D-33): the 500-table PostgreSQL corpus of test/helpers/dbapi-corpus.ts (benchmark fixture `dbapi-pg-500`):
+// 21 scripted changes (5 widened and 5 narrowed columns, 4 added and 4 dropped columns, 2 tables renamed by `id`, an
+// enum label added) and the 50 usages of the changed enum. Budget: 2 × the prototype's 42 ms measured in phase 0 (P0.8),
+// timed as P0.8 did: the first call in a fresh process (the inputs built before it), median of 5 processes, so a
+// loaded machine moves single runs but rarely the median.
+describe("Block F — DBAPI performance characteristics", () => {
+  const BUDGET_MS = 2 * 42
+  // the identical pair takes the fast path (about 4 ms measured): about 10 × that, still tolerant of a loaded machine
+  const IDENTICAL_BUDGET_MS = 45
+  const firstCall = (pair: "changed" | "identical") => {
+    const script = `
+      const { compareDbApi } = require(${JSON.stringify(`${import.meta.dirname}/../src`)})
+      const { dbApiCorpus } = require(${JSON.stringify(`${import.meta.dirname}/helpers/dbapi-corpus`)})
+      const before = dbApiCorpus(500)
+      const after = ${pair === "changed" ? "dbApiCorpus(500, true)" : "dbApiCorpus(500)"}
+      const started = performance.now()
+      const result = compareDbApi(before, after)
+      const ms = performance.now() - started
+      console.log(JSON.stringify({ ms, diffs: result.diffs.length, errors: (result.errors || []).length }))
+    `
+    const runs = Array.from({ length: 5 }, () => {
+      const child = spawnSync(process.execPath, ["--import", "vite-plus/register", "-e", script], { encoding: "utf8" })
+      expect(child.stderr).toBe("")
+      return JSON.parse(child.stdout.trim()) as { ms: number; diffs: number; errors: number }
+    })
+    const ms = runs.map((r) => r.ms).sort((x, y) => x - y)
+    // `ASD_PERF_LOG=1 pnpm exec vp test run test/performance.test.ts` prints the measured times
+    if (process.env.ASD_PERF_LOG)
+      console.log(`T-85 ${pair}: median ${ms[2].toFixed(1)} ms (${ms.map((x) => x.toFixed(1)).join(", ")})`)
+    return { median: ms[2], runs }
+  }
+
+  it("T-85 500 tables with 21 changes and an enum used by 50 tables compare within 2 × the prototype baseline", () => {
+    const { median, runs } = firstCall("changed")
+    for (const r of runs) expect(r).toMatchObject({ diffs: 71, errors: 0 })
+    expect(median).toBeLessThanOrEqual(BUDGET_MS)
+  }, 60_000)
+
+  it("T-85 the identical 500-table pair takes the fast path within 45 ms", () => {
+    const { median, runs } = firstCall("identical")
+    for (const r of runs) expect(r).toMatchObject({ diffs: 0, errors: 0 })
+    expect(median).toBeLessThanOrEqual(IDENTICAL_BUDGET_MS)
+  }, 60_000)
+
+  // the declarations expanded by `expandMember`: `normalize` of a document that holds one declaration, as
+  // `<collection>/<key>`, one entry per call
+  const expandedDeclarations = () =>
+    vi.mocked(normalize).mock.calls.flatMap(([doc]) =>
+      Object.entries(doc as Record<string, unknown>)
+        .filter(([k]) => k !== "dbapi" && k !== "database")
+        .map(([k, v]) => `${k}/${Object.keys(v as object).join(",")}`),
+    )
+
+  it("T-85 the identical pair expands no declaration; the changed pair only the declarations it compares", () => {
+    const before = dbApiCorpus(500)
+    vi.mocked(normalize).mockClear()
+    expect(compareDbApi(before, dbApiCorpus(500)).diffs).toEqual([])
+    expect(expandedDeclarations()).toEqual([])
+
+    vi.mocked(normalize).mockClear()
+    expect(compareDbApi(before, dbApiCorpus(500, true)).diffs).toHaveLength(71)
+    const expanded = expandedDeclarations()
+    // the compared tables: 18 edited, the 2 renamed under both keys, the 2 whose foreign key follows a rename and the
+    // 50 that use the changed enum; each expanded once per side (a renamed table on its own side only)
+    const compared = new Set(
+      [
+        ...[...DBAPI_WIDENED, ...DBAPI_NARROWED, ...DBAPI_ADDED, ...DBAPI_DROPPED].map((t) => `t${t}`),
+        ...DBAPI_RENAMED.flatMap((t) => [`t${t}`, `r${t}`, `t${t + 1}`]),
+        ...Array.from({ length: 50 }, (_, i) => `t${i * 10 + DBAPI_CHANGED_ENUM}`),
+      ].map((key) => `tables/${key}`),
+    )
+    const tables = expanded.filter((d) => d.startsWith("tables/"))
+    expect(tables.filter((d) => !compared.has(d))).toEqual([])
+    const perTable = new Map<string, number>()
+    for (const d of tables) perTable.set(d, (perTable.get(d) ?? 0) + 1)
+    // a renamed table exists on one side only (`t250` before, `r250` after)
+    const oneSided = new Set(DBAPI_RENAMED.flatMap((t) => [`tables/t${t}`, `tables/r${t}`]))
+    expect(Object.fromEntries(perTable)).toEqual(
+      Object.fromEntries([...compared].map((key) => [key, oneSided.has(key) ? 1 : 2])),
+    )
+    // besides them only the members of the changed enum map (compact lists, expanded by the map transform), each
+    // once per side: the member transform reuses the map transform's expansion
+    const enums = expanded.filter((d) => d.startsWith("enums/"))
+    const perEnum = new Map<string, number>()
+    for (const d of enums) perEnum.set(d, (perEnum.get(d) ?? 0) + 1)
+    expect(perEnum.size).toBe(DBAPI_ENUMS)
+    expect([...perEnum.values()].every((n) => n === 2)).toBe(true)
+    expect(expanded.filter((d) => !d.startsWith("tables/") && !d.startsWith("enums/"))).toEqual([])
   })
 })

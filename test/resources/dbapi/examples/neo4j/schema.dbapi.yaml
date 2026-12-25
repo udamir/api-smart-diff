@@ -1,0 +1,91 @@
+dbapi: 0.1.0
+info:
+  title: Neo4j
+  version: 1.0.0
+  description: An order graph with a directed purchase edge and label-specific uniqueness constraints, range and text indexes
+    and Enterprise Edition roles. Labels describe an open model.
+database:
+  type: neo4j
+  language: cypher
+graphs:
+  Sales:
+    nodes:
+      - "#/nodeTypes/Customer"
+      - "#/nodeTypes/Order"
+    edges:
+      - "#/edgeTypes/PLACED"
+nodeTypes:
+  Customer:
+    additionalProperties: true
+    properties:
+      customerId: STRING
+      displayName: STRING
+    constraints:
+      unique:
+        customer_id:
+          - customerId
+    indexes:
+      customer_display_name:
+        method: text
+        keys:
+          - displayName
+  Order:
+    additionalProperties: true
+    properties:
+      orderId: STRING
+      amount: INTEGER
+    constraints:
+      unique:
+        order_id:
+          - orderId
+    indexes:
+      order_amount:
+        method: range
+        keys:
+          - amount
+edgeTypes:
+  PLACED:
+    from: "#/nodeTypes/Customer"
+    to: "#/nodeTypes/Order"
+    direction: directed
+    properties:
+      at: ZONED DATETIME
+    indexes:
+      placed_at:
+        method: range
+        keys:
+          - at
+roles:
+  analyst:
+    description: Reads orders and purchase edges, and customer identifiers without display names.
+  order_writer:
+    description: Creates orders and sets their properties.
+grants:
+  analyst_customers:
+    grantee: "#/roles/analyst"
+    target: "#/nodeTypes/Customer"
+    privileges:
+      - MATCH
+    columns:
+      - "#/nodeTypes/Customer/properties/customerId"
+  analyst_orders:
+    grantee: "#/roles/analyst"
+    target: "#/nodeTypes/Order"
+    privileges:
+      - MATCH
+  analyst_placed:
+    grantee: "#/roles/analyst"
+    target: "#/edgeTypes/PLACED"
+    privileges:
+      - MATCH
+  order_writer_orders:
+    grantee: "#/roles/order_writer"
+    target: "#/nodeTypes/Order"
+    privileges:
+      - CREATE
+      - SET PROPERTY
+  order_writer_placed:
+    grantee: "#/roles/order_writer"
+    target: "#/edgeTypes/PLACED"
+    privileges:
+      - CREATE

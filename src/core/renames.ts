@@ -150,9 +150,11 @@ export const localReferenceSitesOf = (session: CompareSession, root: unknown): R
   return result
 }
 
-// a pointer rewritten by the renames found so far (old entry -> new entry): the longest renamed entry it points into
-// (a message renamed in a renamed channel before the channel)
-const rewrite = (pointer: string, pairs: ReadonlyMap<string, string>): string => {
+/**
+ * A pointer rewritten by renames (old entry pointer -> new entry pointer): through the longest renamed entry it points
+ * into (a message renamed in a renamed channel before the channel); the pointer itself when it points into none.
+ */
+export const rewriteRenamedPointer = (pointer: string, pairs: ReadonlyMap<string, string>): string => {
   let best: string | undefined
   for (const from of pairs.keys()) {
     if ((best === undefined || from.length > best.length) && pointsInto(pointer, from)) {
@@ -574,7 +576,7 @@ export const findRenames = (
   const aIndex = indexReferences(typeof aRefs === "function" ? aRefs() : aRefs, entries)
   const sitesKey = (sites: ReferenceSite[], renames: Map<string, string>) =>
     sites
-      .map(({ site, ref }) => `${rewrite(site, renames)}\u0000${rewrite(ref, renames)}`)
+      .map(({ site, ref }) => `${rewriteRenamedPointer(site, renames)}\u0000${rewriteRenamedPointer(ref, renames)}`)
       .sort()
       .join("\u0001")
   // where the definitions of a pair lie, and its nested maps (POLICY-116)
@@ -616,7 +618,7 @@ export const findRenames = (
       return false
     }
     return (bRef, aRef) => {
-      const rewritten = rewrite(bRef, renames)
+      const rewritten = rewriteRenamedPointer(bRef, renames)
       if (rewritten === aRef || !assumed) {
         return rewritten === aRef
       }
@@ -801,7 +803,7 @@ export const renamesIn = (renames: ReadonlyMap<string, string>, path: JsonPath):
   }
   const prefix = pointerOfPath(path)
   // the map's pointer in the after document (inside a renamed entry: its new key)
-  const afterPrefix = rewrite(prefix, renames)
+  const afterPrefix = rewriteRenamedPointer(prefix, renames)
   for (const [from, to] of renames) {
     const key = from.lastIndexOf("/")
     if (from.slice(0, key) === prefix && to.slice(0, to.lastIndexOf("/")) === afterPrefix) {
@@ -894,7 +896,7 @@ export const renamedReference = (ctx: CompareContext, ref: string): string | und
   if (!renames.size) {
     return
   }
-  const result = rewrite(ref, renames)
+  const result = rewriteRenamedPointer(ref, renames)
   return result !== ref ? result : undefined
 }
 

@@ -1,0 +1,8 @@
+{
+  "paid_orders": {
+    "properties": {"order_id": "TEXT", "buyer": "TEXT"},
+    "propertyOrder": ["order_id", "buyer"],
+    "dependsOn": ["#/tables/orders"],
+    "$query": "SELECT order_id, buyer FROM main.orders WHERE state = 'paid'"
+  }
+}

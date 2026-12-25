@@ -248,6 +248,7 @@ onMounted(async () => {
           <option value="asyncapi">asyncapi</option>
           <option value="graphapi">graphapi</option>
           <option value="protoapi">protoapi</option>
+          <option value="dbapi">dbapi</option>
           <option value="jsonschema">jsonschema</option>
         </select>
       </label>

@@ -139,6 +139,12 @@ export type CompareRule = {
   // repointed through a rename names the same declaration on both sides
   referenceRenames?: (ctx: CompareContext) => ReadonlyMap<string, string>
 
+  // on the root rule: the JSON pointer a string value names (`undefined` when it names none; the key is the string's
+  // key in its parent). An equal string pair that names a pointer is unchanged only when the pointer's targets are, as
+  // for a `$ref`, so a subtree that uses a changed declaration through a plain string (a DBAPI column
+  // `state: "#/enums/order_state"`) is walked. Read once per session
+  stringReference?: (key: string | number, value: string) => string | undefined
+
   // on the root rule: the references a document makes without a `$ref` (the path of the node that makes one and its
   // target pointer), read by the usage index like `$ref`s: an AsyncAPI 3.0 operation without a `messages` list uses
   // every message of its channel (POLICY-120, ISSUE-340)

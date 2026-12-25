@@ -1,0 +1,147 @@
+dbapi: 0.1.0
+info:
+  title: DuckDB
+  version: 1.0.0
+  description: Analytical ledger with an enum, a sequence, scalar and table macros and a paid orders view.
+database:
+  type: duckdb
+  language: sql
+tables:
+  customers:
+    properties:
+      tenant_id: BIGINT
+      customer_id: BIGINT
+      display_name: VARCHAR
+      email:
+        type: VARCHAR
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - display_name
+      - email
+    constraints:
+      primaryKey:
+        customers_pk:
+          - tenant_id
+          - customer_id
+      unique:
+        customer_email:
+          - tenant_id
+          - email
+  orders:
+    properties:
+      tenant_id:
+        type: BIGINT
+        foreignKeys:
+          orders_customer:
+            references:
+              - tenant_id: "#/tables/customers/properties/tenant_id"
+              - customer_id: "#/tables/customers/properties/customer_id"
+      order_id:
+        type: BIGINT
+        defaultSequence: "#/sequences/order_ids"
+      customer_id: BIGINT
+      status_code:
+        type: "#/enums/order_status"
+        default: new
+      amount: DECIMAL(14,2)
+      memo:
+        type: VARCHAR
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - customer_id
+      - status_code
+      - amount
+      - memo
+    constraints:
+      primaryKey:
+        orders_pk:
+          - tenant_id
+          - order_id
+      checks:
+        amount_nonnegative:
+          $check: amount >= 0
+    indexes:
+      orders_customer_idx:
+        - tenant_id
+        - customer_id
+views:
+  paid_orders:
+    properties:
+      tenant_id: BIGINT
+      order_id: BIGINT
+      amount: DECIMAL(14,2)
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - amount
+    dependsOn:
+      - "#/tables/orders"
+    $query: SELECT tenant_id, order_id, amount FROM orders WHERE status_code = 'paid'
+namespaces:
+  analytics: {}
+sequences:
+  order_ids:
+    start: 1000
+    increment: 1
+enums:
+  order_status:
+    - new
+    - paid
+    - cancelled
+functions:
+  net_amount:
+    parameters:
+      gross:
+        mode: in
+      rate:
+        mode: in
+    parameterOrder:
+      - gross
+      - rate
+    returns:
+      cardinality: one
+    $body: gross / (1 + rate)
+  customer_paid_total:
+    namespace: analytics
+    dependsOn:
+      - "#/tables/orders"
+    parameters:
+      t:
+        mode: in
+      c:
+        mode: in
+      status:
+        mode: in
+        default: paid
+    parameterOrder:
+      - t
+      - c
+      - status
+    returns:
+      cardinality: one
+    $body: |-
+      (
+        SELECT coalesce(sum(amount), 0) FROM main.orders
+        WHERE tenant_id = t AND customer_id = c AND status_code = status
+      )
+  customer_orders:
+    namespace: analytics
+    dependsOn:
+      - "#/tables/orders"
+    parameters:
+      t:
+        mode: in
+      c:
+        mode: in
+    parameterOrder:
+      - t
+      - c
+    returns:
+      cardinality: many
+    $body: |-
+      SELECT order_id, status_code, amount FROM main.orders
+      WHERE tenant_id = t AND customer_id = c

@@ -1,0 +1,248 @@
+dbapi: 0.1.0
+info:
+  title: Microsoft SQL Server
+  version: 1.0.0
+  description: Covering index, an independent clustered columnstore archive, a table type, routines, a
+    row-level security policy, a masked column and role grants.
+database:
+  type: sqlserver
+  language: sql
+tables:
+  customers:
+    properties:
+      tenant_id: bigint
+      customer_id: bigint
+      display_name: nvarchar(80)
+      email:
+        type: nvarchar(80)
+        nullable: true
+        $ext: MASKED WITH (FUNCTION = 'email()')
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - display_name
+      - email
+    constraints:
+      primaryKey:
+        customers_pk:
+          - tenant_id
+          - customer_id
+      unique:
+        customer_email:
+          - tenant_id
+          - email
+  orders:
+    properties:
+      tenant_id:
+        type: bigint
+        foreignKeys:
+          orders_customer:
+            references:
+              - tenant_id: "#/tables/customers/properties/tenant_id"
+              - customer_id: "#/tables/customers/properties/customer_id"
+      order_id:
+        type: bigint
+        defaultSequence: "#/sequences/order_ids"
+      customer_id: bigint
+      status_code: nvarchar(80)
+      amount: decimal(14,2)
+      memo:
+        type: nvarchar(80)
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - customer_id
+      - status_code
+      - amount
+      - memo
+    constraints:
+      primaryKey:
+        orders_pk:
+          - tenant_id
+          - order_id
+      checks:
+        amount_nonnegative:
+          $check: amount >= 0
+    indexes:
+      orders_customer_idx:
+        keys:
+          - tenant_id
+          - customer_id
+        include:
+          - amount
+    triggers:
+      orders_paid_amount_guard:
+        timing: after
+        events:
+          - update
+        level: statement
+        $body: |-
+          BEGIN
+            SET NOCOUNT ON;
+            IF EXISTS (
+              SELECT 1 FROM inserted AS i
+              JOIN deleted AS d ON d.tenant_id = i.tenant_id AND d.order_id = i.order_id
+              WHERE d.status_code = N'paid' AND i.amount <> d.amount
+            )
+              THROW 50001, N'Paid order amounts are immutable', 1;
+          END
+  order_archive:
+    properties:
+      tenant_id: bigint
+      order_id: bigint
+      amount: decimal(14,2)
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - amount
+    indexes:
+      archive_cci:
+        method: clustered columnstore
+views:
+  paid_orders:
+    properties:
+      tenant_id: bigint
+      order_id: bigint
+      amount: decimal(14,2)
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - amount
+    dependsOn:
+      - "#/tables/orders"
+    $query: SELECT tenant_id, order_id, amount FROM orders WHERE status_code = 'paid'
+namespaces:
+  security: {}
+sequences:
+  order_ids:
+    type: bigint
+    start: 1000
+    increment: 1
+    cache: 50
+types:
+  order_id_list:
+    kind: table
+    properties:
+      order_id: bigint
+    propertyOrder:
+      - order_id
+functions:
+  customer_paid_total:
+    parameters:
+      "@tenant_id": bigint
+      "@customer_id": bigint
+    parameterOrder:
+      - "@tenant_id"
+      - "@customer_id"
+    returns: decimal(14,2)
+    security: invoker
+    nullInput: strict
+    dependsOn:
+      - "#/tables/orders"
+    $body: |-
+      BEGIN
+        RETURN (SELECT COALESCE(SUM(amount), 0) FROM dbo.orders
+          WHERE tenant_id = @tenant_id AND customer_id = @customer_id AND status_code = N'paid');
+      END
+  tenant_predicate:
+    namespace: security
+    parameters:
+      "@tenant_id": bigint
+    returns:
+      properties:
+        allowed: int
+      propertyOrder:
+        - allowed
+      cardinality: many
+    $body: RETURN SELECT 1 AS allowed WHERE @tenant_id = CAST(SESSION_CONTEXT(N'tenant_id') AS bigint)
+    $ext: WITH SCHEMABINDING
+procedures:
+  set_order_status:
+    parameters:
+      "@tenant_id": bigint
+      "@order_ids":
+        type: "#/types/order_id_list"
+        mode: in
+        $ext: READONLY
+      "@status":
+        type: nvarchar(80)
+        mode: in
+        default: paid
+      "@updated":
+        type: int
+        mode: inout
+    parameterOrder:
+      - "@tenant_id"
+      - "@order_ids"
+      - "@status"
+      - "@updated"
+    security: invoker
+    dependsOn:
+      - "#/tables/orders"
+    $body: |-
+      BEGIN
+        SET NOCOUNT ON;
+        UPDATE o SET status_code = @status
+        FROM dbo.orders AS o
+        JOIN @order_ids AS ids ON ids.order_id = o.order_id
+        WHERE o.tenant_id = @tenant_id;
+        SET @updated = @@ROWCOUNT;
+      END
+roles:
+  sales_reader: {}
+  sales_writer:
+    memberships:
+      - "#/roles/sales_reader"
+grants:
+  reader_customers:
+    target: "#/tables/customers"
+    grantee: "#/roles/sales_reader"
+    privileges:
+      - SELECT
+  reader_paid_orders:
+    target: "#/views/paid_orders"
+    grantee: "#/roles/sales_reader"
+    privileges:
+      - SELECT
+  reader_paid_total:
+    target: "#/functions/customer_paid_total"
+    grantee: "#/roles/sales_reader"
+    privileges:
+      - EXECUTE
+  writer_orders:
+    target: "#/tables/orders"
+    grantee: "#/roles/sales_writer"
+    privileges:
+      - SELECT
+      - INSERT
+      - UPDATE
+  writer_order_id_list:
+    target: "#/types/order_id_list"
+    grantee: "#/roles/sales_writer"
+    privileges:
+      - EXECUTE
+  writer_set_status:
+    target: "#/procedures/set_order_status"
+    grantee: "#/roles/sales_writer"
+    privileges:
+      - EXECUTE
+  writer_unmask:
+    target: "#/database"
+    grantee: "#/roles/sales_writer"
+    privileges:
+      - UNMASK
+extensions:
+  securityPolicies:
+    tenant_filter:
+      namespace: security
+      dependsOn:
+        - "#/functions/tenant_predicate"
+        - "#/tables/customers"
+        - "#/tables/orders"
+      $definition: |-
+        CREATE SECURITY POLICY security.tenant_filter
+          ADD FILTER PREDICATE security.tenant_predicate(tenant_id) ON dbo.customers,
+          ADD FILTER PREDICATE security.tenant_predicate(tenant_id) ON dbo.orders,
+          ADD BLOCK PREDICATE security.tenant_predicate(tenant_id) ON dbo.orders AFTER INSERT
+          WITH (STATE = ON)

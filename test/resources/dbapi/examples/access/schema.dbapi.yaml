@@ -1,0 +1,76 @@
+dbapi: 0.1.0
+info:
+  title: Microsoft Access
+  version: 1.0.0
+  description: Access orders and a stored SELECT query for paid orders.
+database:
+  type: access
+  language: sql
+tables:
+  customers:
+    properties:
+      tenant_id: LONG
+      customer_id: LONG
+      display_name: TEXT(80)
+      email:
+        type: TEXT(80)
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - customer_id
+      - display_name
+      - email
+    constraints:
+      primaryKey:
+        customers_pk:
+          - tenant_id
+          - customer_id
+      unique:
+        customer_email:
+          - tenant_id
+          - email
+  orders:
+    properties:
+      tenant_id:
+        type: LONG
+        foreignKeys:
+          orders_customer:
+            references:
+              - tenant_id: "#/tables/customers/properties/tenant_id"
+              - customer_id: "#/tables/customers/properties/customer_id"
+      order_id: LONG
+      customer_id: LONG
+      status_code: TEXT(80)
+      amount: CURRENCY
+      memo:
+        type: TEXT(80)
+        nullable: true
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - customer_id
+      - status_code
+      - amount
+      - memo
+    constraints:
+      primaryKey:
+        orders_pk:
+          - tenant_id
+          - order_id
+    indexes:
+      orders_customer_idx:
+        - tenant_id
+        - customer_id
+views:
+  paid_orders:
+    properties:
+      tenant_id: LONG
+      order_id: LONG
+      amount: CURRENCY
+    propertyOrder:
+      - tenant_id
+      - order_id
+      - amount
+    dependsOn:
+      - "#/tables/orders"
+    $query: SELECT tenant_id, order_id, amount FROM orders WHERE status_code = 'paid'

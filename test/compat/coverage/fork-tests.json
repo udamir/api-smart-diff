@@ -5162,292 +5162,350 @@
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > widen-smallint-to-integer",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "widen-smallint-to-integer"
+    "testId": "widen-smallint-to-integer",
+    "cases": ["AD-DBAPIDDL-001"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > widen-integer-to-bigint",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "widen-integer-to-bigint"
+    "testId": "widen-integer-to-bigint",
+    "cases": ["AD-DBAPIDDL-002"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > widen-bigint-to-numeric",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "widen-bigint-to-numeric"
+    "testId": "widen-bigint-to-numeric",
+    "cases": ["AD-DBAPIDDL-003"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > widen-integer-to-numeric",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "widen-integer-to-numeric"
+    "testId": "widen-integer-to-numeric",
+    "cases": ["AD-DBAPIDDL-004"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > widen-real-to-double",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "widen-real-to-double"
+    "testId": "widen-real-to-double",
+    "cases": ["AD-DBAPIDDL-005"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > real-to-numeric",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "real-to-numeric"
+    "testId": "real-to-numeric",
+    "cases": ["AD-DBAPIDDL-025"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > numeric-to-real",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "numeric-to-real"
+    "testId": "numeric-to-real",
+    "cases": ["AD-DBAPIDDL-024"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > numeric-to-integer",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "numeric-to-integer"
+    "testId": "numeric-to-integer",
+    "cases": ["AD-DBAPIDDL-023"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > integer-to-varchar",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "integer-to-varchar"
+    "testId": "integer-to-varchar",
+    "cases": ["AD-DBAPIDDL-017"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > varchar-to-integer",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "varchar-to-integer"
+    "testId": "varchar-to-integer",
+    "cases": ["AD-DBAPIDDL-033"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > text-to-varchar-unlimited",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "text-to-varchar-unlimited"
+    "testId": "text-to-varchar-unlimited",
+    "cases": ["AD-DBAPIDDL-030"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > text-to-varchar-limited",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "text-to-varchar-limited"
+    "testId": "text-to-varchar-limited",
+    "cases": ["AD-DBAPIDDL-029"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > varchar-to-text",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "varchar-to-text"
+    "testId": "varchar-to-text",
+    "cases": ["AD-DBAPIDDL-034"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > increase-varchar-size",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "increase-varchar-size"
+    "testId": "increase-varchar-size",
+    "cases": ["AD-DBAPIDDL-014"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > decrease-varchar-size",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "decrease-varchar-size"
+    "testId": "decrease-varchar-size",
+    "cases": ["AD-DBAPIDDL-011"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > increase-decimal-precision",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "increase-decimal-precision"
+    "testId": "increase-decimal-precision",
+    "cases": ["AD-DBAPIDDL-012"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > decrease-decimal-precision",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "decrease-decimal-precision"
+    "testId": "decrease-decimal-precision",
+    "cases": ["AD-DBAPIDDL-009"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > increase-decimal-scale",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "increase-decimal-scale"
+    "testId": "increase-decimal-scale",
+    "cases": ["AD-DBAPIDDL-013"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > decrease-decimal-scale",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "decrease-decimal-scale"
+    "testId": "decrease-decimal-scale",
+    "cases": ["AD-DBAPIDDL-010"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > date-to-timestamp",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "date-to-timestamp"
+    "testId": "date-to-timestamp",
+    "cases": ["AD-DBAPIDDL-008"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > timestamp-to-date",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "timestamp-to-date"
+    "testId": "timestamp-to-date",
+    "cases": ["AD-DBAPIDDL-031"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > uuid-to-text",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "uuid-to-text"
+    "testId": "uuid-to-text",
+    "cases": ["AD-DBAPIDDL-032"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > text-to-uuid",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "text-to-uuid"
+    "testId": "text-to-uuid",
+    "cases": ["AD-DBAPIDDL-028"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > json-to-jsonb",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "json-to-jsonb"
+    "testId": "json-to-jsonb",
+    "cases": ["AD-DBAPIDDL-018"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > jsonb-to-json",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "jsonb-to-json"
+    "testId": "jsonb-to-json",
+    "cases": ["AD-DBAPIDDL-020"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > json-to-text",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "json-to-text"
+    "testId": "json-to-text",
+    "cases": ["AD-DBAPIDDL-019"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > text-to-json",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "text-to-json"
+    "testId": "text-to-json",
+    "cases": ["AD-DBAPIDDL-027"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > boolean-to-integer",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "boolean-to-integer"
+    "testId": "boolean-to-integer",
+    "cases": ["AD-DBAPIDDL-006"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > integer-to-boolean",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "integer-to-boolean"
+    "testId": "integer-to-boolean",
+    "cases": ["AD-DBAPIDDL-015"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > enum-to-text",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "enum-to-text"
+    "testId": "enum-to-text",
+    "cases": ["AD-DBAPIDDL-035"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > text-to-enum",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "text-to-enum"
+    "testId": "text-to-enum",
+    "cases": ["AD-DBAPIDDL-036"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > bytea-to-text",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "bytea-to-text"
+    "testId": "bytea-to-text",
+    "cases": ["AD-DBAPIDDL-007"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > text-to-bytea",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "text-to-bytea"
+    "testId": "text-to-bytea",
+    "cases": ["AD-DBAPIDDL-026"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > integer-to-text",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "integer-to-text"
+    "testId": "integer-to-text",
+    "cases": ["AD-DBAPIDDL-016"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > narrow-bigint-to-smallint",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "narrow-bigint-to-smallint"
+    "testId": "narrow-bigint-to-smallint",
+    "cases": ["AD-DBAPIDDL-021"]
   },
   {
     "id": "compatibility-suites/ddlapi/column-type.test.ts::DDLApi Column Type:  > narrow-double-to-real",
     "file": "compatibility-suites/ddlapi/column-type.test.ts",
-    "testId": "narrow-double-to-real"
+    "testId": "narrow-double-to-real",
+    "cases": ["AD-DBAPIDDL-022"]
   },
   {
     "id": "compatibility-suites/ddlapi/column.test.ts::DDLApi Column:  > add-column",
     "file": "compatibility-suites/ddlapi/column.test.ts",
-    "testId": "add-column"
+    "testId": "add-column",
+    "cases": ["AD-DBAPIDDL-037"]
   },
   {
     "id": "compatibility-suites/ddlapi/column.test.ts::DDLApi Column:  > rename-column",
     "file": "compatibility-suites/ddlapi/column.test.ts",
-    "testId": "rename-column"
+    "testId": "rename-column",
+    "cases": ["AD-DBAPIDDL-041"]
   },
   {
     "id": "compatibility-suites/ddlapi/column.test.ts::DDLApi Column:  > remove-column",
     "file": "compatibility-suites/ddlapi/column.test.ts",
-    "testId": "remove-column"
+    "testId": "remove-column",
+    "cases": ["AD-DBAPIDDL-039"]
   },
   {
     "id": "compatibility-suites/ddlapi/column.test.ts::DDLApi Column:  > add-column-comment",
     "file": "compatibility-suites/ddlapi/column.test.ts",
-    "testId": "add-column-comment"
+    "testId": "add-column-comment",
+    "cases": ["AD-DBAPIDDL-038"]
   },
   {
     "id": "compatibility-suites/ddlapi/column.test.ts::DDLApi Column:  > remove-column-comment",
     "file": "compatibility-suites/ddlapi/column.test.ts",
-    "testId": "remove-column-comment"
+    "testId": "remove-column-comment",
+    "cases": ["AD-DBAPIDDL-040"]
   },
   {
     "id": "compatibility-suites/ddlapi/column.test.ts::DDLApi Column:  > update-column-comment",
     "file": "compatibility-suites/ddlapi/column.test.ts",
-    "testId": "update-column-comment"
+    "testId": "update-column-comment",
+    "cases": ["AD-DBAPIDDL-042"]
   },
   {
     "id": "compatibility-suites/ddlapi/constraints.test.ts::DDLApi Constraints:  > add-primary-key",
     "file": "compatibility-suites/ddlapi/constraints.test.ts",
-    "testId": "add-primary-key"
+    "testId": "add-primary-key",
+    "cases": ["AD-DBAPIDDL-048"]
   },
   {
     "id": "compatibility-suites/ddlapi/constraints.test.ts::DDLApi Constraints:  > remove-primary-key",
     "file": "compatibility-suites/ddlapi/constraints.test.ts",
-    "testId": "remove-primary-key"
+    "testId": "remove-primary-key",
+    "cases": ["AD-DBAPIDDL-049"]
   },
   {
     "id": "compatibility-suites/ddlapi/constraints.test.ts::DDLApi Constraints:  > add-primary-key-column",
     "file": "compatibility-suites/ddlapi/constraints.test.ts",
-    "testId": "add-primary-key-column"
+    "testId": "add-primary-key-column",
+    "cases": ["AD-DBAPIDDL-050"]
   },
   {
     "id": "compatibility-suites/ddlapi/constraints.test.ts::DDLApi Constraints:  > remove-primary-key-column",
     "file": "compatibility-suites/ddlapi/constraints.test.ts",
-    "testId": "remove-primary-key-column"
+    "testId": "remove-primary-key-column",
+    "cases": ["AD-DBAPIDDL-051"]
   },
   {
     "id": "compatibility-suites/ddlapi/constraints.test.ts::DDLApi Constraints:  > change-primary-key-columns",
     "file": "compatibility-suites/ddlapi/constraints.test.ts",
-    "testId": "change-primary-key-columns"
+    "testId": "change-primary-key-columns",
+    "cases": ["AD-DBAPIDDL-052"]
   },
   {
     "id": "compatibility-suites/ddlapi/constraints.test.ts::DDLApi Constraints:  > add-foreign-key",
     "file": "compatibility-suites/ddlapi/constraints.test.ts",
-    "testId": "add-foreign-key"
+    "testId": "add-foreign-key",
+    "cases": ["AD-DBAPIDDL-043"]
   },
   {
     "id": "compatibility-suites/ddlapi/constraints.test.ts::DDLApi Constraints:  > remove-foreign-key",
     "file": "compatibility-suites/ddlapi/constraints.test.ts",
-    "testId": "remove-foreign-key"
+    "testId": "remove-foreign-key",
+    "cases": ["AD-DBAPIDDL-044"]
   },
   {
     "id": "compatibility-suites/ddlapi/constraints.test.ts::DDLApi Constraints:  > change-foreign-key-columns",
     "file": "compatibility-suites/ddlapi/constraints.test.ts",
-    "testId": "change-foreign-key-columns"
+    "testId": "change-foreign-key-columns",
+    "cases": ["AD-DBAPIDDL-047"]
   },
   {
     "id": "compatibility-suites/ddlapi/constraints.test.ts::DDLApi Constraints:  > change-referenced-table",
     "file": "compatibility-suites/ddlapi/constraints.test.ts",
-    "testId": "change-referenced-table"
+    "testId": "change-referenced-table",
+    "cases": ["AD-DBAPIDDL-045"]
   },
   {
     "id": "compatibility-suites/ddlapi/constraints.test.ts::DDLApi Constraints:  > change-referenced-columns",
     "file": "compatibility-suites/ddlapi/constraints.test.ts",
-    "testId": "change-referenced-columns"
+    "testId": "change-referenced-columns",
+    "cases": ["AD-DBAPIDDL-046"]
   },
   {
     "id": "compatibility-suites/ddlapi/table.test.ts::DDLApi Table:  > add-table",
     "file": "compatibility-suites/ddlapi/table.test.ts",
-    "testId": "add-table"
+    "testId": "add-table",
+    "cases": ["AD-DBAPIDDL-053"]
   },
   {
     "id": "compatibility-suites/ddlapi/table.test.ts::DDLApi Table:  > remove-table",
     "file": "compatibility-suites/ddlapi/table.test.ts",
-    "testId": "remove-table"
+    "testId": "remove-table",
+    "cases": ["AD-DBAPIDDL-055"]
   },
   {
     "id": "compatibility-suites/ddlapi/table.test.ts::DDLApi Table:  > rename-table",
     "file": "compatibility-suites/ddlapi/table.test.ts",
-    "testId": "rename-table"
+    "testId": "rename-table",
+    "cases": ["AD-DBAPIDDL-057"]
   },
   {
     "id": "compatibility-suites/ddlapi/table.test.ts::DDLApi Table:  > add-table-comment",
     "file": "compatibility-suites/ddlapi/table.test.ts",
-    "testId": "add-table-comment"
+    "testId": "add-table-comment",
+    "cases": ["AD-DBAPIDDL-054"]
   },
   {
     "id": "compatibility-suites/ddlapi/table.test.ts::DDLApi Table:  > update-table-comment",
     "file": "compatibility-suites/ddlapi/table.test.ts",
-    "testId": "update-table-comment"
+    "testId": "update-table-comment",
+    "cases": ["AD-DBAPIDDL-058"]
   },
   {
     "id": "compatibility-suites/ddlapi/table.test.ts::DDLApi Table:  > remove-table-comment",
     "file": "compatibility-suites/ddlapi/table.test.ts",
-    "testId": "remove-table-comment"
+    "testId": "remove-table-comment",
+    "cases": ["AD-DBAPIDDL-056"]
   },
   {
     "id": "compatibility-suites/graphql/directives.test.ts::GraphQL Directives > add default deprecated directive for field definition",

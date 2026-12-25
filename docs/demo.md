@@ -20,7 +20,7 @@ Compare two versions of an API document in your browser; the diff updates as you
 
 ### Documents
 
-Paste or edit two versions of an API document: OpenAPI 3.x, AsyncAPI 2.x / 3.0, JSON Schema, GraphApi or ProtoApi, as YAML or JSON. GraphQL SDL is converted to GraphApi with gqlapi first, and `.proto` sources are built into ProtoApi with [protoapi](/guide/protoapi), which the page loads only for them; their build issues are listed, and clicking a diff highlights its `.proto` line.
+Paste or edit two versions of an API document: OpenAPI 3.x, AsyncAPI 2.x / 3.0, JSON Schema, GraphApi, ProtoApi or DBAPI, as YAML or JSON. GraphQL SDL is converted to GraphApi with gqlapi first, and `.proto` sources are built into ProtoApi with [protoapi](/guide/protoapi), which the page loads only for them; their build issues are listed, and clicking a diff highlights its `.proto` line.
 
 ### Comparison
 

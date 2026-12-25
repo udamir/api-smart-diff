@@ -31,6 +31,14 @@ compareProtoApi(before: unknown, after: unknown, options?: ProtoApiCompareOption
 
 The engine for gRPC / Protocol Buffers APIs: `compareProtoApi` compares two ProtoApi documents (`protoapi: "0.1"`) that the separate package [protoapi](https://github.com/udamir/protoapi) builds from `.proto` sources (api-smart-diff does not depend on it: install it to build the documents). `ProtoApiCompareOptions` adds `compatibility` (`"FILE"` default, `"PACKAGE"`, `"WIRE_JSON"`, `"WIRE"`), `files` (`"compare"` default or `"ignore"`) and `optionRules`; `apiCompare` passes them through. See [Protocol Buffers](./protoapi).
 
+### compareDbApi
+
+```ts
+compareDbApi(before: unknown, after: unknown, options?: DbApiCompareOptions, context?: SourceContext): CompareResult
+```
+
+The engine for database declarations: `compareDbApi` compares two DBAPI 0.1 documents (`dbapi: "0.1.0"`). Compact and expanded declarations compare as equal, and `merged` keeps each declaration as it is written; `DbApiCompareOptions` adds `merged` (`"written"` default, or `"normalized"` for the expanded form); `apiCompare` passes it through. See [Database schemas (DBAPI)](./dbapi).
+
 ### detectSpec
 
 ```ts
@@ -106,7 +114,7 @@ See [Result](./result).
 | Type | Purpose |
 | --- | --- |
 | `CompareOptions` | the options of `apiCompare`, `compare` and every engine, described field by field in [Options](./options) |
-| `CompareEngineName` | `"openapi" \| "asyncapi" \| "graphapi" \| "protoapi" \| "jsonschema"`: `options.engine` and `DetectedSpec.engine` |
+| `CompareEngineName` | `"openapi" \| "asyncapi" \| "graphapi" \| "protoapi" \| "dbapi" \| "jsonschema"`: `options.engine` and `DetectedSpec.engine` |
 | `DetectedSpec` | the result of `detectSpec` |
 | `SourceContext` | the optional last argument of the engines: the root documents and paths of a sub-node being compared |
 | `CompareEngine` | `(before, after, options?, context?) => CompareResult`, the signature of `compare` and of every engine |
@@ -121,6 +129,7 @@ See [Result](./result).
 | `ProtoApiCompareOptions` | `CompareOptions` plus `compatibility`, `files` and `optionRules` |
 | `ProtoApiCompatibility` | `"FILE" \| "PACKAGE" \| "WIRE_JSON" \| "WIRE"`: the [compatibility level](./protoapi#compatibility-levels) |
 | `ProtoApiRulesOptions` | the options of `protoApiRules`: `compatibility`, `files`, `optionRules` and `extensions` |
+| `DbApiCompareOptions` | `CompareOptions` plus `merged` (`"written"` or `"normalized"`) |
 | `ProtoApiDocument` | the keys of a ProtoApi document the engine reads (`protoapi`, `files`, `services`, `components`); protoapi's `buildFromProto(...).document` fits it |
 | `JsonSchemaCompareCache` | the legacy `cache` argument of `createRefsCompareResolver` and `jsonSchemaRules` (accepted and ignored) |
 
@@ -146,9 +155,10 @@ asyncApi3Rules(options?: AsyncApiRulesOptions): CompareRules
 jsonSchemaRules(options?: JsonSchemaRulesOptions): CompareRules // { version?, notMergeAllOf?, extensions?, baseRules? }
 graphApiRules(): CompareRules
 protoApiRules(options?: ProtoApiRulesOptions): CompareRules // { compatibility?, files?, optionRules?, extensions? }
+dbApiRules(): CompareRules
 ```
 
-The rule trees of the built-in engines: OpenAPI 3.x (`openapi3Rules`, generated for `version`, default `"3.0"`), the OpenAPI schema object (`openApiSchemaRules`), AsyncAPI 2.x and 3.0 (`asyncApi2Rules`, `asyncApi3Rules`), JSON Schema (`jsonSchemaRules`, for a draft, default `"2020-12"`), GraphApi 1.0 (`graphApiRules`) and ProtoApi 0.1 (`protoApiRules`, for a compatibility level, default `"FILE"`). Spread one to change a node and keep the rest (see [Changing a built-in rule tree](./custom-rules#changing-a-built-in-rule-tree)).
+The rule trees of the built-in engines: OpenAPI 3.x (`openapi3Rules`, generated for `version`, default `"3.0"`), the OpenAPI schema object (`openApiSchemaRules`), AsyncAPI 2.x and 3.0 (`asyncApi2Rules`, `asyncApi3Rules`), JSON Schema (`jsonSchemaRules`, for a draft, default `"2020-12"`), GraphApi 1.0 (`graphApiRules`), ProtoApi 0.1 (`protoApiRules`, for a compatibility level, default `"FILE"`), and DBAPI 0.1 (`dbApiRules`). Spread one to change a node and keep the rest (see [Changing a built-in rule tree](./custom-rules#changing-a-built-in-rule-tree)).
 
 ### Annotate hooks
 
@@ -158,9 +168,10 @@ asyncApiAnnotateHook: AnnotateHook
 jsonSchemaAnnotationHook: AnnotateHook
 graphApiAnnotateHook: AnnotateHook
 protoApiAnnotateHook: AnnotateHook
+dbApiAnnotateHook: AnnotateHook
 ```
 
-The description hooks of the built-in engines (`openApi3AnnotateHook`, `asyncApiAnnotateHook`, `jsonSchemaAnnotationHook`, `graphApiAnnotateHook`, `protoApiAnnotateHook`); call one from a custom `annotateHook` to keep the built-in descriptions for the changes you do not describe yourself (see [Custom descriptions](./descriptions#custom-descriptions)).
+The description hooks of the built-in engines (`openApi3AnnotateHook`, `asyncApiAnnotateHook`, `jsonSchemaAnnotationHook`, `graphApiAnnotateHook`, `protoApiAnnotateHook`, `dbApiAnnotateHook`); call one from a custom `annotateHook` to keep the built-in descriptions for the changes you do not describe yourself (see [Custom descriptions](./descriptions#custom-descriptions)).
 
 ### Classifier shorthands
 
@@ -225,7 +236,7 @@ type CompareRule = {
   skip?: boolean
   scope?: CompareScope | ScopeResolver
   kind?: string
-  // also: origin, inheritUsage, unreferencedScopes, referenceRenames, impliedReferences (used by the built-in rule sets)
+  // also: origin, inheritUsage, unreferencedScopes, referenceRenames, impliedReferences, stringReference (used by the built-in rule sets)
 }
 
 type ClassifyRule = ClassifyTuple | ClassifyTuple6 | ScopedClassifyRule

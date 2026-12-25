@@ -1,6 +1,6 @@
 # AsyncAPI benchmark: api-smart-diff vs the Netcracker fork vs @asyncapi/diff and openapi-changes
 
-Part of the api-smart-diff benchmark; the [overview](README.md) holds the shared methodology, the feature matrix, bundle sizes and the fork build validation. This report covers an event API in AsyncAPI 2.6 and 3.0 with a hand-written change set, synthetic wide documents of both versions and identical documents. Run with `npm run bench:asyncapi` and render with `npm run report` ([README](../README.md)).
+Part of the api-smart-diff benchmark; the [overview](README.md) holds the shared methodology, the feature matrix, bundle sizes and the fork build validation. This report covers an event API in AsyncAPI 2.6 and 3.0 with a hand-written change set, synthetic wide documents of both versions and identical documents. Run with `pnpm run bench:asyncapi` and render with `pnpm run report` ([README](../README.md)).
 
 {{note_asyncapi}}
 

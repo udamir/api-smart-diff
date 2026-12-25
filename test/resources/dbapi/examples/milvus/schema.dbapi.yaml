@@ -1,0 +1,70 @@
+dbapi: 0.1.0
+info:
+  title: Milvus
+  version: 1.0.0
+  description: Fixed Milvus fields, explicit identifier, float embeddings and an HNSW index with cosine
+    distance in a catalog database, with search and ingest roles.
+database:
+  type: milvus
+  language: json
+  defaultNamespace: catalog
+namespaces:
+  catalog: {}
+collections:
+  products:
+    properties:
+      id:
+        type: Int64
+        primaryKey: true
+      title:
+        type: VarChar
+        $ext:
+          max_length: 128
+      embedding:
+        type: FloatVector
+        $ext:
+          dim: 3
+    indexes:
+      semantic:
+        method: HNSW
+        keys:
+          - embedding
+        $ext:
+          metricType: COSINE
+          params:
+            M: 16
+            efConstruction: 128
+    $ext:
+      autoId: false
+      enableDynamicField: false
+roles:
+  search_reader: {}
+  ingest_writer: {}
+  storefront:
+    description: Milvus user. The password is managed outside the document.
+    kind: user
+    memberships:
+      - "#/roles/search_reader"
+  indexer:
+    description: Milvus user. The password is managed outside the document.
+    kind: user
+    memberships:
+      - "#/roles/search_reader"
+      - "#/roles/ingest_writer"
+grants:
+  search_reader_products:
+    grantee: "#/roles/search_reader"
+    target: "#/collections/products"
+    privileges:
+      - Load
+      - GetLoadState
+      - Search
+      - Query
+  ingest_writer_products:
+    grantee: "#/roles/ingest_writer"
+    target: "#/collections/products"
+    privileges:
+      - Insert
+      - Upsert
+      - Delete
+      - Flush

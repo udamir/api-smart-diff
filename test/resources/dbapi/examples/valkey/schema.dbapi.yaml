@@ -1,0 +1,95 @@
+dbapi: 0.1.0
+info:
+  title: Valkey
+  version: 1.0.0
+  description: A cart key template with UTF-8 fields and a 30-minute idle expiry, a cart event stream, a
+    Lua function library that updates both and an ACL user for the cart service.
+database:
+  type: valkey
+  language: resp
+  name: "0"
+keyPatterns:
+  Cart:
+    address: cart:{buyer}
+    parameters:
+      buyer:
+        type: bytes
+        required: true
+        serialization:
+          encoding: utf8
+    storageType: hash
+    additionalProperties: true
+    properties:
+      currency:
+        type: bytes
+        serialization:
+          encoding: utf8
+      item_count:
+        type: bytes
+        serialization:
+          format: integer-string
+    lifecycle:
+      IdleTimeout:
+        action: expire
+        duration:
+          value: 1800
+          unit: seconds
+streams:
+  cart:events:
+    description: Append-only cart activity read by consumer groups.
+    message: "#/components/schemas/CartEvent"
+    delivery: atLeastOnce
+roles:
+  cart-service:
+    description: ACL user of the cart service. The password is managed outside the document.
+    kind: user
+    attributes:
+      enabled: true
+    $ext: +@hash +@stream +expire +fcall
+grants:
+  cart-service_carts:
+    grantee: "#/roles/cart-service"
+    target: "#/keyPatterns/Cart"
+    privileges:
+      - read
+      - write
+  cart-service_events:
+    grantee: "#/roles/cart-service"
+    target: "#/streams/cart:events"
+    privileges:
+      - write
+extensions:
+  functionLibraries:
+    cart:
+      dependsOn:
+        - "#/keyPatterns/Cart"
+        - "#/streams/cart:events"
+      $definition:
+        language: lua
+        expression: |-
+          #!lua name=cart
+          redis.register_function('cart_add_item', function(keys, args)
+            local count = redis.call('HINCRBY', keys[1], 'item_count', 1)
+            redis.call('EXPIRE', keys[1], 1800)
+            redis.call('XADD', keys[2], '*', 'buyer', args[1], 'action', 'add', 'sku', args[2])
+            return count
+          end)
+components:
+  schemas:
+    CartEvent:
+      type: object
+      required:
+        - buyer
+        - action
+        - sku
+      properties:
+        buyer:
+          type: string
+        action:
+          type: string
+          enum:
+            - add
+            - remove
+        sku:
+          type: string
+      additionalProperties: false

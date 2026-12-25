@@ -3,7 +3,7 @@
 // one call in a fresh process (60 s timeout), the tool's diffs normalized to { hay, cls, desc } (adapters.js,
 // lib/cli.js) and written to results/<type>/raw/<fixture>/<tool>.json, then scored against
 // fixtures/cache/<fx>/expected.json. Scores go to results/<type>/quality.json; a run only touches the types it selects.
-//   node scripts/quality.js [--type=openapi|graphql|asyncapi|grpc] [--fixtures a,b] [--tools x,y] [--rescore]
+//   node scripts/quality.js [--type=openapi|graphql|asyncapi|grpc|dbapi] [--fixtures a,b] [--tools x,y] [--rescore]
 // grpc: an expected class may be given per compatibility level ({ FILE, PACKAGE, WIRE_JSON, WIRE }); every row is scored
 // against the class of its own level (adapter / CLI `level`, FILE when absent).
 //   (--rescore: reuse results/<type>/raw, no runs; --dry-run: list the cells, run and write nothing)

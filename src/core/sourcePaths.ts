@@ -389,6 +389,13 @@ const step = (
     return child(frame, key)
   }
 
+  // a written list the normalization wrapped into an object (`{ keys: [...] }`, `{ enum: [...] }`): the compared child
+  // at `key` is the written list itself, so `keys/1` maps to the written element (the container counterpart of the
+  // scalar rule below)
+  if (!frame.virtual && Array.isArray(written) && Array.isArray(compared) && deepEqual(written, compared)) {
+    return frame
+  }
+
   // a value wrapped into a list (`const` in `enum`, a type in a type list): the item is the value itself
   if (!isContainer(written) && written !== undefined) {
     if (deepEqual(written, compared)) {
