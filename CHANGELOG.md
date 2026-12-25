@@ -2,7 +2,7 @@
 
 ## 2.2.0 (unreleased)
 
-- **DBAPI 0.1:** `apiCompare` detects `dbapi: 0.1.x` database schemas and compares them with the new `compareDbApi`.
+- **DBAPI 0.1:** `apiCompare` detects `dbapi: 0.1.x` database schemas and compares them with the new `compareDbApi`; bundles that import only other engines leave out ProtoApi and almost all of DBAPI.
 - **Compact forms:** compact and expanded declarations compare as equal; `merged` keeps each one as written.
 - **Provider types:** PostgreSQL, ClickHouse, MongoDB and Redis spellings of one type give no change; widening and narrowing are rated.
 - **Data loss:** changes are rated for readers, and any change that can lose data is at least risky.

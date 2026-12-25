@@ -42,6 +42,7 @@ import {
   mergeIntervals,
   PROTO_FLOAT_TYPES,
   PROTO_INTEGER_TYPES,
+  PROTO_NUMBER_TYPES,
   refTarget,
   scalarTypeOf,
   shadowRoot,
@@ -665,7 +666,7 @@ const isIntegerPosition = (position: unknown): boolean => INTEGER_TYPES.has(scal
 // the scalar types a validator keyword applies to: numeric bounds and steps (`minimum`, `multipleOf`, …) to the integer
 // and floating-point types, length and pattern keywords to `string` and `bytes`
 const VALIDATOR_SCALARS: Record<"number" | "string", ReadonlySet<string>> = {
-  number: new Set([...PROTO_INTEGER_TYPES, ...PROTO_FLOAT_TYPES]),
+  number: PROTO_NUMBER_TYPES,
   string: new Set(["string", "bytes"]),
 }
 
@@ -858,8 +859,17 @@ const behaviorRule = (request: [DiffType, DiffType], response: [DiffType, DiffTy
 }
 
 /** K-15 (PD-12): output-only behavior (`readOnly`) added req B / resp N, removed req R / resp N. */
-export const readOnlyFlagRule: ScopedClassifyRule = behaviorRule([breaking, risky], [nonBreaking, nonBreaking])
+export const readOnlyFlagRule: ScopedClassifyRule = /*#__PURE__*/ behaviorRule(
+  [breaking, risky],
+  [nonBreaking, nonBreaking],
+)
 /** K-16 (PD-12): input-only behavior (`writeOnly`) added req N / resp B, removed N both. */
-export const writeOnlyFlagRule: ScopedClassifyRule = behaviorRule([nonBreaking, nonBreaking], [breaking, nonBreaking])
+export const writeOnlyFlagRule: ScopedClassifyRule = /*#__PURE__*/ behaviorRule(
+  [nonBreaking, nonBreaking],
+  [breaking, nonBreaking],
+)
 /** K-17 (PD-12): immutable behavior added req B / resp A, removed req N / resp A. */
-export const immutableFlagRule: ScopedClassifyRule = behaviorRule([breaking, nonBreaking], [annotation, annotation])
+export const immutableFlagRule: ScopedClassifyRule = /*#__PURE__*/ behaviorRule(
+  [breaking, nonBreaking],
+  [annotation, annotation],
+)

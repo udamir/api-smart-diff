@@ -146,8 +146,8 @@ const optionTree = (classify: ClassifyRule): CompareRules => ({
   compare: repeatedValueCompare,
   "/**": { $: classify, compare: repeatedValueCompare },
 })
-const unknownOptionTree = optionTree(allUnclassified)
-const annotationOptionTree = optionTree(allAnnotation)
+const unknownOptionTree = /*#__PURE__*/ optionTree(allUnclassified)
+const annotationOptionTree = /*#__PURE__*/ optionTree(allAnnotation)
 
 // a custom option rule of `optionRules` compares a repeated value as one value too (ISSUE-375), unless it sets its own
 // `compare`
@@ -166,35 +166,38 @@ const withRepeatedValues = (rules: CompareRules): CompareRules => {
 // `additionalProperties`), JSON Schema rows that invert in the response scope (request / response cells), wrapped by
 // `exposedOnly` (a breaking or risky change inside a field hidden in the direction reads non-breaking) and by
 // `scalarTypeClassifier` (a validator of another scalar type is an annotation, POLICY-10); 64-bit bounds and steps through the
-// BigInt wrappers (S3)
+// BigInt wrappers (S3). The keyword trees are built by one call each, marked pure, so bundles without ProtoApi drop them
 const x6 = exposedOnly
-const minBound: CompareRules = { $: x6(scalarTypeClassifier("number", int64BoundClassifyRule("min"))) }
-const maxBound: CompareRules = { $: x6(scalarTypeClassifier("number", int64BoundClassifyRule("max"))) }
-const positionKeywordRules: CompareRules = {
-  "/minimum": minBound,
-  "/exclusiveMinimum": minBound,
-  "/maximum": maxBound,
-  "/exclusiveMaximum": maxBound,
-  "/multipleOf": { $: x6(scalarTypeClassifier("number", int64MultipleOfClassifier)) },
-  "/minLength": { $: x6(scalarTypeClassifier("string", minClassifier)) },
-  "/maxLength": { $: x6(scalarTypeClassifier("string", maxClassifier)) },
-  "/pattern": { $: x6(scalarTypeClassifier("string", constraintGeneralizationClassifyRule)) },
-  "/format": { $: x6(protoFormatGeneralizationClassifyRule) },
-  "/enum": {
-    $: x6(enumKeywordClassifyRule),
-    mapping: enumMappingResolver,
-    "/*": { $: x6(enumItemClassifyRule), compare: valueCompareResolver },
-  },
-  "/const": { $: x6(constraintValueClassifyRule), compare: valueCompareResolver },
-  // K-18: examples and the documented default are annotations; an aggregate value (a message example or default) is
-  // one value
-  "/examples": { $: allAnnotation, "/*": { $: allAnnotation, compare: valueCompareResolver } },
-  "/x-default": { $: allAnnotation, compare: valueCompareResolver },
+const buildPositionKeywordRules = (): CompareRules => {
+  const minBound: CompareRules = { $: x6(scalarTypeClassifier("number", int64BoundClassifyRule("min"))) }
+  const maxBound: CompareRules = { $: x6(scalarTypeClassifier("number", int64BoundClassifyRule("max"))) }
+  return {
+    "/minimum": minBound,
+    "/exclusiveMinimum": minBound,
+    "/maximum": maxBound,
+    "/exclusiveMaximum": maxBound,
+    "/multipleOf": { $: x6(scalarTypeClassifier("number", int64MultipleOfClassifier)) },
+    "/minLength": { $: x6(scalarTypeClassifier("string", minClassifier)) },
+    "/maxLength": { $: x6(scalarTypeClassifier("string", maxClassifier)) },
+    "/pattern": { $: x6(scalarTypeClassifier("string", constraintGeneralizationClassifyRule)) },
+    "/format": { $: x6(protoFormatGeneralizationClassifyRule) },
+    "/enum": {
+      $: x6(enumKeywordClassifyRule),
+      mapping: enumMappingResolver,
+      "/*": { $: x6(enumItemClassifyRule), compare: valueCompareResolver },
+    },
+    "/const": { $: x6(constraintValueClassifyRule), compare: valueCompareResolver },
+    // K-18: examples and the documented default are annotations; an aggregate value (a message example or default) is
+    // one value
+    "/examples": { $: allAnnotation, "/*": { $: allAnnotation, compare: valueCompareResolver } },
+    "/x-default": { $: allAnnotation, compare: valueCompareResolver },
+  }
 }
+const positionKeywordRules: CompareRules = /*#__PURE__*/ buildPositionKeywordRules()
 
 // the keywords of the field itself (K-6 … K-8, K-14 … K-17): item and entry counts, unique elements, the required
 // constraint (S1) and the field behaviours of AIP-203 (PD-12, scoped cells, not inverted)
-const fieldOnlyKeywordRules: CompareRules = {
+const buildFieldOnlyKeywordRules = (): CompareRules => ({
   "/minItems": { $: x6(typeClassifier("array", minClassifier)) },
   "/maxItems": { $: x6(typeClassifier("array", countMaxClassifier("array"))) },
   "/uniqueItems": { $: x6(typeClassifier("array", booleanClassifier)) },
@@ -204,7 +207,8 @@ const fieldOnlyKeywordRules: CompareRules = {
   "/readOnly": { $: readOnlyFlagRule },
   "/writeOnly": { $: writeOnlyFlagRule },
   "/immutable": { $: immutableFlagRule },
-}
+})
+const fieldOnlyKeywordRules: CompareRules = /*#__PURE__*/ buildFieldOnlyKeywordRules()
 
 // a file entry marked `bundled` (U3): a file of protoapi's bundle that contributes referenced declarations only
 const isBundledFile = (value: unknown): boolean => getKeyValue(value, "bundled") === true

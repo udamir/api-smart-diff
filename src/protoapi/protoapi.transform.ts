@@ -909,7 +909,9 @@ export const importFlagsTransform: CompareTransformResolver = (before, after) =>
 // ---- keyword folds (§4.7: S4, S3, A7 / PD-19)
 
 // the scalar positions of a field: the field itself (`undefined`) and its inner positions
-const SCALAR_POSITIONS: (string | undefined)[] = [undefined, ...INNER_POSITIONS]
+const SCALAR_POSITIONS: (string | undefined)[] = /*#__PURE__*/ ([undefined] as (string | undefined)[]).concat(
+  INNER_POSITIONS,
+)
 
 // keywords whose numeric values are compared numerically (S4)
 const NUMERIC_KEYWORDS = [
@@ -1082,8 +1084,7 @@ export const boundPairTransform: CompareTransformResolver = (before, after) => {
 // keywords lifted from comments and options (§6.8 keywords, `required`, the field behaviours, deprecation, JSON name,
 // defaults, title, description, examples): a change of one of them may also change a conflict entry or the remainder
 // of the option it was lifted from (A7, PD-19)
-const LIFTED_KEYWORDS = [
-  ...NUMERIC_KEYWORDS,
+const LIFTED_KEYWORDS = /*#__PURE__*/ NUMERIC_KEYWORDS.concat([
   "minLength",
   "maxLength",
   "minItems",
@@ -1103,7 +1104,7 @@ const LIFTED_KEYWORDS = [
   "title",
   "description",
   "examples",
-]
+])
 
 /** Options whose values are lifted into keywords; their remainders stay under `options` (§4.7, PD-19). */
 export const protoApiLiftingOptions = [
