@@ -16,6 +16,30 @@ const { diffs, merged } = apiCompare(before, after)
 
 To skip the detection, call an engine directly — `compareOpenApi`, `compareAsyncApi`, `compareJsonSchema`, `compareGraphApi`, `compareProtoApi` or `compareDbApi` — or force one with `options.engine`; see [Specifications and engines](./engines).
 
+## Load only the engines you use
+
+The root `api-smart-diff` contains every engine. Each engine also has an entry point of its own — `api-smart-diff/openapi`, `/asyncapi`, `/graphapi`, `/protoapi`, `/dbapi` and `/jsonschema` — and the generic engine, the errors, constants and types are in `api-smart-diff/core`. Importing from an entry point gives a smaller bundle and a faster load in Node; the [API reference](./api#entry-points) lists what each one exports.
+
+```ts
+import { compareOpenApi } from "api-smart-diff/openapi"
+
+const { diffs } = compareOpenApi(before, after)
+```
+
+To keep the detection, build an `apiCompare` over the engines you load with `createApiCompare`. The order of the engines does not matter; `jsonschemaEngine` handles documents without a specification marker.
+
+```ts
+import { createApiCompare } from "api-smart-diff/core"
+import { openapiEngine } from "api-smart-diff/openapi"
+import { asyncapiEngine } from "api-smart-diff/asyncapi"
+
+const { apiCompare, detectSpec } = createApiCompare([openapiEngine, asyncapiEngine])
+
+const { diffs } = apiCompare(before, after)
+```
+
+A document whose engine was not passed throws `MissingEngineError` (`code: "ERR_ASD_MISSING_ENGINE"`), with a message that names the import to add: `The graphapi engine is not loaded: import { graphapiEngine } from "api-smart-diff/graphapi" and pass it to createApiCompare()`. It extends `UnsupportedSpecError`, so one `catch` handles both; see [Specifications and engines](./engines#unsupported-documents).
+
 ## Reading YAML
 
 The library takes parsed documents. JSON is `JSON.parse`; YAML needs a parser:

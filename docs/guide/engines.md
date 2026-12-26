@@ -36,7 +36,7 @@ detectSpec({ type: "object" }) // { engine: "jsonschema" }
 
 ### Unsupported documents
 
-A recognized but unsupported document throws `UnsupportedSpecError` instead of being compared as plain JSON: Swagger 2, OpenAPI 4 or later, AsyncAPI 1.x or 4+, GraphApi 0.1.2 (or any GraphApi version other than 1.x), an unknown ProtoApi version, a DBAPI version other than 0.1.x, two databases of different providers (a PostgreSQL document against a MongoDB one), two documents of different specifications, and AsyncAPI 2.x against 3.0. The error carries the versions it found:
+A recognized but unsupported document throws `UnsupportedSpecError` instead of being compared as plain JSON: Swagger 2, OpenAPI 4 or later, AsyncAPI 1.x or 4+, GraphApi 0.1.2 (or any GraphApi version other than 1.x), an unknown ProtoApi version, a DBAPI version other than 0.1.x, two databases of different providers (a PostgreSQL document against a MongoDB one), two documents of different specifications, and AsyncAPI 2.x against 3.0. The error carries the versions it found and a `code`:
 
 ```ts
 import { apiCompare, UnsupportedSpecError } from "api-smart-diff"
@@ -45,11 +45,14 @@ try {
   apiCompare({ swagger: "2.0" }, { swagger: "2.0" })
 } catch (error) {
   if (error instanceof UnsupportedSpecError) {
+    console.log(error.code) // "ERR_ASD_UNSUPPORTED_SPEC"
     console.log(error.message) // "Swagger 2.0 is not supported"
     console.log(error.before, error.after) // the versions of the two documents, when known
   }
 }
 ```
+
+An `apiCompare` built with [`createApiCompare`](./usage#load-only-the-engines-you-use) also throws `MissingEngineError` (`code: "ERR_ASD_MISSING_ENGINE"`, `name: "MissingEngineError"`) for a document whose engine it was not given; it extends `UnsupportedSpecError`, so the same check catches it. `instanceof` also matches errors thrown by another installed copy of the package from 2.3.0 on. Code that must also handle errors of older copies, which set no `code`, can check `error.name === "UnsupportedSpecError"`; plain JavaScript can check `error.code` directly.
 
 Every other problem is reported through `errors` / `onError`, never thrown (see [Result](./result#errors)).
 
