@@ -1,12 +1,12 @@
 # Changelog
 
-## 2.3.0 (unreleased)
+## 2.3.0 (2026-12-27)
 
 - **Entry points:** `api-smart-diff/openapi`, `/asyncapi`, `/graphapi`, `/protoapi`, `/dbapi`, `/jsonschema` and `/core` each export one engine or the shared core, with types for `import` and `require`.
 - **`createApiCompare`:** `createApiCompare([openapiEngine, …])` builds `apiCompare` and `detectSpec` over the engines you pass; a document of another engine throws `MissingEngineError`, naming the import to add.
 - **Error codes:** errors carry a `code` (`ERR_ASD_UNSUPPORTED_SPEC`, `ERR_ASD_MISSING_ENGINE`) that also identifies errors thrown by another installed copy of the package.
 - **Smaller and faster:** a bundle of one entry point holds only that engine and the code it uses, and an entry point loads faster in Node than the root.
-- **Root unchanged:** `api-smart-diff` and the `ApiSmartDiff` browser global export the same names and give the same results; no code change is needed.
+- **Root unchanged:** `api-smart-diff` and the `ApiSmartDiff` browser global keep every 2.2.0 name and give the same results; no code change is needed.
 - **Browser build:** the package no longer ships `api-smart-diff.min.js.map`.
 
 ## 2.2.0 (2026-12-26)
