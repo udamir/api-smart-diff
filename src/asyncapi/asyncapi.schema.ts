@@ -16,11 +16,12 @@ import {
   schemaAnnotationChange,
   schemaCompareResolver,
   schemaExtensionChange,
+  fixed,
   valueCompareResolver,
   type JsonSchemaDraft,
   SCHEMA_KIND,
 } from "../jsonSchema"
-import { openApiSchemaRules } from "../openapi"
+import { openApiSchemaRules } from "../openapi/openapi3.schema"
 import type {
   ClassifyRule,
   CompareContext,
@@ -30,7 +31,7 @@ import type {
   CompareTransformResolver,
 } from "../types"
 import { isObject, isPlainObject, isString } from "../utils"
-import { effectiveObject, fixed, isAsyncApiSchemaFormat } from "./asyncapi.classify"
+import { effectiveObject, isAsyncApiSchemaFormat } from "./asyncapi.classify"
 
 /**
  * The schema language a `schemaFormat` names (2.x message `schemaFormat`, 3.0 Multi Format Schema Object): the

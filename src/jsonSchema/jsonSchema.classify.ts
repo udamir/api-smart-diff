@@ -33,6 +33,9 @@ export const breakingIfAfterTrue: DiffTypeClassifier = ({ after }): DiffType => 
 /** Marks a classifier as applying to every scope without inversion (object form with only a default). */
 export const nonDirectional = (tuple: ClassifyTuple): ClassifyRule => ({ default: tuple })
 
+/** A structural rule that keeps its literal meaning in every scope (AsyncAPI operation directions included). */
+export const fixed = (tuple: ClassifyTuple): ClassifyRule => nonDirectional(tuple)
+
 export const typeClassifier = (types: string[] | string, base: ClassifyRule): ClassifyRule => {
   const _types = Array.isArray(types) ? types : [types]
   if (_types.includes("number")) {

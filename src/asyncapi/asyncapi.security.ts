@@ -21,8 +21,8 @@ import type {
 } from "../types"
 import { isObject, isString } from "../utils"
 import { securityRequirementAnnotation, securityScopeChangeAnnotation } from "./asyncapi.annotate"
+import { fixed } from "../jsonSchema"
 import {
-  fixed,
   inlinedReferenceResolver,
   renameAware,
   requirementSchemeRenameAware,
