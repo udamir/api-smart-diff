@@ -56,9 +56,10 @@ export const entryFile = (entry: string, mode: "import" | "require"): string => 
 }
 
 /**
- * Whether a dist file is a facade: only `import` / `export` statements (ESM) or `require` calls and `exports`
- * assignments (CJS), no code of its own. The bundler writes no source map for a facade, as it maps no `src` line: an
- * entry whose modules are all shared with other entries is one (every entry is, as the root imports them all).
+ * Whether a dist file is a facade: only re-export statements, that is `import … from` and `export { … }` /
+ * `export * from` (ESM), or `require` calls and `exports.x = y.x` assignments (CJS), no code of its own. The bundler
+ * writes no source map for a facade, as it maps no `src` line: an entry whose modules are all shared with other
+ * entries is one (every entry is, as the root imports them all).
  */
 export const isFacade = (code: string): boolean =>
   code
@@ -66,7 +67,7 @@ export const isFacade = (code: string): boolean =>
     .map((line) => line.trim())
     .filter((line) => line !== "")
     .every((line) =>
-      /^(?:import|export)\b|^const [\w$]+ = require\("[^"]+"\);$|^exports\.[\w$]+ = [\w$.]+;$|^Object\.defineProperty\(exports, Symbol\.toStringTag/.test(
+      /^import (?:(?:\{[^}]*\}|\* as [\w$]+) from )?"[^"]+";$|^export (?:\{[^}]*\}|\*(?: as [\w$]+)?)(?: from "[^"]+")?;$|^const [\w$]+ = require\("[^"]+"\);$|^exports\.[\w$]+ = [\w$.]+;$|^Object\.defineProperty\(exports, Symbol\.toStringTag/.test(
         line,
       ),
     )

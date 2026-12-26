@@ -10,6 +10,12 @@ const target = "es2020"
 const inChunksFolder = <C>(names: string | ((chunk: C) => string) | undefined) =>
   typeof names === "function" ? (chunk: C) => `chunks/${names(chunk)}` : `chunks/${names ?? "[name]-[hash].js"}`
 
+// the chunk of an engine's detect module (`src/<engine>/<engine>.detect.ts`), or null for any other module
+const detectChunkName = (moduleId: string) => {
+  const engine = /[\\/]src[\\/][^\\/]+[\\/]([^\\/]+)\.detect\.ts$/.exec(moduleId)?.[1]
+  return engine === undefined ? null : `detect-${engine}`
+}
+
 // test files that assert wall-clock limits
 const timedTests = ["test/performance.test.ts", "test/compat/core/performance-targets.test.ts"]
 
@@ -34,7 +40,24 @@ export default defineConfig({
       target,
       dts: true,
       sourcemap: true,
-      outputOptions: (options) => ({ ...options, chunkFileNames: inChunksFolder(options.chunkFileNames) }),
+      // every entry exports exactly its public list (D-15): without this, the detect group below makes rolldown fall
+      // back to 'allow-extension', which adds internal names to the entries
+      inputOptions: (options) => ({ ...options, preserveEntrySignatures: "strict" }),
+      outputOptions: (options) => ({
+        ...options,
+        chunkFileNames: inChunksFolder(options.chunkFileNames),
+        // each engine's detect module gets a chunk of its own (`detect-<engine>`): otherwise it lands in its engine's
+        // chunk, whose rule tables are top-level side effects a bundler cannot drop, and the root `detectSpec` alone
+        // would bundle every engine (D-07, D-10, T-20). One chunk per engine keeps a subpath from loading the
+        // detection of the others (T-11, T-12); what a detect module imports (utils, errors) stays in the shared chunks
+        codeSplitting: {
+          groups: [
+            // what the detect modules import gets its own chunk first, so a detect chunk holds only its detect module
+            { name: "utils", test: /[\\/]src[\\/](?:utils|core[\\/]errors)\.ts$/, priority: 1 },
+            { name: detectChunkName, debugName: "detect" },
+          ],
+        },
+      }),
     },
     {
       // self-contained browser build for <script> tags and CDNs, exposes the `ApiSmartDiff` global
@@ -44,7 +67,8 @@ export default defineConfig({
       platform: "browser",
       target,
       minify: true,
-      sourcemap: true,
+      // no map and no `sourceMappingURL` comment: the map is not published (D-11)
+      sourcemap: false,
       deps: { alwaysBundle: ["json-crawl", "allof-merge"], onlyBundle: ["json-crawl", "allof-merge"] },
       // the 1.x file name, kept for the CDN links (`unpkg` / `jsdelivr`) and the demo page
       outputOptions: { entryFileNames: "[name].min.js" },
@@ -93,6 +117,7 @@ export default defineConfig({
       "coverage/**",
       "temp/**",
       "benchmark/**",
+      "test/package/consumers/**",
       "docs/.vitepress/cache/**",
       "docs/.vitepress/dist/**",
     ],

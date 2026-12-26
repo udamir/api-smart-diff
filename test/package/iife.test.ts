@@ -30,5 +30,9 @@ describe("api-smart-diff#004 browser build", () => {
 
     const minified = fs.readdirSync(DIST).filter((file) => file.endsWith(".min.js"))
     expect(minified).toEqual(["api-smart-diff.min.js"])
+
+    // the IIFE map is not published (D-11), so the build writes neither the map nor a comment pointing at it
+    expect(code).not.toContain("sourceMappingURL")
+    expect(fs.existsSync(path.join(DIST, "api-smart-diff.min.js.map"))).toBe(false)
   })
 })

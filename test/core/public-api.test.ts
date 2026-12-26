@@ -6,6 +6,7 @@
 import { buildFromProto } from "protoapi"
 
 import * as api from "../../src"
+import { ENTRY_EXPORTS } from "./entry-exports"
 import type {
   ActionType,
   AnnotateHook,
@@ -182,60 +183,6 @@ const PUBLIC_RUNTIME_EXPORTS_2_2_0 = PUBLIC_RUNTIME_EXPORTS.filter(
       "dbapiEngine",
     ].includes(name),
 )
-
-// the pinned export list of every `src/entries/<name>.ts` (D-03, D-15); each name has one home entry
-const ENTRY_EXPORTS: Record<string, string[]> = {
-  core: [
-    "compare",
-    "createApiCompare",
-    "MissingEngineError",
-    "UnsupportedSpecError",
-    "ClassifierType",
-    "CompareScopes",
-    "DIFF_META_KEY",
-    "DiffAction",
-    "addNonBreaking",
-    "allAnnotation",
-    "allBreaking",
-    "allDeprecated",
-    "allNonBreaking",
-    "allRisky",
-    "allUnclassified",
-    "annotation",
-    "breaking",
-    "deprecated",
-    "nonBreaking",
-    "onlyAddBreaking",
-    "risky",
-    "unclassified",
-    "arrayMappingResolver",
-    "caseInsensitiveKeyMappingResolver",
-    "createKeyMappingResolver",
-    "objectMappingResolver",
-    "EXTENSION_PREFIX",
-    "excludeExtensions",
-    "extensionRule",
-    "extensionRules",
-    "isExtensionKey",
-    "reverseClassifyRuleTransformer",
-    "transformCompareRules",
-  ],
-  jsonschema: [
-    "compareJsonSchema",
-    "jsonSchemaRules",
-    "jsonSchemaAnnotationHook",
-    "nonDirectional",
-    "fixed",
-    "enumMappingResolver",
-    "createRefsCompareResolver",
-    "jsonschemaEngine",
-  ],
-  openapi: ["compareOpenApi", "openapi3Rules", "openApiSchemaRules", "openApi3AnnotateHook", "openapiEngine"],
-  asyncapi: ["compareAsyncApi", "asyncApi2Rules", "asyncApi3Rules", "asyncApiAnnotateHook", "asyncapiEngine"],
-  graphapi: ["compareGraphApi", "graphApiRules", "graphApiAnnotateHook", "graphapiEngine"],
-  protoapi: ["compareProtoApi", "protoApiRules", "protoApiAnnotateHook", "protoapiEngine"],
-  dbapi: ["compareDbApi", "dbApiRules", "dbApiAnnotateHook", "dbapiEngine"],
-}
 
 const sorted = (names: string[]) => [...names].sort((a, b) => a.localeCompare(b))
 

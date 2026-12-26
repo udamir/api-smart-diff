@@ -28,3 +28,5 @@ jobs:
       - run: vp run typecheck
       - run: vp run test
       - run: vp run build
+      - run: vp run test:package
+      - run: pnpm exec size-limit

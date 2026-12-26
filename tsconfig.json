@@ -11,5 +11,6 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "vite.config.ts", "docs/.vitepress/**/*.ts", "docs/examples/*.ts"]
+  "include": ["src", "test", "vite.config.ts", "docs/.vitepress/**/*.ts", "docs/examples/*.ts"],
+  "exclude": ["test/package/consumers"]
 }
