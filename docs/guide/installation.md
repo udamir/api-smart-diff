@@ -22,16 +22,18 @@ The package ships:
 
 | File | Format | Used by |
 | --- | --- | --- |
-| `dist/index.js` | ES module | `import` (bundlers, Node.js ESM) |
-| `dist/index.cjs` | CommonJS | `require` |
-| `dist/index.d.ts`, `dist/index.d.cts` | TypeScript declarations | bundled, no `@types` package needed |
+| `dist/index.js` and `dist/<entry>.js` | ES module | `import` (bundlers, Node.js ESM) |
+| `dist/index.cjs` and `dist/<entry>.cjs` | CommonJS | `require` |
+| `dist/index.d.ts`, `dist/index.d.cts` and `dist/<entry>.d.ts`, `dist/<entry>.d.cts` | TypeScript declarations | bundled, no `@types` package needed |
+| `dist/chunks/` | ES module and CommonJS | code shared by the entry points |
 | `dist/api-smart-diff.min.js` | IIFE, global `ApiSmartDiff` | `<script>` tags, CDNs (`unpkg`, `jsdelivr`) |
 
-The ES module and CommonJS builds import their two runtime dependencies, `json-crawl` and `allof-merge`, from `node_modules`; the browser build bundles them. The package is marked `sideEffects: false`.
+`<entry>` is one of `core`, `jsonschema`, `openapi`, `asyncapi`, `graphapi`, `protoapi` and `dbapi`, imported as `api-smart-diff/<entry>`; see [Load only the engines you use](./usage#load-only-the-engines-you-use). The ES module and CommonJS builds import their two runtime dependencies, `json-crawl` and `allof-merge`, from `node_modules`; the browser build bundles them. The package is marked `sideEffects: false`.
 
 ```ts
 // ES modules / TypeScript
 import { apiCompare } from "api-smart-diff"
+import { compareOpenApi } from "api-smart-diff/openapi"
 
 // CommonJS
 const { apiCompare } = require("api-smart-diff")
