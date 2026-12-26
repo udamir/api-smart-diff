@@ -21,8 +21,9 @@ import {
   localReferenceSitesOf,
   mostSevere,
   renamedReference,
+  STATIC_RULES,
 } from "../core"
-import { nonDirectional, refsCompareResolver } from "../jsonSchema"
+import { fixed, refsCompareResolver } from "../jsonSchema"
 import type {
   ClassifyRule,
   ClassifyTuple,
@@ -37,9 +38,6 @@ import type {
   RuleDiffType,
 } from "../types"
 import { getKeyValue, isNotEmptyArray, isObject, isString } from "../utils"
-
-// AsyncAPI structural rules keep their literal meaning in both operation directions
-export const fixed = (tuple: ClassifyTuple): ClassifyRule => nonDirectional(tuple)
 
 const evaluate = (entry: RuleDiffType | undefined, ctx: CompareContext): DiffType =>
   entry === undefined ? unclassified : typeof entry === "function" ? entry(ctx) : entry
@@ -382,7 +380,6 @@ export const traitComponentFieldRule = (base: ClassifyRule): ClassifyRule =>
 
 const TRAIT_FIELD_DEPTH = 3
 
-const STATIC_RULES = Symbol.for("api-smart-diff/static-rules")
 type RulesFunction = ((ctx: unknown) => unknown) & { [STATIC_RULES]?: true }
 
 /**

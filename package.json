@@ -1,6 +1,6 @@
 {
   "name": "api-smart-diff",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Generate the diff between two API specifications (OpenAPI, AsyncAPI, GraphApi, ProtoApi, DBAPI, JsonSchema)",
   "keywords": [
     "api",
@@ -25,26 +25,129 @@
     "url": "https://github.com/udamir/api-smart-diff"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/api-smart-diff.min.js.map"
   ],
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.cts",
+  "typesVersions": {
+    "*": {
+      "core": [
+        "./dist/core.d.cts"
+      ],
+      "jsonschema": [
+        "./dist/jsonschema.d.cts"
+      ],
+      "openapi": [
+        "./dist/openapi.d.cts"
+      ],
+      "asyncapi": [
+        "./dist/asyncapi.d.cts"
+      ],
+      "graphapi": [
+        "./dist/graphapi.d.cts"
+      ],
+      "protoapi": [
+        "./dist/protoapi.d.cts"
+      ],
+      "dbapi": [
+        "./dist/dbapi.d.cts"
+      ]
+    }
+  },
   "unpkg": "./dist/api-smart-diff.min.js",
   "jsdelivr": "./dist/api-smart-diff.min.js",
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./core": {
+      "import": {
+        "types": "./dist/core.d.ts",
+        "default": "./dist/core.js"
+      },
+      "require": {
+        "types": "./dist/core.d.cts",
+        "default": "./dist/core.cjs"
+      }
+    },
+    "./jsonschema": {
+      "import": {
+        "types": "./dist/jsonschema.d.ts",
+        "default": "./dist/jsonschema.js"
+      },
+      "require": {
+        "types": "./dist/jsonschema.d.cts",
+        "default": "./dist/jsonschema.cjs"
+      }
+    },
+    "./openapi": {
+      "import": {
+        "types": "./dist/openapi.d.ts",
+        "default": "./dist/openapi.js"
+      },
+      "require": {
+        "types": "./dist/openapi.d.cts",
+        "default": "./dist/openapi.cjs"
+      }
+    },
+    "./asyncapi": {
+      "import": {
+        "types": "./dist/asyncapi.d.ts",
+        "default": "./dist/asyncapi.js"
+      },
+      "require": {
+        "types": "./dist/asyncapi.d.cts",
+        "default": "./dist/asyncapi.cjs"
+      }
+    },
+    "./graphapi": {
+      "import": {
+        "types": "./dist/graphapi.d.ts",
+        "default": "./dist/graphapi.js"
+      },
+      "require": {
+        "types": "./dist/graphapi.d.cts",
+        "default": "./dist/graphapi.cjs"
+      }
+    },
+    "./protoapi": {
+      "import": {
+        "types": "./dist/protoapi.d.ts",
+        "default": "./dist/protoapi.js"
+      },
+      "require": {
+        "types": "./dist/protoapi.d.cts",
+        "default": "./dist/protoapi.cjs"
+      }
+    },
+    "./dbapi": {
+      "import": {
+        "types": "./dist/dbapi.d.ts",
+        "default": "./dist/dbapi.js"
+      },
+      "require": {
+        "types": "./dist/dbapi.d.cts",
+        "default": "./dist/dbapi.cjs"
+      }
     },
     "./package.json": "./package.json"
   },
   "scripts": {
     "build": "vp pack",
     "dev": "vp pack --watch",
-    "test": "vp test run",
+    "test": "vp test run --project unit --project timed",
+    "test:package": "vp test run --project package",
     "test:watch": "vp test",
     "test:coverage": "vp test run --coverage --project unit",
     "check": "vp check",
@@ -52,13 +155,14 @@
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",
-    "prepublishOnly": "pnpm run check && pnpm run test && pnpm run build"
+    "prepublishOnly": "pnpm run check && pnpm run test && pnpm run build && pnpm run test:package && pnpm exec size-limit"
   },
   "dependencies": {
     "allof-merge": "^1.2.0",
     "json-crawl": "^1.2.0"
   },
   "devDependencies": {
+    "@arethetypeswrong/core": "0.18.5",
     "@codemirror/commands": "^6.11.1",
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/lang-yaml": "^6.1.3",
@@ -68,16 +172,23 @@
     "@codemirror/theme-one-dark": "^6.1.3",
     "@codemirror/view": "^6.43.15",
     "@dbapi/tools": "file:vendor/dbapi-tools-0.1.0.tgz",
+    "@size-limit/esbuild": "14.3.0",
+    "@size-limit/file": "14.3.0",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "5.1.0",
+    "api-smart-diff-2-2-0": "npm:api-smart-diff@2.2.0",
     "codemirror": "^6.0.2",
+    "esbuild": "0.28.2",
     "fast-json-patch": "^3.1.1",
     "github-buttons": "2.33.1",
     "gqlapi": "^0.6.0",
     "graphql": "^16.9.0",
     "js-yaml": "^4.1.0",
     "protoapi": "^0.1.0",
+    "publint": "0.3.25",
+    "size-limit": "14.3.0",
+    "source-map-explorer": "2.5.3",
     "typescript": "^7.0.2",
     "vite-plus": "^1.7.0",
     "vitepress": "2.0.0-alpha.21",

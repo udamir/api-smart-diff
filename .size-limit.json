@@ -1,0 +1,153 @@
+[
+  {
+    "name": "openapi subpath direct",
+    "path": "dist/openapi.js",
+    "import": "{ compareOpenApi }",
+    "brotli": false,
+    "limit": "306928 B"
+  },
+  {
+    "name": "graphapi subpath direct",
+    "path": "dist/graphapi.js",
+    "import": "{ compareGraphApi }",
+    "brotli": false,
+    "limit": "203862 B"
+  },
+  {
+    "name": "dbapi subpath direct",
+    "path": "dist/dbapi.js",
+    "import": "{ compareDbApi }",
+    "brotli": false,
+    "limit": "239890 B"
+  },
+  {
+    "name": "asyncapi subpath direct",
+    "path": "dist/asyncapi.js",
+    "import": "{ compareAsyncApi }",
+    "brotli": false,
+    "limit": "296896 B"
+  },
+  {
+    "name": "protoapi subpath direct",
+    "path": "dist/protoapi.js",
+    "import": "{ compareProtoApi }",
+    "brotli": false,
+    "limit": "261960 B"
+  },
+  {
+    "name": "jsonschema subpath direct",
+    "path": "dist/jsonschema.js",
+    "import": "{ compareJsonSchema }",
+    "brotli": false,
+    "limit": "236269 B"
+  },
+  {
+    "name": "openapi createApiCompare with one engine",
+    "path": ["dist/core.js", "dist/openapi.js"],
+    "import": {
+      "dist/core.js": "{ createApiCompare }",
+      "dist/openapi.js": "{ openapiEngine }"
+    },
+    "brotli": false,
+    "limit": "308992 B"
+  },
+  {
+    "name": "graphapi createApiCompare with one engine",
+    "path": ["dist/core.js", "dist/graphapi.js"],
+    "import": {
+      "dist/core.js": "{ createApiCompare }",
+      "dist/graphapi.js": "{ graphapiEngine }"
+    },
+    "brotli": false,
+    "limit": "205754 B"
+  },
+  {
+    "name": "dbapi createApiCompare with one engine",
+    "path": ["dist/core.js", "dist/dbapi.js"],
+    "import": {
+      "dist/core.js": "{ createApiCompare }",
+      "dist/dbapi.js": "{ dbapiEngine }"
+    },
+    "brotli": false,
+    "limit": "241735 B"
+  },
+  {
+    "name": "asyncapi createApiCompare with one engine",
+    "path": ["dist/core.js", "dist/asyncapi.js"],
+    "import": {
+      "dist/core.js": "{ createApiCompare }",
+      "dist/asyncapi.js": "{ asyncapiEngine }"
+    },
+    "brotli": false,
+    "limit": "298685 B"
+  },
+  {
+    "name": "protoapi createApiCompare with one engine",
+    "path": ["dist/core.js", "dist/protoapi.js"],
+    "import": {
+      "dist/core.js": "{ createApiCompare }",
+      "dist/protoapi.js": "{ protoapiEngine }"
+    },
+    "brotli": false,
+    "limit": "263766 B"
+  },
+  {
+    "name": "jsonschema createApiCompare with one engine",
+    "path": ["dist/core.js", "dist/jsonschema.js"],
+    "import": {
+      "dist/core.js": "{ createApiCompare }",
+      "dist/jsonschema.js": "{ jsonschemaEngine }"
+    },
+    "brotli": false,
+    "limit": "238623 B"
+  },
+  {
+    "name": "openapi root single-engine import",
+    "path": "dist/index.js",
+    "import": "{ compareOpenApi }",
+    "brotli": false,
+    "limit": "306916 B"
+  },
+  {
+    "name": "graphapi root single-engine import",
+    "path": "dist/index.js",
+    "import": "{ compareGraphApi }",
+    "brotli": false,
+    "limit": "203850 B"
+  },
+  {
+    "name": "dbapi root single-engine import",
+    "path": "dist/index.js",
+    "import": "{ compareDbApi }",
+    "brotli": false,
+    "limit": "239877 B"
+  },
+  {
+    "name": "asyncapi root single-engine import",
+    "path": "dist/index.js",
+    "import": "{ compareAsyncApi }",
+    "brotli": false,
+    "limit": "296896 B"
+  },
+  {
+    "name": "protoapi root single-engine import",
+    "path": "dist/index.js",
+    "import": "{ compareProtoApi }",
+    "brotli": false,
+    "limit": "261960 B"
+  },
+  {
+    "name": "jsonschema root single-engine import",
+    "path": "dist/index.js",
+    "import": "{ compareJsonSchema }",
+    "brotli": false,
+    "limit": "236269 B"
+  },
+  {
+    "name": "root detectSpec alone",
+    "path": "dist/index.js",
+    "import": "{ detectSpec }",
+    "brotli": false,
+    "limit": "2688 B"
+  }
+]

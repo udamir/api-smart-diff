@@ -8,9 +8,6 @@ export const protoApiCompatibilityLevels: readonly ProtoApiCompatibility[] = ["F
 /** Default compatibility level (U4). */
 export const PROTOAPI_DEFAULT_COMPATIBILITY: ProtoApiCompatibility = "FILE"
 
-/** Value of the `protoapi` field accepted by `detectSpec`: `0.<minor>` with an optional patch (DG-40). */
-export const PROTOAPI_VERSION_PATTERN = /^0\.\d+(\.\d+)?$/
-
 /** Containers of a ProtoApi document (PROTOAPI_DESIGN §4.3): created on the other side so they never yield a diff. */
 export const protoApiRootFields = ["files", "services", "components"] as const
 export const protoApiFileFields = ["imports", "importFlags", "options"] as const

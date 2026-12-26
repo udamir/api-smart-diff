@@ -222,7 +222,8 @@ type RuleEntry = CompareRules | ((ctx: RulesContext) => CompareRules | undefined
 const callRule = (entry: RuleEntry, key: string | number, path: JsonPath, value: unknown): CompareRules | undefined =>
   typeof entry === "function" ? entry({ key, path, value }) : entry
 
-const STATIC_RULES = Symbol.for("api-smart-diff/static-rules")
+/** The marker of a `staticRules` entry; `Symbol.for`, so it is shared by every installed copy of the package. */
+export const STATIC_RULES = Symbol.for("api-smart-diff/static-rules")
 
 /**
  * A lazily built rule set that does not depend on the node: the factory runs once, and the resolver treats the entry

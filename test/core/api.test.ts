@@ -10,6 +10,13 @@ import {
   UnsupportedSpecError,
 } from "../../src"
 import { discoverCompareEngine } from "../../src/api"
+import { createApiCompare } from "../../src/core/engines"
+import { asyncapiEngine } from "../../src/asyncapi/asyncapi.engine"
+import { dbapiEngine } from "../../src/dbapi/dbapi.engine"
+import { graphapiEngine } from "../../src/graphapi/graphapi.engine"
+import { jsonschemaEngine } from "../../src/jsonSchema/jsonschema.engine"
+import { openapiEngine } from "../../src/openapi/openapi.engine"
+import { protoapiEngine } from "../../src/protoapi/protoapi.engine"
 import { yaml } from "../helpers"
 
 const metaKey = Symbol("diff")
@@ -212,6 +219,87 @@ describe("Block A8 — public API and engine discovery", () => {
       expect(() => compareAsyncApi({ asyncapi: "1.2.0" }, { asyncapi: "1.2.0" })).toThrow(/Unsupported version/)
       expect(() => compareAsyncApi({ asyncapi: "2.6.0" }, { asyncapi: "3.0.0" })).toThrow(/Unsupported version/)
       expect(() => compareAsyncApi({ asyncapi: "3.0.0" }, { asyncapi: "3.0.0" })).not.toThrow()
+    })
+  })
+
+  describe("T-04 detection is unchanged and independent of the engine order", () => {
+    const detectCases: [string, unknown][] = [
+      ["openapi 3.0", { openapi: "3.0.3" }],
+      ["openapi number", { openapi: 3.1 }],
+      ["openapi 4", { openapi: "4.0.0" }],
+      ["openapi 13", { openapi: "13.0.0" }],
+      ["swagger", { swagger: "2.0" }],
+      ["asyncapi 2", { asyncapi: "2.6.0" }],
+      ["asyncapi 3", { asyncapi: "3.0.0" }],
+      ["asyncapi 1", { asyncapi: "1.2.0" }],
+      ["openapi and asyncapi", { openapi: "3.0.0", asyncapi: "2.6.0" }],
+      ["graphapi 1.0", { graphapi: "1.0" }],
+      ["graphapi 0.1.2", { graphapi: "0.1.2" }],
+      ["graphapi 2", { graphapi: "2.0" }],
+      ["falsy graphapi", { graphapi: "" }],
+      ["protoapi", { protoapi: "0.1" }],
+      ["protoapi unknown", { protoapi: "9.9" }],
+      ["falsy protoapi", { protoapi: 0 }],
+      ["dbapi", { dbapi: "0.1.0" }],
+      ["dbapi unsupported", { dbapi: "1.0.0" }],
+      ["falsy dbapi", { dbapi: null }],
+      ["empty object", {}],
+      ["json schema", { type: "object" }],
+      ["a number", 42],
+      ["null", null],
+    ]
+    const all = [openapiEngine, asyncapiEngine, graphapiEngine, protoapiEngine, dbapiEngine, jsonschemaEngine]
+    const orders = [all, [...all].reverse(), [all[3], all[5], all[1], all[0], all[4], all[2]]]
+    const outcome = (fn: () => unknown) => {
+      try {
+        return { value: fn() }
+      } catch (error: any) {
+        return { name: error.name, message: error.message, before: error.before, after: error.after }
+      }
+    }
+
+    it.each(detectCases)("T-04 detectSpec of %s matches createApiCompare in every order", (_, document) => {
+      const expected = outcome(() => detectSpec(document))
+      expect(expected).toBeDefined()
+      for (const engines of orders) {
+        expect(outcome(() => createApiCompare(engines).detectSpec(document))).toEqual(expected)
+      }
+    })
+
+    it("T-04 root detectSpec keeps the 2.2.0 results and messages", () => {
+      expect(detectSpec({ openapi: "3.0.0", asyncapi: "2.6.0" })).toEqual({ engine: "openapi", version: "3.0.0" })
+      expect(detectSpec({ graphapi: "" })).toEqual({ engine: "jsonschema" })
+      expect(detectSpec({ dbapi: "0.1.0" })).toEqual({ engine: "dbapi", version: "0.1.0" })
+      expect(detectSpec(42)).toEqual({ engine: "jsonschema" })
+      expect(() => detectSpec({ openapi: "4.0.0" })).toThrow("Unsupported OpenAPI version: 4.0.0")
+      expect(() => detectSpec({ asyncapi: "1.2.0" })).toThrow("Unsupported AsyncAPI version: 1.2.0")
+      expect(() => detectSpec({ graphapi: "0.1.2" })).toThrow(/GraphApi 0.1.2 is not supported/)
+      expect(() => detectSpec({ graphapi: "2.0" })).toThrow("Unsupported GraphApi version: 2.0")
+      expect(() => detectSpec({ protoapi: "9.9" })).toThrow("Unsupported ProtoApi version: 9.9")
+      expect(() => detectSpec({ dbapi: "1.0.0" })).toThrow("Unsupported DBAPI version: 1.0.0")
+      expect(() => detectSpec({ swagger: "2.0" })).toThrow("Swagger 2.0 is not supported")
+    })
+
+    it("T-04 apiCompare of every order gives the same result and the same mixed-document error", () => {
+      const before = { openapi: "3.0.0", paths: {}, info: { title: "t", version: "1" } }
+      const after = { ...before, info: { title: "t", version: "2" } }
+      const expected = apiCompare(before, after)
+      for (const engines of orders) {
+        expect(createApiCompare(engines).apiCompare(before, after)).toEqual(expected)
+        expect(outcome(() => createApiCompare(engines).apiCompare(before, { asyncapi: "2.6.0" }))).toEqual(
+          outcome(() => apiCompare(before, { asyncapi: "2.6.0" })),
+        )
+      }
+      expect(() => apiCompare(before, { asyncapi: "2.6.0" })).toThrow(
+        "Cannot compare a openapi document with a asyncapi document",
+      )
+    })
+
+    it("T-04 the root apiCompare never throws MissingEngineError and keeps the forced engine", () => {
+      expect(apiCompare({ dbapi: "0.1.0" }, { dbapi: "0.1.0" }, {}).diffs).toEqual([])
+      expect(
+        apiCompare({ swagger: "2.0", a: 1 }, { swagger: "2.0", a: 2 }, { engine: "jsonschema" }).diffs,
+      ).toHaveLength(1)
     })
   })
 })

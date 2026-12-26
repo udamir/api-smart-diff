@@ -71,6 +71,15 @@ console.log(merged.paths["/pets"].$diff)
 // { post: { action: "add", type: "non-breaking" } }
 ```
 
+To load only the engines you use, import them from their entry points (`api-smart-diff/openapi`, `/asyncapi`, `/graphapi`, `/protoapi`, `/dbapi`, `/jsonschema`, `/core`):
+
+```js
+import { createApiCompare } from "api-smart-diff/core"
+import { openapiEngine } from "api-smart-diff/openapi"
+
+const { apiCompare } = createApiCompare([openapiEngine])
+```
+
 ## Documentation
 
 - [Installation](https://udamir.github.io/api-smart-diff/guide/installation): CommonJS, browser, GraphQL SDL and `.proto` sources; [usage](https://udamir.github.io/api-smart-diff/guide/usage)

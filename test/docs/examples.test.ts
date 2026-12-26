@@ -6,7 +6,6 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import * as api from "../../src"
 import type { CompareOptions } from "../../src"
 import { type ProtoBuilder, analyzeTexts, needsProto, needsSdl } from "../../docs/.vitepress/theme/analysis"
 import {
@@ -266,20 +265,37 @@ describe("docs portal / examples", () => {
     expect(compareTexts("swagger: '2.0'", "swagger: '2.0'").failure).toMatch(/Unsupported document/)
   })
 
-  it("D-EX-008 the API reference names every public runtime export and every public type", () => {
+  it("T-09 D-EX-008 the API reference names every runtime export and every type of every entry", async () => {
     const page = read("guide/api.md")
-    // the runtime exports of the package entry (the curated public API, pinned by test/core/public-api.test.ts)
-    const missing = Object.keys(api).filter((name) => !page.includes(`\`${name}\``))
+    const entriesDir = path.join(import.meta.dirname, "..", "..", "src", "entries")
+    const entryNames = fs.existsSync(entriesDir)
+      ? fs
+          .readdirSync(entriesDir)
+          .filter((file) => file.endsWith(".ts"))
+          .map((file) => file.replace(/\.ts$/, ""))
+          .sort()
+      : []
+    expect(entryNames).toEqual(["asyncapi", "core", "dbapi", "graphapi", "jsonschema", "openapi", "protoapi"])
+
+    const missing: string[] = []
+    const types: string[] = []
+    for (const name of entryNames) {
+      // the runtime exports of the entry
+      const entry = (await import(`../../src/entries/${name}.ts`)) as Record<string, unknown>
+      missing.push(...Object.keys(entry).filter((exported) => !page.includes(`\`${exported}\``)))
+      // the type exports, read from the entry source (the root src/index.ts only aggregates the entries)
+      const source = fs.readFileSync(path.join(entriesDir, `${name}.ts`), "utf8")
+      types.push(
+        ...[...source.matchAll(/export type \{([^}]*)\}/g)].flatMap((match) =>
+          match[1]
+            .split(",")
+            .map((typeName) => typeName.trim())
+            .filter(Boolean),
+        ),
+      )
+    }
     expect(missing).toEqual([])
-    // the type exports, read from the entry source
-    const entry = fs.readFileSync(path.join(import.meta.dirname, "..", "..", "src", "index.ts"), "utf8")
-    const types = [...entry.matchAll(/export type \{([^}]*)\}/g)].flatMap((match) =>
-      match[1]
-        .split(",")
-        .map((name) => name.trim())
-        .filter(Boolean),
-    )
-    expect(types.length).toBeGreaterThan(40)
+    expect(new Set(types).size).toBeGreaterThan(40)
     expect(types.filter((name) => !new RegExp(`\\b${name}\\b`).test(page))).toEqual([])
   })
 

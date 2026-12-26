@@ -1,6 +1,19 @@
 # API reference
 
-The package exports the names on this page, from `api-smart-diff` (and on the `ApiSmartDiff` global of the browser build). Nothing else is part of the public API: the helpers the built-in engines are made of are internal and can change in any release.
+The package exports the names on this page from `api-smart-diff` (and on the `ApiSmartDiff` global of the browser build). Each name is also exported from one entry point that loads only what it needs; the root `api-smart-diff` exports all of them. Nothing else is part of the public API: the helpers the built-in engines are made of are internal and can change in any release.
+
+## Entry points
+
+| Entry point | Exports |
+| --- | --- |
+| `api-smart-diff` | every name below, plus `apiCompare` and `detectSpec` |
+| `api-smart-diff/core` | `compare`, `createApiCompare`, `UnsupportedSpecError`, `MissingEngineError`, the [constants](#constants), the [classifier shorthands](#classifier-shorthands) except `nonDirectional` and `fixed`, `objectMappingResolver`, `arrayMappingResolver`, `caseInsensitiveKeyMappingResolver`, `createKeyMappingResolver`, the [specification extension](#specification-extensions) helpers, `transformCompareRules`, `reverseClassifyRuleTransformer`; the result, option and rule types not listed below |
+| `api-smart-diff/jsonschema` | `compareJsonSchema`, `jsonschemaEngine`, `jsonSchemaRules`, `jsonSchemaAnnotationHook`, `nonDirectional`, `fixed`, `enumMappingResolver`, `createRefsCompareResolver`; `JsonSchemaCompareOptions`, `JsonSchemaRulesOptions`, `JsonSchemaDraft`, `JsonSchemaCompareCache` |
+| `api-smart-diff/openapi` | `compareOpenApi`, `openapiEngine`, `openapi3Rules`, `openApiSchemaRules`, `openApi3AnnotateHook`; `OpenApiCompareOptions`, `OpenApi3RulesOptions`, `OpenApi3SchemaRulesOptions`, `OpenApiVersion` |
+| `api-smart-diff/asyncapi` | `compareAsyncApi`, `asyncapiEngine`, `asyncApi2Rules`, `asyncApi3Rules`, `asyncApiAnnotateHook`; `AsyncApiCompareOptions`, `AsyncApiRulesOptions` |
+| `api-smart-diff/graphapi` | `compareGraphApi`, `graphapiEngine`, `graphApiRules`, `graphApiAnnotateHook` |
+| `api-smart-diff/protoapi` | `compareProtoApi`, `protoapiEngine`, `protoApiRules`, `protoApiAnnotateHook`; `ProtoApiCompareOptions`, `ProtoApiRulesOptions`, `ProtoApiCompatibility`, `ProtoApiDocument` |
+| `api-smart-diff/dbapi` | `compareDbApi`, `dbapiEngine`, `dbApiRules`, `dbApiAnnotateHook`; `DbApiCompareOptions` |
 
 ## Comparison
 
@@ -39,6 +52,24 @@ compareDbApi(before: unknown, after: unknown, options?: DbApiCompareOptions, con
 
 The engine for database declarations: `compareDbApi` compares two DBAPI 0.1 documents (`dbapi: "0.1.0"`). Compact and expanded declarations compare as equal, and `merged` keeps each declaration as it is written; `DbApiCompareOptions` adds `merged` (`"written"` default, or `"normalized"` for the expanded form); `apiCompare` passes it through. See [Database schemas (DBAPI)](./dbapi).
 
+### createApiCompare
+
+```ts
+createApiCompare(engines: readonly EngineDescriptor[]): {
+  apiCompare(before: unknown, after: unknown, options?: CompareOptions): CompareResult
+  detectSpec(document: unknown): DetectedSpec
+}
+```
+
+Builds `apiCompare` and `detectSpec` that detect among the engines you pass, in any order: `openapiEngine`, `asyncapiEngine`, `graphapiEngine`, `protoapiEngine`, `dbapiEngine` and `jsonschemaEngine` (the fallback for documents without a specification marker), each from its entry point. A document whose engine was not passed throws `MissingEngineError`; an unknown or duplicate engine throws `TypeError`.
+
+```ts
+import { createApiCompare } from "api-smart-diff/core"
+import { openapiEngine } from "api-smart-diff/openapi"
+
+const { apiCompare } = createApiCompare([openapiEngine])
+```
+
 ### detectSpec
 
 ```ts
@@ -52,12 +83,25 @@ The engine `apiCompare` would use for a document, and the specification version 
 ```ts
 class UnsupportedSpecError extends Error {
   name: "UnsupportedSpecError"
+  readonly code: "ERR_ASD_UNSUPPORTED_SPEC" | "ERR_ASD_MISSING_ENGINE"
   readonly before?: string // the version (or engine) of the before document
   readonly after?: string // the version (or engine) of the after document
 }
 ```
 
-Thrown by `apiCompare`, `detectSpec` and the engines for documents they do not support.
+Thrown by `apiCompare`, `detectSpec` and the engines for documents they do not support. Check `error.code`: it also works for an error thrown by another installed copy of the package.
+
+### MissingEngineError
+
+```ts
+class MissingEngineError extends UnsupportedSpecError {
+  name: "MissingEngineError"
+  readonly code: "ERR_ASD_MISSING_ENGINE"
+  readonly engine: CompareEngineName // the engine the document needs
+}
+```
+
+Thrown by an `apiCompare` or `detectSpec` of `createApiCompare` for a document whose engine was not passed; the message names the import to add. The root `apiCompare` has every engine and never throws it.
 
 ## Constants
 
@@ -116,6 +160,7 @@ See [Result](./result).
 | `CompareOptions` | the options of `apiCompare`, `compare` and every engine, described field by field in [Options](./options) |
 | `CompareEngineName` | `"openapi" \| "asyncapi" \| "graphapi" \| "protoapi" \| "dbapi" \| "jsonschema"`: `options.engine` and `DetectedSpec.engine` |
 | `DetectedSpec` | the result of `detectSpec` |
+| `EngineDescriptor` | `{ name, detect, compare }`: an engine for `createApiCompare` (`openapiEngine`, `asyncapiEngine`, `graphapiEngine`, `protoapiEngine`, `dbapiEngine`, `jsonschemaEngine`) |
 | `SourceContext` | the optional last argument of the engines: the root documents and paths of a sub-node being compared |
 | `CompareEngine` | `(before, after, options?, context?) => CompareResult`, the signature of `compare` and of every engine |
 | `OpenApiCompareOptions` | `CompareOptions` plus `notMergeAllOf` and `extensions` |

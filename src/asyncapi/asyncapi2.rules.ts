@@ -17,6 +17,7 @@ import {
 import {
   combinaryCompareResolver,
   createFields,
+  fixed,
   jsonSchemaRules,
   refsCompareResolver,
   valueCompareResolver,
@@ -28,7 +29,6 @@ import { asyncApiExtensionChangeAnnotation } from "./asyncapi.annotate"
 import {
   componentMapRule,
   effectiveField,
-  fixed,
   documentRenames,
   removedComponent,
   renameAware,

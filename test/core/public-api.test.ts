@@ -6,6 +6,7 @@
 import { buildFromProto } from "protoapi"
 
 import * as api from "../../src"
+import { ENTRY_EXPORTS } from "./entry-exports"
 import type {
   ActionType,
   AnnotateHook,
@@ -74,6 +75,15 @@ const PUBLIC_RUNTIME_EXPORTS = [
   "compareProtoApi",
   "detectSpec",
   "UnsupportedSpecError",
+  // modular entry points (2.3.0)
+  "MissingEngineError",
+  "createApiCompare",
+  "jsonschemaEngine",
+  "openapiEngine",
+  "asyncapiEngine",
+  "graphapiEngine",
+  "protoapiEngine",
+  "dbapiEngine",
   // constants
   "ClassifierType",
   "CompareScopes",
@@ -130,46 +140,95 @@ const PUBLIC_RUNTIME_EXPORTS = [
   "transformCompareRules",
 ]
 
+const INTERNAL_NAMES = [
+  "discoverCompareEngine",
+  "compareNested",
+  "openApiProfile",
+  "locateOpenApiContainer",
+  "locateAsyncApiContainer",
+  "locateGraphApiContainer",
+  "fallbackAnnotation",
+  "getParentContext",
+  "createRootContext",
+  "invertedScopes",
+  "oppositeScopes",
+  "getKeyValue",
+  "isObject",
+  "createProtoApiAnnotateHook",
+  "describeProtoDiff",
+  "getProtoApiVersion",
+  "locateProtoApiContainer",
+  "mergeElementDiffs",
+  "protoApiMatrix",
+  "getDbApiVersion",
+  "DBAPI_VERSION_PATTERN",
+  "expandMember",
+  "typeModelOf",
+  "readerClass",
+  "recompactMerged",
+  "createDetectSpec",
+]
+
+// the 57 runtime names of 2.2.0
+const PUBLIC_RUNTIME_EXPORTS_2_2_0 = PUBLIC_RUNTIME_EXPORTS.filter(
+  (name) =>
+    ![
+      "MissingEngineError",
+      "createApiCompare",
+      "jsonschemaEngine",
+      "openapiEngine",
+      "asyncapiEngine",
+      "graphapiEngine",
+      "protoapiEngine",
+      "dbapiEngine",
+    ].includes(name),
+)
+
 const sorted = (names: string[]) => [...names].sort((a, b) => a.localeCompare(b))
 
 describe("public API of the package entry", () => {
-  it("API-1 exports exactly the documented runtime names", () => {
+  it("T-08 API-1 exports exactly the documented runtime names", () => {
+    expect(PUBLIC_RUNTIME_EXPORTS).toHaveLength(65)
     expect(sorted(Object.keys(api))).toEqual(sorted(PUBLIC_RUNTIME_EXPORTS))
   })
 
-  it("API-2 internal helpers are not exported", () => {
-    for (const name of [
-      "discoverCompareEngine",
-      "compareNested",
-      "openApiProfile",
-      "locateOpenApiContainer",
-      "locateAsyncApiContainer",
-      "locateGraphApiContainer",
-      "fallbackAnnotation",
-      "getParentContext",
-      "createRootContext",
-      "invertedScopes",
-      "oppositeScopes",
-      "getKeyValue",
-      "isObject",
-      "createProtoApiAnnotateHook",
-      "describeProtoDiff",
-      "getProtoApiVersion",
-      "locateProtoApiContainer",
-      "mergeElementDiffs",
-      "protoApiMatrix",
-      "getDbApiVersion",
-      "DBAPI_VERSION_PATTERN",
-      "expandMember",
-      "typeModelOf",
-      "readerClass",
-      "recompactMerged",
-    ]) {
+  it("T-08 API-2 internal helpers are not exported", () => {
+    for (const name of INTERNAL_NAMES) {
       expect(name in api).toBe(false)
     }
   })
 
-  it("API-3 every public type is importable from the entry", () => {
+  it("T-08 API-4 every entry exports its pinned list, and the root is their union plus apiCompare and detectSpec", async () => {
+    const entries = Object.fromEntries(
+      await Promise.all(
+        Object.keys(ENTRY_EXPORTS).map(async (name) => [name, await import(`../../src/entries/${name}.ts`)] as const),
+      ),
+    )
+    const union = new Set<string>()
+    for (const [name, expected] of Object.entries(ENTRY_EXPORTS)) {
+      expect(sorted(Object.keys(entries[name])), name).toEqual(sorted(expected))
+      for (const exported of expected) {
+        expect(union.has(exported), `${exported} has one home entry`).toBe(false)
+        union.add(exported)
+      }
+    }
+    union.add("apiCompare")
+    union.add("detectSpec")
+    expect(union.size).toBe(65)
+    expect(sorted(Object.keys(api))).toEqual(sorted([...union]))
+    // every name of 2.2.0 is still exported by the root
+    for (const name of PUBLIC_RUNTIME_EXPORTS_2_2_0) {
+      expect(name in api, name).toBe(true)
+    }
+    // internal names stay out of every entry
+    for (const name of INTERNAL_NAMES) {
+      for (const entry of Object.values(entries)) {
+        expect(name in entry, name).toBe(false)
+      }
+    }
+  })
+
+  it("T-08 API-3 every public type is importable from the entry", () => {
     // compile-time check: each type is named once; the runtime assertion only keeps the block from being empty
     type PublicTypes = [
       ActionType,

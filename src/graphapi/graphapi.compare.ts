@@ -3,16 +3,7 @@ import { graphApiAnnotateHook } from "./graphapi.annotate"
 import { graphApiRules } from "./graphapi.rules"
 import { compare, UnsupportedSpecError, withDefaults } from "../core"
 import { isObject } from "../utils"
-
-/** A GraphApi 1.x version (`graphapi: "1.0"`, written by gqlapi 0.6 and later). */
-export const GRAPHAPI_VERSION_PATTERN = /^1(\.\d+)*$/
-
-/** A GraphApi 0.x version (0.1.2, written by gqlapi 0.5 and earlier): no longer supported. */
-export const LEGACY_GRAPHAPI_VERSION_PATTERN = /^0\.\d+(\.\d+)*$/
-
-/** The message of the error for a GraphApi 0.x document (`version` absent: a document without a `graphapi` field). */
-export const legacyGraphApiMessage = (version?: string) =>
-  `GraphApi ${version ?? "0.1.2"} is not supported${version === undefined ? " (the document has no `graphapi` field)" : ""}: convert the GraphQL SDL with gqlapi 0.6 or later, which writes GraphApi 1.0`
+import { GRAPHAPI_VERSION_PATTERN, LEGACY_GRAPHAPI_VERSION_PATTERN, legacyGraphApiMessage } from "./graphapi.detect"
 
 const graphApiVersionOf = (document: unknown): string | undefined => {
   const value = isObject(document) ? document.graphapi : undefined

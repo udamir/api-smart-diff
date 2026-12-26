@@ -127,3 +127,22 @@ export interface DiffFactory {
 }
 
 export type { CompareRules }
+
+/** The specification of a document, as `detectSpec` reports it. */
+export interface DetectedSpec {
+  engine: CompareEngineName
+  // specification version as written in the document (e.g. "3.1.0", "2.6.0", "1.0", "0.1")
+  version?: string
+}
+
+/**
+ * An engine for `createApiCompare`: detection and comparison of one specification. Each built-in engine entry exports
+ * one (`openapiEngine`, `asyncapiEngine`, `graphapiEngine`, `protoapiEngine`, `dbapiEngine`, `jsonschemaEngine`).
+ */
+export interface EngineDescriptor {
+  readonly name: CompareEngineName
+  /** called only for a document whose marker names this engine: its version, or throws `UnsupportedSpecError` */
+  detect(document: Record<string, unknown>): { version?: string }
+  /** the engine's compare function (the same function object as `compareOpenApi`, `compareAsyncApi`, …) */
+  readonly compare: CompareEngine
+}

@@ -17,6 +17,7 @@ import {
 } from "../core"
 import {
   createFields,
+  fixed,
   jsonSchemaRules,
   nonDirectional,
   refsCompareResolver,
@@ -31,7 +32,6 @@ import {
   channelAddressRule,
   componentMapRule,
   effectiveField,
-  fixed,
   inlinedReferenceResolver,
   documentRenames,
   operationChannelMessages,
